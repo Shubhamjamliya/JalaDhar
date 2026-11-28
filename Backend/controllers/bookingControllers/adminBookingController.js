@@ -53,12 +53,17 @@ const getAllBookings = async (req, res) => {
       page = 1,
       limit = 10,
       status,
+      zoneId,
       search,
       sortBy = 'createdAt',
       sortOrder = 'desc'
     } = req.query;
 
     const query = {};
+
+    if (zoneId && mongoose.Types.ObjectId.isValid(zoneId)) {
+      query.zoneId = zoneId;
+    }
 
     if (status) {
       const sArr = status.split(',');
@@ -69,11 +74,15 @@ const getAllBookings = async (req, res) => {
     }
 
     if (search) {
-      query.$or = [
-        { 'user.name': { $regex: search, $options: 'i' } },
-        { 'vendor.name': { $regex: search, $options: 'i' } },
-        { 'service.name': { $regex: search, $options: 'i' } }
-      ];
+      query.$and = query.$and || [];
+      query.$and.push({
+        $or: [
+          { 'user.name': { $regex: search, $options: 'i' } },
+          { 'vendor.name': { $regex: search, $options: 'i' } },
+          { 'service.name': { $regex: search, $options: 'i' } },
+          { zoneName: { $regex: search, $options: 'i' } }
+        ]
+      });
     }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
@@ -82,8 +91,9 @@ const getAllBookings = async (req, res) => {
     const [bookings, total] = await Promise.all([
       Booking.find(query)
         .populate('user', 'name email phone')
-        .populate('vendor', 'name email phone')
+        .populate('vendor', 'name email phone zoneId')
         .populate('service', 'name price')
+        .populate('zoneId', 'name displayName state district')
         .populate('assignedTo', 'name email role')
         .sort(sort)
         .skip(skip)

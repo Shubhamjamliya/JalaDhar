@@ -21,7 +21,16 @@ const { normalizeAcresGuntas } = require('../../utils/landAreaHelper');
 const getAvailableVendors = async (req, res) => {
   try {
     const { serviceId } = req.params;
-    const { lat, lng } = req.query; // User location for distance calculation
+    const { lat, lng, zoneId, city, state } = req.query; // User location or detected zoneId
+
+    const Zone = require('../../models/Zone');
+    const {
+      detectZoneForPoint,
+      isVendorInZone,
+      formatZoneSummary,
+      getZoneEnforcementStatus,
+      checkAreaAvailability
+    } = require('../../services/zoneService');
 
     // Find service
     const service = await Service.findById(serviceId).populate('vendor');
@@ -32,24 +41,84 @@ const getAvailableVendors = async (req, res) => {
       });
     }
 
+    const areaCheck = await checkAreaAvailability({ state, city, lat, lng });
+    if (areaCheck.blocked) {
+      return res.json({
+        success: true,
+        message: areaCheck.unavailableMessage,
+        data: {
+          service: {
+            id: service._id,
+            name: service.name,
+            price: service.price
+          },
+          serviceStatus: 'OUT_OF_SERVICE',
+          areaDisabled: true,
+          disabledScope: areaCheck.scope,
+          unavailableMessage: areaCheck.unavailableMessage,
+          zone: null,
+          vendors: []
+        }
+      });
+    }
+
+    // Resolve service zone from zoneId or coordinates
+    const { getEffectiveActiveZoneById } = require('../../services/zoneService');
+    let resolvedZone = null;
+    if (zoneId && mongoose.Types.ObjectId.isValid(zoneId)) {
+      resolvedZone = await getEffectiveActiveZoneById(zoneId);
+    } else if (lat !== undefined && lng !== undefined) {
+      const detection = await detectZoneForPoint(lat, lng);
+      if (detection.zone) {
+        resolvedZone = await Zone.findById(detection.zone._id).lean();
+      }
+    }
+
+    const enforcement = await getZoneEnforcementStatus();
+    if (enforcement.strictZoneEnforcement && enforcement.hasActiveZones && !resolvedZone && (zoneId || (lat !== undefined && lng !== undefined))) {
+      return res.json({
+        success: true,
+        message: 'Location is outside active service zones',
+        data: {
+          service: {
+            id: service._id,
+            name: service.name,
+            price: service.price
+          },
+          serviceStatus: 'OUT_OF_SERVICE',
+          zone: null,
+          vendors: []
+        }
+      });
+    }
+
     // Find all active and approved vendors offering this service
-    const vendors = await Vendor.find({
+    let vendors = await Vendor.find({
       isActive: true,
       isApproved: true,
+      coverageStatus: { $ne: 'WAITLISTED_CITY' },
       verificationStatus: {
         $nin: ['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED']
       },
       services: serviceId
-    }).select('name email phone experience rating address workingDays workingHours aboutExpert languages availableServices instruments isApproved verificationStatus expertId isOnline pausedUntil pauseReason lastOnlineAt lastOfflineAt');
+    })
+      .populate('zoneId', 'name displayName state district')
+      .select('name email phone experience rating address cityId stateId coverAllCityZones coverageStatus zoneId additionalZoneIds workingDays workingHours aboutExpert languages availableServices instruments isApproved verificationStatus expertId isOnline pausedUntil pauseReason lastOnlineAt lastOfflineAt');
+
+    if (resolvedZone) {
+      vendors = vendors.filter((v) => isVendorInZone(v, resolvedZone));
+    }
 
     // Calculate distance and sort vendors
     const vendorsWithDistance = vendors.map(vendor => {
       let distance = null;
       if (lat && lng && vendor.address?.coordinates?.lat && vendor.address?.coordinates?.lng) {
-        // Simple distance calculation (Haversine formula can be added)
-        const latDiff = Math.abs(vendor.address.coordinates.lat - parseFloat(lat));
-        const lngDiff = Math.abs(vendor.address.coordinates.lng - parseFloat(lng));
-        distance = Math.sqrt(latDiff * latDiff + lngDiff * lngDiff) * 111; // Approximate km
+        distance = calculateDistance(
+          vendor.address.coordinates.lat,
+          vendor.address.coordinates.lng,
+          parseFloat(lat),
+          parseFloat(lng)
+        );
       }
 
       return {
@@ -78,6 +147,8 @@ const getAvailableVendors = async (req, res) => {
           name: service.name,
           price: service.price
         },
+        serviceStatus: resolvedZone ? 'IN_SERVICE' : (enforcement.hasActiveZones ? 'OUT_OF_SERVICE' : 'IN_SERVICE'),
+        zone: resolvedZone ? formatZoneSummary(resolvedZone) : null,
         vendors: vendorsWithDistance
       }
     });
@@ -121,7 +192,8 @@ const createBooking = async (req, res) => {
       supportingDocuments,
       images,
       documents,
-      surveyNumber
+      surveyNumber,
+      zoneId
     } = req.body;
 
     // Validate required fields
@@ -347,6 +419,77 @@ const createBooking = async (req, res) => {
     const parsedUserLat = parseFloat(userLat);
     const parsedUserLng = parseFloat(userLng);
 
+    // Zone serviceability & operational eligibility validation
+    const Zone = require('../../models/Zone');
+    const {
+      detectZoneForPoint,
+      isPointInZone,
+      isVendorInZone,
+      getZoneEnforcementStatus,
+      getEffectiveActiveZoneById,
+      checkAreaAvailability
+    } = require('../../services/zoneService');
+
+    // Explicit State/City disabled block (applies in both Strict and Open modes)
+    const bookingAreaCheck = await checkAreaAvailability({
+      state: address?.state || req.body?.state || '',
+      city: address?.city || address?.district || req.body?.city || '',
+      lat: !isNaN(parsedUserLat) ? parsedUserLat : null,
+      lng: !isNaN(parsedUserLng) ? parsedUserLng : null
+    });
+    if (bookingAreaCheck.blocked) {
+      return res.status(400).json({
+        success: false,
+        serviceStatus: 'OUT_OF_SERVICE',
+        areaDisabled: true,
+        disabledScope: bookingAreaCheck.scope,
+        message: bookingAreaCheck.unavailableMessage
+      });
+    }
+
+    const zoneEnforcement = await getZoneEnforcementStatus();
+    let bookingZone = null;
+
+    if (zoneId && mongoose.Types.ObjectId.isValid(zoneId)) {
+      bookingZone = await getEffectiveActiveZoneById(zoneId);
+      if (!bookingZone) {
+        return res.status(400).json({
+          success: false,
+          message: 'Selected service zone is unavailable or inactive'
+        });
+      }
+      if (!isNaN(parsedUserLat) && !isNaN(parsedUserLng)) {
+        const pointCheck = await isPointInZone(parsedUserLat, parsedUserLng, bookingZone);
+        if (!pointCheck.inside && zoneEnforcement.strictZoneEnforcement) {
+          return res.status(400).json({
+            success: false,
+            message: `Survey site coordinates fall outside the "${bookingZone.displayName || bookingZone.name}" service zone`
+          });
+        }
+      }
+    } else if (!isNaN(parsedUserLat) && !isNaN(parsedUserLng) && zoneEnforcement.hasActiveZones) {
+      const detection = await detectZoneForPoint(parsedUserLat, parsedUserLng);
+      if (detection.zone) {
+        bookingZone = await Zone.findById(detection.zone._id).lean();
+      }
+    }
+
+    if (zoneEnforcement.strictZoneEnforcement && zoneEnforcement.hasActiveZones) {
+      if (!bookingZone) {
+        return res.status(400).json({
+          success: false,
+          serviceStatus: 'OUT_OF_SERVICE',
+          message: 'Your survey location is currently outside our active service zones (OUT_OF_SERVICE).'
+        });
+      }
+      if (!isVendorInZone(vendor, bookingZone)) {
+        return res.status(400).json({
+          success: false,
+          message: `Selected expert does not operate in the "${bookingZone.displayName || bookingZone.name}" service zone.`
+        });
+      }
+    }
+
     if (vendorLat != null && vendorLng != null && !isNaN(parsedUserLat) && !isNaN(parsedUserLng)) {
       distance = calculateDistance(Number(vendorLat), Number(vendorLng), parsedUserLat, parsedUserLng);
       if (typeof distance === 'number' && !isNaN(distance)) {
@@ -437,6 +580,8 @@ const createBooking = async (req, res) => {
         mandal: mandal || address.mandal,
         district: district || address.district
       },
+      zoneId: bookingZone?._id || null,
+      zoneName: bookingZone ? (bookingZone.displayName || bookingZone.name) : null,
       notes,
       alternatePhone: alternatePhone || undefined,
       // Customer Enquiry Form fields
@@ -534,7 +679,12 @@ const createBooking = async (req, res) => {
 
       (async () => {
         try {
-          const io = getIO();
+          let io = null;
+    try {
+      io = getIO();
+    } catch {
+      io = null;
+    }
           await sendNotification({
             recipient: vendorId,
             recipientModel: 'Vendor',
@@ -1030,7 +1180,12 @@ const uploadBorewellResult = async (req, res) => {
 
     // Send notifications
     try {
-      const io = getIO();
+      let io = null;
+    try {
+      io = getIO();
+    } catch {
+      io = null;
+    }
       const { sendNotification } = require('../../services/notificationService');
 
       // Notify vendor - borewell result uploaded by user
@@ -1162,9 +1317,18 @@ const downloadInvoice = async (req, res) => {
  */
 const getAllServices = async (req, res) => {
   try {
-    const { category, page = 1, limit = 20 } = req.query;
+    const { category, zoneId, lat, lng, page = 1, limit = 20 } = req.query;
 
-    // No status filter - show all services regardless of approval status
+    let activeZoneId = (zoneId && mongoose.Types.ObjectId.isValid(zoneId)) ? zoneId : null;
+    if (!activeZoneId && lat !== undefined && lng !== undefined) {
+      const { detectZoneForPoint } = require('../../services/zoneService');
+      const detection = await detectZoneForPoint(lat, lng);
+      if (detection.zone) {
+        activeZoneId = detection.zone._id;
+      }
+    }
+
+    // Show zone-specific + global (zoneId: null/missing) services when zone context is present
     const query = {
       isActive: true
     };
@@ -1173,20 +1337,28 @@ const getAllServices = async (req, res) => {
       query.category = category;
     }
 
+    if (activeZoneId) {
+      query.$or = [
+        { zoneId: null },
+        { zoneId: { $exists: false } },
+        { zoneId: activeZoneId }
+      ];
+    }
+
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
     const [services, total] = await Promise.all([
       Service.find(query)
-        .populate('vendor', 'name rating designation')
-        .select('name description price duration machineType category images vendor')
+        .populate('vendor', 'name rating designation zoneId')
+        .select('name description price duration machineType category images vendor zoneId')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(parseInt(limit)),
       Service.countDocuments(query)
     ]);
 
-    // Get unique categories (all active services)
-    const categories = await Service.distinct('category', { isActive: true });
+    // Get unique categories (zone-specific + global active services)
+    const categories = await Service.distinct('category', query);
 
     res.json({
       success: true,
@@ -1194,6 +1366,7 @@ const getAllServices = async (req, res) => {
       data: {
         services,
         categories: categories.filter(c => c),
+        activeZoneId,
         pagination: {
           currentPage: parseInt(page),
           totalPages: Math.ceil(total / parseInt(limit)),
@@ -1216,7 +1389,65 @@ const getAllServices = async (req, res) => {
  */
 const getNearbyVendors = async (req, res) => {
   try {
-    const { lat, lng, radius = 50, limit = 10, minPrice, maxPrice, minRating, minExperience, serviceType } = req.query;
+    const { lat, lng, zoneId, city, state, radius = 50, limit = 10, minPrice, maxPrice, minRating, minExperience, serviceType } = req.query;
+
+    const Zone = require('../../models/Zone');
+    const {
+      detectZoneForPoint,
+      isVendorInZone,
+      buildVendorZoneFilter,
+      formatZoneSummary,
+      getZoneEnforcementStatus,
+      getEffectiveActiveZoneById,
+      checkAreaAvailability
+    } = require('../../services/zoneService');
+
+    const areaCheck = await checkAreaAvailability({ state, city, lat, lng });
+    if (areaCheck.blocked) {
+      return res.json({
+        success: true,
+        message: areaCheck.unavailableMessage,
+        data: {
+          serviceStatus: 'OUT_OF_SERVICE',
+          areaDisabled: true,
+          disabledScope: areaCheck.scope,
+          unavailableMessage: areaCheck.unavailableMessage,
+          zone: null,
+          vendors: []
+        }
+      });
+    }
+
+    const enforcement = await getZoneEnforcementStatus();
+    let resolvedZone = null;
+    let serviceStatus = 'IN_SERVICE';
+
+    if (zoneId && mongoose.Types.ObjectId.isValid(zoneId)) {
+      resolvedZone = await getEffectiveActiveZoneById(zoneId);
+      if (!resolvedZone) {
+        serviceStatus = 'OUT_OF_SERVICE';
+      }
+    } else if (lat !== undefined && lng !== undefined && lat !== '' && lng !== '') {
+      const detection = await detectZoneForPoint(lat, lng);
+      if (detection.zone) {
+        resolvedZone = await Zone.findById(detection.zone._id).lean();
+        serviceStatus = 'IN_SERVICE';
+      } else if (enforcement.hasActiveZones) {
+        serviceStatus = 'OUT_OF_SERVICE';
+      }
+    }
+
+    if (serviceStatus === 'OUT_OF_SERVICE' && enforcement.strictZoneEnforcement && enforcement.hasActiveZones) {
+      return res.json({
+        success: true,
+        message: 'Selected location is outside active service zones',
+        data: {
+          serviceStatus: 'OUT_OF_SERVICE',
+          zone: null,
+          vendors: []
+        }
+      });
+    }
 
     // Validate and set radius (50-100km range)
     let searchRadius = parseFloat(radius);
@@ -1229,27 +1460,37 @@ const getNearbyVendors = async (req, res) => {
     const query = {
       isActive: true,
       isApproved: true,
+      coverageStatus: { $ne: 'WAITLISTED_CITY' },
       verificationStatus: {
         $nin: ['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED']
       }
     };
 
-    // First, get all vendors with services populated (no status filter - show all services)
-    const vendors = await Vendor.find(query)
-      .select('name email phone experience experienceDetails designation education institution graduationYear specialization surveysCompleted rating bookingStats serviceAreas designation address location services servicePrice machineType workingDays workingHours aboutExpert languages availableServices instruments district state serviceRadius willingToTravel modeOfTravel travelChargesPerKm multipleStates isApproved verificationStatus expertId isOnline pausedUntil pauseReason lastOnlineAt lastOfflineAt')
+    if (resolvedZone) {
+      Object.assign(query, buildVendorZoneFilter(resolvedZone));
+    }
+
+    // First, get candidate vendors with services populated
+    let vendors = await Vendor.find(query)
+      .select('name email phone experience experienceDetails designation education institution graduationYear specialization surveysCompleted rating bookingStats serviceAreas designation address location services servicePrice machineType workingDays workingHours aboutExpert languages availableServices instruments district state serviceRadius willingToTravel modeOfTravel travelChargesPerKm multipleStates cityId stateId coverAllCityZones coverageStatus zoneId additionalZoneIds isApproved verificationStatus expertId isOnline pausedUntil pauseReason lastOnlineAt lastOfflineAt')
+      .populate('zoneId', 'name displayName state district')
       .populate({
         path: 'services',
-        // Removed match filter - show all services regardless of status
-        select: 'name category price description images status isActive machineType'
+        select: 'name category price description images status isActive machineType zoneId'
       })
-      .limit(parseInt(limit))
-      .lean(); // Use lean() for better performance
+      .lean();
+
+    if (resolvedZone) {
+      vendors = vendors.filter((v) => isVendorInZone(v, resolvedZone));
+    }
 
     if (vendors.length === 0) {
       return res.json({
         success: true,
         message: 'No vendors found',
         data: {
+          serviceStatus,
+          zone: resolvedZone ? formatZoneSummary(resolvedZone) : null,
           vendors: []
         }
       });
@@ -1416,11 +1657,18 @@ const getNearbyVendors = async (req, res) => {
       return (b.averageRating || 0) - (a.averageRating || 0);
     });
 
+    const parsedLimit = parseInt(limit);
+    const limitedVendors = !isNaN(parsedLimit) && parsedLimit > 0
+      ? filteredVendors.slice(0, parsedLimit)
+      : filteredVendors;
+
     res.json({
       success: true,
       message: 'Nearby vendors retrieved successfully',
       data: {
-        vendors: filteredVendors
+        serviceStatus,
+        zone: resolvedZone ? formatZoneSummary(resolvedZone) : null,
+        vendors: limitedVendors
       }
     });
   } catch (error) {
@@ -1798,7 +2046,12 @@ const cancelBooking = async (req, res) => {
       });
 
       // Send real-time notification
-      const io = getIO();
+      let io = null;
+    try {
+      io = getIO();
+    } catch {
+      io = null;
+    }
       await sendNotification({
         recipient: booking.vendor._id,
         recipientModel: 'Vendor',
@@ -1957,6 +2210,77 @@ const calculateBookingCharges = async (req, res) => {
     const parsedUserLat = parseFloat(userLat);
     const parsedUserLng = parseFloat(userLng);
 
+    // Zone serviceability & operational eligibility validation
+    const Zone = require('../../models/Zone');
+    const {
+      detectZoneForPoint,
+      isPointInZone,
+      isVendorInZone,
+      getZoneEnforcementStatus,
+      getEffectiveActiveZoneById,
+      checkAreaAvailability
+    } = require('../../services/zoneService');
+
+    // Explicit State/City disabled block (applies in both Strict and Open modes)
+    const bookingAreaCheck = await checkAreaAvailability({
+      state: address?.state || req.body?.state || '',
+      city: address?.city || address?.district || req.body?.city || '',
+      lat: !isNaN(parsedUserLat) ? parsedUserLat : null,
+      lng: !isNaN(parsedUserLng) ? parsedUserLng : null
+    });
+    if (bookingAreaCheck.blocked) {
+      return res.status(400).json({
+        success: false,
+        serviceStatus: 'OUT_OF_SERVICE',
+        areaDisabled: true,
+        disabledScope: bookingAreaCheck.scope,
+        message: bookingAreaCheck.unavailableMessage
+      });
+    }
+
+    const zoneEnforcement = await getZoneEnforcementStatus();
+    let bookingZone = null;
+
+    if (zoneId && mongoose.Types.ObjectId.isValid(zoneId)) {
+      bookingZone = await getEffectiveActiveZoneById(zoneId);
+      if (!bookingZone) {
+        return res.status(400).json({
+          success: false,
+          message: 'Selected service zone is unavailable or inactive'
+        });
+      }
+      if (!isNaN(parsedUserLat) && !isNaN(parsedUserLng)) {
+        const pointCheck = await isPointInZone(parsedUserLat, parsedUserLng, bookingZone);
+        if (!pointCheck.inside && zoneEnforcement.strictZoneEnforcement) {
+          return res.status(400).json({
+            success: false,
+            message: `Survey site coordinates fall outside the "${bookingZone.displayName || bookingZone.name}" service zone`
+          });
+        }
+      }
+    } else if (!isNaN(parsedUserLat) && !isNaN(parsedUserLng) && zoneEnforcement.hasActiveZones) {
+      const detection = await detectZoneForPoint(parsedUserLat, parsedUserLng);
+      if (detection.zone) {
+        bookingZone = await Zone.findById(detection.zone._id).lean();
+      }
+    }
+
+    if (zoneEnforcement.strictZoneEnforcement && zoneEnforcement.hasActiveZones) {
+      if (!bookingZone) {
+        return res.status(400).json({
+          success: false,
+          serviceStatus: 'OUT_OF_SERVICE',
+          message: 'Your survey location is currently outside our active service zones (OUT_OF_SERVICE).'
+        });
+      }
+      if (!isVendorInZone(vendor, bookingZone)) {
+        return res.status(400).json({
+          success: false,
+          message: `Selected expert does not operate in the "${bookingZone.displayName || bookingZone.name}" service zone.`
+        });
+      }
+    }
+
     if (vendorLat != null && vendorLng != null && !isNaN(parsedUserLat) && !isNaN(parsedUserLng)) {
       distance = calculateDistance(Number(vendorLat), Number(vendorLng), parsedUserLat, parsedUserLng);
       if (typeof distance === 'number' && !isNaN(distance)) {
@@ -1973,10 +2297,26 @@ const calculateBookingCharges = async (req, res) => {
     const advanceAmount = totalAmount * (advancePercentage / 100);
     const remainingAmount = totalAmount - advanceAmount;
 
+    let detectedZoneInfo = null;
+    let serviceStatus = 'IN_SERVICE';
+    if (userLat !== undefined && userLng !== undefined && userLat !== null && userLng !== null) {
+      const { detectZoneForPoint, getZoneEnforcementStatus } = require('../../services/zoneService');
+      const [detection, enforcement] = await Promise.all([
+        detectZoneForPoint(userLat, userLng),
+        getZoneEnforcementStatus()
+      ]);
+      detectedZoneInfo = detection.zone;
+      if (!detectedZoneInfo && enforcement.hasActiveZones) {
+        serviceStatus = 'OUT_OF_SERVICE';
+      }
+    }
+
     return res.json({
       success: true,
       message: 'Charges calculated successfully',
       data: {
+        zone: detectedZoneInfo,
+        serviceStatus,
         baseServiceFee: parseFloat(baseServiceFee.toFixed(2)),
         distance: (distance !== null && !isNaN(distance)) ? parseFloat(distance.toFixed(2)) : null,
         travelCharges: parseFloat(travelCharges.toFixed(2)),
@@ -2092,43 +2432,62 @@ const getAvailableReplacementVendors = async (req, res) => {
 
     // Query active and approved vendors (excluding test accounts)
     const Vendor = require('../../models/Vendor');
-    const query = {
+    const Zone = require('../../models/Zone');
+    const { buildVendorZoneFilter, isVendorInZone } = require('../../services/zoneService');
+
+    const baseFilter = {
       _id: { $nin: excludedVendors },
       isApproved: true,
       isActive: true,
+      coverageStatus: { $ne: 'WAITLISTED_CITY' },
       name: { $not: /^test\b/i },
       email: { $not: /@example\.com$/i }
     };
 
-    // Filter by district if available
-    if (booking.district || booking.address?.district) {
-      const targetDistrict = booking.district || booking.address?.district;
-      query.$or = [
-        { district: new RegExp(`^${targetDistrict}$`, 'i') },
-        { serviceDistricts: new RegExp(`^${targetDistrict}$`, 'i') },
-        { 'address.district': new RegExp(`^${targetDistrict}$`, 'i') }
-      ];
+    let vendorsList = [];
+    if (booking.zoneId) {
+      const bookingZone = await Zone.findById(booking.zoneId).lean();
+      if (bookingZone) {
+        const zoneCandidates = await Vendor.find({
+          ...baseFilter,
+          ...buildVendorZoneFilter(bookingZone)
+        })
+          .select('name expertId designation email phone rating profilePicture experience workingDays workingHours specialization address machineType aboutExpert isOnline pausedUntil pauseReason cityId coverAllCityZones coverageStatus zoneId additionalZoneIds')
+          .sort({ 'rating.averageRating': -1, surveysCompleted: -1 })
+          .limit(20);
+        vendorsList = zoneCandidates.filter((v) => isVendorInZone(v, bookingZone)).slice(0, 10);
+      }
     }
 
-    const availableVendors = await Vendor.find(query)
-      .select('name expertId designation email phone rating profilePicture experience workingDays workingHours specialization address machineType aboutExpert isOnline pausedUntil pauseReason')
-      .sort({ 'rating.averageRating': -1, surveysCompleted: -1 })
-      .limit(10);
-
-    // Fallback: If no vendors found in the exact district, return top rated vendors in the state
-    let vendorsList = availableVendors;
+    // Legacy district fallback if booking has no zoneId (or strict mode disabled)
     if (vendorsList.length === 0) {
-      const fallbackQuery = {
-        _id: { $nin: excludedVendors },
-        isApproved: true,
-        isActive: true,
-        name: { $not: /^test\b/i },
-        email: { $not: /@example\.com$/i }
-      };
-      vendorsList = await Vendor.find(fallbackQuery)
-        .select('name expertId designation email phone rating profilePicture experience workingDays workingHours specialization address machineType aboutExpert isOnline pausedUntil pauseReason')
-        .sort({ 'rating.averageRating': -1, surveysCompleted: -1 })
-        .limit(10);
+      const { getZoneEnforcementStatus } = require('../../services/zoneService');
+      const enforcement = await getZoneEnforcementStatus();
+      const allowDistrictFallback = !booking.zoneId || !enforcement.strictZoneEnforcement;
+
+      if (allowDistrictFallback) {
+        const query = { ...baseFilter };
+        if (booking.district || booking.address?.district) {
+          const targetDistrict = booking.district || booking.address?.district;
+          query.$or = [
+            { district: new RegExp(`^${targetDistrict}$`, 'i') },
+            { serviceDistricts: new RegExp(`^${targetDistrict}$`, 'i') },
+            { 'address.district': new RegExp(`^${targetDistrict}$`, 'i') }
+          ];
+        }
+
+        vendorsList = await Vendor.find(query)
+          .select('name expertId designation email phone rating profilePicture experience workingDays workingHours specialization address machineType aboutExpert isOnline pausedUntil pauseReason zoneId')
+          .sort({ 'rating.averageRating': -1, surveysCompleted: -1 })
+          .limit(10);
+
+        if (vendorsList.length === 0 && !booking.zoneId) {
+          vendorsList = await Vendor.find(baseFilter)
+            .select('name expertId designation email phone rating profilePicture experience workingDays workingHours specialization address machineType aboutExpert isOnline pausedUntil pauseReason zoneId')
+            .sort({ 'rating.averageRating': -1, surveysCompleted: -1 })
+            .limit(10);
+        }
+      }
     }
 
     res.json({
@@ -2200,6 +2559,21 @@ const reassignReplacementVendor = async (req, res) => {
       });
     }
 
+    if (booking.zoneId) {
+      const Zone = require('../../models/Zone');
+      const { getZoneEnforcementStatus, isVendorInZone } = require('../../services/zoneService');
+      const [bookingZone, enforcement] = await Promise.all([
+        Zone.findById(booking.zoneId).lean(),
+        getZoneEnforcementStatus()
+      ]);
+      if (bookingZone && enforcement.strictZoneEnforcement && !isVendorInZone(newVendor, bookingZone)) {
+        return res.status(400).json({
+          success: false,
+          message: `Selected replacement expert does not operate in the "${bookingZone.displayName || bookingZone.name}" service zone.`
+        });
+      }
+    }
+
     // Keep the previous vendor in rejectedVendors
     if (!booking.rejectedVendors) {
       booking.rejectedVendors = [];
@@ -2253,21 +2627,30 @@ const reassignReplacementVendor = async (req, res) => {
     await booking.save();
 
     // Send notifications to the new vendor and user
-    const io = getIO();
+    let io = null;
+    try {
+      io = getIO();
+    } catch {
+      io = null;
+    }
     const shortBookingId = booking._id.toString().slice(-4).toUpperCase();
 
     // Notify New Expert
-    await sendNotification({
-      recipient: newVendor._id,
-      recipientModel: 'Vendor',
-      type: 'BOOKING_ASSIGNED',
-      title: 'Priority Job Assigned',
-      message: `You have been assigned as a priority expert for booking #JALA${shortBookingId} scheduled on ${new Date(scheduledDate).toLocaleDateString("en-IN")}.`,
-      relatedEntity: {
-        entityType: 'Booking',
-        entityId: booking._id
-      }
-    }, io);
+    try {
+      await sendNotification({
+        recipient: newVendor._id,
+        recipientModel: 'Vendor',
+        type: 'BOOKING_ASSIGNED',
+        title: 'Priority Job Assigned',
+        message: `You have been assigned as a priority expert for booking #JALA${shortBookingId} scheduled on ${new Date(scheduledDate).toLocaleDateString("en-IN")}.`,
+        relatedEntity: {
+          entityType: 'Booking',
+          entityId: booking._id
+        }
+      }, io);
+    } catch (notifErr) {
+      console.error('Error notifying replacement expert:', notifErr.message);
+    }
 
     // Dispatch WhatsApp assignment alert to newly assigned expert
     try {
@@ -2282,17 +2665,21 @@ const reassignReplacementVendor = async (req, res) => {
     }
 
     // Notify User
-    await sendNotification({
-      recipient: userId,
-      recipientModel: 'User',
-      type: 'BOOKING_REASSIGNED',
-      title: 'Expert Reassigned Successfully',
-      message: `Your groundwater survey (#JALA${shortBookingId}) has been successfully reassigned to ${newVendor.name} for ${new Date(scheduledDate).toLocaleDateString("en-IN")} at ₹0 extra cost.`,
-      relatedEntity: {
-        entityType: 'Booking',
-        entityId: booking._id
-      }
-    }, io);
+    try {
+      await sendNotification({
+        recipient: userId,
+        recipientModel: 'User',
+        type: 'BOOKING_REASSIGNED',
+        title: 'Expert Reassigned Successfully',
+        message: `Your groundwater survey (#JALA${shortBookingId}) has been successfully reassigned to ${newVendor.name} for ${new Date(scheduledDate).toLocaleDateString("en-IN")} at ₹0 extra cost.`,
+        relatedEntity: {
+          entityType: 'Booking',
+          entityId: booking._id
+        }
+      }, io);
+    } catch (notifErr) {
+      console.error('Error notifying user on replacement reassignment:', notifErr.message);
+    }
 
     res.json({
       success: true,
@@ -2414,7 +2801,12 @@ const claimFullRefundForExpertCancellation = async (req, res) => {
     await booking.save();
 
     // Send notifications
-    const io = getIO();
+    let io = null;
+    try {
+      io = getIO();
+    } catch {
+      io = null;
+    }
     const shortBookingId = booking._id.toString().slice(-4).toUpperCase();
 
     await sendNotification({
@@ -2535,46 +2927,65 @@ const getAvailableRescheduleExperts = async (req, res) => {
       isAvailableOnDate: checkVendorDayAvailability(booking.vendor.workingDays, dayOfWeek)
     } : null;
 
-    // Find other available verified experts
+    // Find other available verified experts (zone-first when booking.zoneId exists)
     const Vendor = require('../../models/Vendor');
+    const Zone = require('../../models/Zone');
+    const { buildVendorZoneFilter, isVendorInZone } = require('../../services/zoneService');
     const currentVendorId = booking.vendor ? (booking.vendor._id || booking.vendor) : null;
     const excludedVendors = [currentVendorId].filter(Boolean);
 
-    const query = {
+    const baseFilter = {
       _id: { $nin: excludedVendors },
       isApproved: true,
       isActive: true,
+      coverageStatus: { $ne: 'WAITLISTED_CITY' },
       name: { $not: /^test\b/i },
       email: { $not: /@example\.com$/i }
     };
 
-    // Filter by district if available
-    const targetDistrict = booking.district || booking.address?.district;
-    if (targetDistrict) {
-      query.$or = [
-        { district: new RegExp(`^${targetDistrict}$`, 'i') },
-        { serviceDistricts: new RegExp(`^${targetDistrict}$`, 'i') },
-        { 'address.district': new RegExp(`^${targetDistrict}$`, 'i') }
-      ];
+    let candidateVendors = [];
+    if (booking.zoneId) {
+      const bookingZone = await Zone.findById(booking.zoneId).lean();
+      if (bookingZone) {
+        const zoneMatches = await Vendor.find({
+          ...baseFilter,
+          ...buildVendorZoneFilter(bookingZone)
+        })
+          .select('name expertId designation email phone rating profilePicture experience workingDays workingHours specialization address machineType aboutExpert cityId coverAllCityZones coverageStatus zoneId additionalZoneIds')
+          .sort({ 'rating.averageRating': -1, surveysCompleted: -1 })
+          .limit(30);
+        candidateVendors = zoneMatches.filter((v) => isVendorInZone(v, bookingZone)).slice(0, 20);
+      }
     }
 
-    let candidateVendors = await Vendor.find(query)
-      .select('name expertId designation email phone rating profilePicture experience workingDays workingHours specialization address machineType aboutExpert')
-      .sort({ 'rating.averageRating': -1, surveysCompleted: -1 })
-      .limit(20);
-
-    // Fallback: If no vendors in exact district, search statewide
     if (candidateVendors.length === 0) {
-      candidateVendors = await Vendor.find({
-        _id: { $nin: excludedVendors },
-        isApproved: true,
-        isActive: true,
-        name: { $not: /^test\b/i },
-        email: { $not: /@example\.com$/i }
-      })
-        .select('name expertId designation email phone rating profilePicture experience workingDays workingHours specialization address machineType aboutExpert')
-        .sort({ 'rating.averageRating': -1, surveysCompleted: -1 })
-        .limit(20);
+      const { getZoneEnforcementStatus } = require('../../services/zoneService');
+      const enforcement = await getZoneEnforcementStatus();
+      const allowDistrictFallback = !booking.zoneId || !enforcement.strictZoneEnforcement;
+
+      if (allowDistrictFallback) {
+        const query = { ...baseFilter };
+        const targetDistrict = booking.district || booking.address?.district;
+        if (targetDistrict) {
+          query.$or = [
+            { district: new RegExp(`^${targetDistrict}$`, 'i') },
+            { serviceDistricts: new RegExp(`^${targetDistrict}$`, 'i') },
+            { 'address.district': new RegExp(`^${targetDistrict}$`, 'i') }
+          ];
+        }
+
+        candidateVendors = await Vendor.find(query)
+          .select('name expertId designation email phone rating profilePicture experience workingDays workingHours specialization address machineType aboutExpert zoneId')
+          .sort({ 'rating.averageRating': -1, surveysCompleted: -1 })
+          .limit(20);
+
+        if (candidateVendors.length === 0 && !booking.zoneId) {
+          candidateVendors = await Vendor.find(baseFilter)
+            .select('name expertId designation email phone rating profilePicture experience workingDays workingHours specialization address machineType aboutExpert zoneId')
+            .sort({ 'rating.averageRating': -1, surveysCompleted: -1 })
+            .limit(20);
+        }
+      }
     }
 
     // Filter candidates by availability on the target day
@@ -2770,6 +3181,21 @@ const rescheduleBooking = async (req, res) => {
         });
       }
 
+      if (booking.zoneId) {
+        const Zone = require('../../models/Zone');
+        const { getZoneEnforcementStatus, isVendorInZone } = require('../../services/zoneService');
+        const [bookingZone, enforcement] = await Promise.all([
+          Zone.findById(booking.zoneId).lean(),
+          getZoneEnforcementStatus()
+        ]);
+        if (bookingZone && enforcement.strictZoneEnforcement && !isVendorInZone(newVendor, bookingZone)) {
+          return res.status(400).json({
+            success: false,
+            message: `Selected expert does not operate in the "${bookingZone.displayName || bookingZone.name}" service zone.`
+          });
+        }
+      }
+
       // Check working days availability of new vendor
       const dayOfWeek = checkDate.toLocaleDateString('en-US', { weekday: 'long' });
       if (!checkVendorDayAvailability(newVendor.workingDays, dayOfWeek)) {
@@ -2863,7 +3289,12 @@ const rescheduleBooking = async (req, res) => {
       year: 'numeric'
     });
 
-    const io = getIO();
+    let io = null;
+    try {
+      io = getIO();
+    } catch {
+      io = null;
+    }
 
     // Real-time socket broadcast for booking update
     if (io) {

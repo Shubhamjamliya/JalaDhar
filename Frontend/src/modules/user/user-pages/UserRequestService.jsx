@@ -19,6 +19,7 @@ import {
     IoCloseOutline
 } from "react-icons/io5";
 import { createBooking, calculateBookingCharges } from "../../../services/bookingApi";
+import { detectZone } from "../../../services/zoneApi";
 import PageContainer from "../../shared/components/PageContainer";
 import { useToast } from "../../../hooks/useToast";
 import { handleApiError } from "../../../utils/toastHelper";
@@ -531,12 +532,26 @@ const LocationPicker = ({ onLocationSelect, onBack, initialLocation }) => {
     const [selectedLocation, setSelectedLocation] = useState(initialLocation || null);
     const toast = useToast();
 
-    const handlePlaceSelect = (place) => {
+    const handlePlaceSelect = async (place) => {
         if (place.lat && place.lng) {
+            let zoneInfo = { zoneId: null, zoneName: null, serviceStatus: null };
+            try {
+                const zoneRes = await detectZone(place.lat, place.lng);
+                if (zoneRes?.success && zoneRes.data) {
+                    zoneInfo = {
+                        zoneId: zoneRes.data.zone?._id || null,
+                        zoneName: zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null,
+                        serviceStatus: zoneRes.data.status || null
+                    };
+                }
+            } catch {
+                // Non-blocking
+            }
             setSelectedLocation({
                 lat: place.lat,
                 lng: place.lng,
-                address: place.formattedAddress
+                address: place.formattedAddress,
+                ...zoneInfo
             });
         }
     };
@@ -564,10 +579,25 @@ const LocationPicker = ({ onLocationSelect, onBack, initialLocation }) => {
                 }
             }
 
+            let zoneInfo = { zoneId: null, zoneName: null, serviceStatus: null };
+            try {
+                const zoneRes = await detectZone(latitude, longitude);
+                if (zoneRes?.success && zoneRes.data) {
+                    zoneInfo = {
+                        zoneId: zoneRes.data.zone?._id || null,
+                        zoneName: zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null,
+                        serviceStatus: zoneRes.data.status || null
+                    };
+                }
+            } catch {
+                // Non-blocking
+            }
+
             setSelectedLocation({
                 lat: latitude,
                 lng: longitude,
-                address: address
+                address: address,
+                ...zoneInfo
             });
             setSearching(false);
         };
@@ -928,6 +958,7 @@ export default function UserRequestService() {
                     state: formState.details.state,
                     pincode: "000000"
                 },
+                zoneId: formState.location?.zoneId || null,
                 // Flatten details into booking root as per backend expectation
                 village: formState.details.village,
                 mandal: formState.details.mandal,

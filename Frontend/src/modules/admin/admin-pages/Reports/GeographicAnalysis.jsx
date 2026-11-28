@@ -84,7 +84,7 @@ const GeographicAnalysis = () => {
         </div>
 
         <div className="flex items-center gap-2 bg-gray-50 p-1.5 rounded-2xl border border-gray-100">
-          {["village", "mandal", "district", "state"].map((t) => (
+          {["zone", "village", "mandal", "district", "state"].map((t) => (
             <button
               key={t}
               onClick={() => setType(t)}

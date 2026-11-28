@@ -109,16 +109,41 @@ const computeDynamicStats = async () => {
 // ─── GET /api/landing (public) ───────────────────────────────────────────────
 const getLandingContent = async (req, res) => {
   try {
+    const { zoneId, lat, lng, includeAll } = req.query;
+
     let content = await LandingContent.findOne({ page: 'landing' });
     if (!content) {
       content = new LandingContent({ page: 'landing' });
       await content.save();
     }
 
+    let resolvedZoneId = zoneId || null;
+    if (!resolvedZoneId && lat !== undefined && lng !== undefined) {
+      const { detectZoneForPoint } = require('../../services/zoneService');
+      const detection = await detectZoneForPoint(lat, lng);
+      if (detection.zone) {
+        resolvedZoneId = detection.zone._id.toString();
+      }
+    }
+
     const { liveStats, liveMetrics } = await computeDynamicStats();
     const data = content.toObject();
     data.liveStats = liveStats;
     data.liveMetrics = liveMetrics;
+    data.activeZoneId = resolvedZoneId;
+
+    // Filter banners: return global (zoneId == null) + matching zone banners unless includeAll=true
+    if (includeAll !== 'true') {
+      const allBanners = Array.isArray(data.banners) ? data.banners : [];
+      data.banners = allBanners
+        .filter((b) => {
+          if (b.isActive === false) return false;
+          if (!b.zoneId) return true; // Global banner
+          if (!resolvedZoneId) return false;
+          return b.zoneId.toString() === resolvedZoneId.toString();
+        })
+        .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    }
 
     // Resolve individual stat card number dynamically if isLive is true
     const resolvedStats = (content.stats || []).map(stat => {
@@ -157,7 +182,7 @@ const updateLandingSection = async (req, res) => {
     const allowedSections = [
       'hero', 'services', 'howItWorksCustomers', 'howItWorksExperts',
       'founder', 'stats', 'statsMode', 'faqs', 'ecosystemApps', 'ctaBanner', 'footer',
-      'whyChoose', 'appVideos'
+      'whyChoose', 'appVideos', 'banners'
     ];
 
     if (!allowedSections.includes(section)) {

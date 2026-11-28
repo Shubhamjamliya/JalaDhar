@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Vendor = require('../../models/Vendor');
 const VendorBankDetails = require('../../models/VendorBankDetails');
 const VendorDocument = require('../../models/VendorDocument');
@@ -333,6 +334,88 @@ const updateProfile = async (req, res) => {
     vendor.markModified('serviceAreas');
     vendor.markModified('instruments');
     vendor.markModified('educationalQualifications');
+
+    // Validate and synchronize cityId, coverAllCityZones, zoneId & additionalZoneIds when updated
+    if (
+      req.body.cityId !== undefined ||
+      req.body.coverAllCityZones !== undefined ||
+      req.body.zoneId !== undefined ||
+      req.body.address !== undefined ||
+      req.body.additionalZoneIds !== undefined
+    ) {
+      const { extractLatLng } = require('../../utils/geoZoneUtils');
+      const { isPointInZone, detectZoneForPoint, getZoneEnforcementStatus, getEffectiveActiveZoneById } = require('../../services/zoneService');
+      const coords = extractLatLng(vendor.address?.coordinates);
+      const enforcement = await getZoneEnforcementStatus();
+
+      if (req.body.cityId !== undefined) {
+        if (!req.body.cityId) {
+          vendor.cityId = null;
+        } else if (mongoose.Types.ObjectId.isValid(req.body.cityId)) {
+          const City = require('../../models/City');
+          const cityDoc = await City.findOne({ _id: req.body.cityId, isActive: true }).lean();
+          if (!cityDoc) {
+            return res.status(400).json({ success: false, message: 'Selected operating city is inactive or not found' });
+          }
+          vendor.cityId = cityDoc._id;
+          vendor.stateId = cityDoc.stateId || vendor.stateId || null;
+          if (!vendor.address) vendor.address = {};
+          if (!vendor.address.city) vendor.address.city = cityDoc.name;
+          if (!vendor.state && cityDoc.stateName) vendor.state = cityDoc.stateName;
+        }
+      }
+
+      if (req.body.coverAllCityZones !== undefined) {
+        vendor.coverAllCityZones = Boolean(req.body.coverAllCityZones);
+      }
+
+      if (req.body.zoneId) {
+        if (!coords) {
+          return res.status(400).json({
+            success: false,
+            message: 'Valid map coordinates are required to verify the selected service zone'
+          });
+        }
+        const zoneCheck = await isPointInZone(coords.lat, coords.lng, req.body.zoneId);
+        if (!zoneCheck.zone) {
+          return res.status(400).json({
+            success: false,
+            message: 'Selected service zone is not found or inactive'
+          });
+        }
+        if (!zoneCheck.inside) {
+          return res.status(400).json({
+            success: false,
+            message: `Your address coordinates lie outside the "${zoneCheck.zone.displayName || zoneCheck.zone.name}" service zone`
+          });
+        }
+        vendor.zoneId = zoneCheck.zone._id;
+      } else if (req.body.address !== undefined && coords && enforcement.hasActiveZones) {
+        const detection = await detectZoneForPoint(coords.lat, coords.lng);
+        if (detection.zone) {
+          vendor.zoneId = detection.zone._id;
+        } else if (enforcement.strictZoneEnforcement) {
+          return res.status(400).json({
+            success: false,
+            message: 'Updated business coordinates lie outside all active service zones'
+          });
+        }
+      }
+
+      if (req.body.additionalZoneIds !== undefined) {
+        const rawExtra = Array.isArray(req.body.additionalZoneIds) ? req.body.additionalZoneIds : [];
+        const primaryStr = vendor.zoneId ? vendor.zoneId.toString() : null;
+        const validExtras = [];
+        for (const zId of rawExtra) {
+          if (!zId || String(zId) === primaryStr) continue;
+          const activeZone = await getEffectiveActiveZoneById(zId);
+          if (activeZone && !validExtras.some((id) => id.toString() === activeZone._id.toString())) {
+            validExtras.push(activeZone._id);
+          }
+        }
+        vendor.additionalZoneIds = validExtras;
+      }
+    }
 
     await vendor.save();
 

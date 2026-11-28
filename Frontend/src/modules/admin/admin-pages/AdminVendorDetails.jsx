@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { GoogleMap, Marker, useJsApiLoader } from '@react-google-maps/api';
+import { GoogleMap, Marker, Polygon } from '@react-google-maps/api';
+import { useGoogleMaps } from '../../../hooks/useGoogleMaps';
 import { useParams, useNavigate } from "react-router-dom";
 import {
     IoArrowBackOutline,
@@ -16,6 +17,7 @@ import {
     IoLockClosedOutline,
 } from "react-icons/io5";
 import { getVendorDetails, approveVendor, rejectVendor, deactivateVendor, activateVendor } from "../../../services/adminApi";
+import { adminGetZones, adminGetCities, adminUpdateVendorZones } from "../../../services/zoneApi";
 import { useAdminAuth } from "../../../contexts/AdminAuthContext";
 import { useToast } from "../../../hooks/useToast";
 import { handleApiError } from "../../../utils/toastHelper";
@@ -41,14 +43,25 @@ export default function AdminVendorDetails() {
     const [showDeactivateConfirm, setShowDeactivateConfirm] = useState(false);
     const [showActivateConfirm, setShowActivateConfirm] = useState(false);
     const [rejectionReason, setRejectionReason] = useState("");
+    const [allZones, setAllZones] = useState([]);
+    const [allCities, setAllCities] = useState([]);
+    const [selectedCityId, setSelectedCityId] = useState("");
+    const [coverAllCityZones, setCoverAllCityZones] = useState(true);
+    const [selectedPrimaryZone, setSelectedPrimaryZone] = useState("");
+    const [selectedAdditionalZones, setSelectedAdditionalZones] = useState([]);
+    const [savingZones, setSavingZones] = useState(false);
 
-    const { isLoaded } = useJsApiLoader({
-        id: 'google-map-script',
-        googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY
-    });
+    const { isLoaded } = useGoogleMaps();
 
     useEffect(() => {
         loadVendorDetails();
+        Promise.all([
+            adminGetZones().catch(() => null),
+            adminGetCities().catch(() => null),
+        ]).then(([zonesRes, citiesRes]) => {
+            if (zonesRes?.success) setAllZones(zonesRes.data?.zones || []);
+            if (citiesRes?.success) setAllCities(citiesRes.data?.cities || []);
+        });
     }, [vendorId]);
 
     const loadVendorDetails = async () => {
@@ -57,7 +70,12 @@ export default function AdminVendorDetails() {
             const response = await getVendorDetails(vendorId);
 
             if (response.success) {
-                setVendor(response.data.vendor);
+                const v = response.data.vendor;
+                setVendor(v);
+                setSelectedCityId(v?.cityId?._id || v?.cityId || "");
+                setCoverAllCityZones(v?.coverAllCityZones !== undefined ? v.coverAllCityZones : true);
+                setSelectedPrimaryZone(v?.zoneId?._id || v?.zoneId || "");
+                setSelectedAdditionalZones((v?.additionalZoneIds || []).map(z => z?._id || z));
                 setStatistics(response.data.statistics);
             } else {
                 toast.showError(response.message || "Failed to load expert details");
@@ -541,6 +559,17 @@ export default function AdminVendorDetails() {
                                         fullscreenControl: true
                                     }}
                                 >
+                                    {vendor.zoneId?.coordinates?.length >= 3 && (
+                                        <Polygon
+                                            paths={vendor.zoneId.coordinates}
+                                            options={{
+                                                fillColor: '#2563EB',
+                                                fillOpacity: 0.16,
+                                                strokeColor: '#2563EB',
+                                                strokeWeight: 2
+                                            }}
+                                        />
+                                    )}
                                     <Marker position={{ lat: vendor.address.coordinates.lat, lng: vendor.address.coordinates.lng }} />
                                 </GoogleMap>
                             ) : (
@@ -655,12 +684,168 @@ export default function AdminVendorDetails() {
 
                             {/* Service Radius & Travel */}
                             <div className="space-y-2">
-                                <p className="text-xs font-bold text-gray-500 uppercase">Coverage &amp; Travel</p>
+                                <p className="text-xs font-bold text-gray-500 uppercase">Coverage, City, Zone &amp; Travel</p>
                                 <div className="space-y-1 text-xs text-gray-700">
+                                    <p>
+                                        <span className="font-semibold text-gray-500">Operating City:</span>{' '}
+                                        <span className="font-bold text-slate-800">
+                                            {vendor.cityId?.name
+                                                ? `${vendor.cityId.name}${vendor.cityId.stateName ? ` (${vendor.cityId.stateName})` : ""}`
+                                                : "Not set"}
+                                        </span>
+                                    </p>
+                                    {vendor.cityId && (
+                                        <p>
+                                            <span className="font-semibold text-gray-500">City Coverage Mode:</span>{' '}
+                                            <span className={`font-bold ${vendor.coverAllCityZones !== false ? "text-emerald-700" : "text-amber-700"}`}>
+                                                {vendor.coverAllCityZones !== false
+                                                    ? `All active zones in ${vendor.cityId.name || "city"}`
+                                                    : "Specific zones only"}
+                                            </span>
+                                        </p>
+                                    )}
+                                    <p>
+                                        <span className="font-semibold text-gray-500">Primary Zone:</span>{' '}
+                                        <span className="font-bold text-blue-700">
+                                            {vendor.zoneId?.displayName || vendor.zoneId?.name || "Unassigned"}
+                                        </span>
+                                    </p>
+                                    {vendor.additionalZoneIds?.length > 0 && (
+                                        <p>
+                                            <span className="font-semibold text-gray-500">Additional Zones:</span>{' '}
+                                            <span className="font-semibold">
+                                                {vendor.additionalZoneIds.map(z => z.displayName || z.name || z).join(', ')}
+                                            </span>
+                                        </p>
+                                    )}
                                     <p><span className="font-semibold text-gray-500">Service Radius:</span> <span className="font-bold">{vendor.serviceRadius || "50 km"}</span></p>
                                     <p><span className="font-semibold text-gray-500">Willing to Travel:</span> <span className="font-bold">{vendor.willingToTravel || "Yes"}</span></p>
                                     <p><span className="font-semibold text-gray-500">Travel Rate:</span> <span className="font-bold text-gray-700">Platform Standard</span></p>
                                 </div>
+
+                                {(allCities.length > 0 || allZones.length > 0) && (
+                                    <div className="pt-2 border-t border-gray-100 space-y-2.5">
+                                        {allCities.length > 0 && (
+                                            <div>
+                                                <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                                                    Operating City
+                                                </label>
+                                                <select
+                                                    value={selectedCityId}
+                                                    onChange={(e) => setSelectedCityId(e.target.value)}
+                                                    className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs bg-white"
+                                                >
+                                                    <option value="">-- No City Assigned --</option>
+                                                    {allCities.map(c => (
+                                                        <option key={c._id} value={c._id}>
+                                                            {c.name}{c.stateName ? ` (${c.stateName})` : ""}{!c.isActive ? " [Inactive]" : ""}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        )}
+
+                                        {selectedCityId && (
+                                            <label className="flex items-center gap-2 text-xs font-semibold text-gray-700 cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={coverAllCityZones !== false}
+                                                    onChange={(e) => setCoverAllCityZones(e.target.checked)}
+                                                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                                />
+                                                Cover all active zones in selected City
+                                            </label>
+                                        )}
+
+                                        {allZones.length > 0 && (
+                                            <div>
+                                                <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                                                    Primary Zone
+                                                </label>
+                                                <select
+                                                    value={selectedPrimaryZone}
+                                                    onChange={(e) => {
+                                                        const nextPrimary = e.target.value;
+                                                        setSelectedPrimaryZone(nextPrimary);
+                                                        setSelectedAdditionalZones((prev) => prev.filter((id) => id !== nextPrimary));
+                                                    }}
+                                                    className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs bg-white"
+                                                >
+                                                    <option value="">-- Select Primary Zone --</option>
+                                                    {allZones.map(z => (
+                                                        <option key={z._id} value={z._id}>
+                                                            {z.displayName || z.name} {!z.isActive ? '(Inactive)' : z.pausedReason ? `(Paused: ${z.pausedReason})` : ''}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        )}
+
+                                        {allZones.some(z => z._id !== selectedPrimaryZone) && (
+                                            <div>
+                                                <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                                                    Additional Zones (Neighboring Coverage)
+                                                </label>
+                                                <div className="max-h-32 overflow-y-auto rounded-lg border border-gray-200 p-2 space-y-1 bg-gray-50/50">
+                                                    {allZones
+                                                        .filter(z => z._id !== selectedPrimaryZone)
+                                                        .map(z => {
+                                                            const checked = selectedAdditionalZones.includes(z._id);
+                                                            return (
+                                                                <label key={z._id} className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer hover:text-gray-900">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={checked}
+                                                                        onChange={(e) => {
+                                                                            const isChecked = e.target.checked;
+                                                                            setSelectedAdditionalZones((prev) =>
+                                                                                isChecked
+                                                                                    ? [...new Set([...prev, z._id])]
+                                                                                    : prev.filter((id) => id !== z._id)
+                                                                            );
+                                                                        }}
+                                                                        className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                                                    />
+                                                                    <span className="truncate">
+                                                                        {z.displayName || z.name}
+                                                                        {z.state ? ` (${z.state})` : ""}
+                                                                        {!z.isActive ? " [Inactive]" : ""}
+                                                                    </span>
+                                                                </label>
+                                                            );
+                                                        })}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <button
+                                            type="button"
+                                            disabled={savingZones}
+                                            onClick={async () => {
+                                                try {
+                                                    setSavingZones(true);
+                                                    const res = await adminUpdateVendorZones(vendorId, {
+                                                        cityId: selectedCityId || null,
+                                                        coverAllCityZones: coverAllCityZones !== false,
+                                                        zoneId: selectedPrimaryZone || null,
+                                                        additionalZoneIds: selectedAdditionalZones
+                                                    });
+                                                    if (res.success) {
+                                                        toast.showSuccess("Expert coverage updated");
+                                                        await loadVendorDetails();
+                                                    }
+                                                } catch (err) {
+                                                    handleApiError(err, "Failed to update expert coverage");
+                                                } finally {
+                                                    setSavingZones(false);
+                                                }
+                                            }}
+                                            className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50"
+                                        >
+                                            {savingZones ? "Saving..." : "Save Coverage Assignment"}
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>

@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { IoLocationOutline, IoSearchOutline, IoCloseOutline } from "react-icons/io5";
 import PlaceAutocompleteInput from "./PlaceAutocompleteInput";
+import { detectZone } from "../services/zoneApi";
+import { saveUserLocation } from "../utils/geoZoneUtils";
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 
@@ -74,7 +76,10 @@ export default function LocationSelector({
                 const newLocation = {
                     lat: position.coords.latitude,
                     lng: position.coords.longitude,
-                    address: null
+                    address: null,
+                    zoneId: null,
+                    zoneName: null,
+                    serviceStatus: null
                 };
 
                 // Try to reverse geocode to get address
@@ -93,8 +98,19 @@ export default function LocationSelector({
                     }
                 }
 
+                try {
+                    const zoneRes = await detectZone(newLocation.lat, newLocation.lng);
+                    if (zoneRes?.success && zoneRes.data) {
+                        newLocation.zoneId = zoneRes.data.zone?._id || null;
+                        newLocation.zoneName = zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null;
+                        newLocation.serviceStatus = zoneRes.data.status || null;
+                    }
+                } catch {
+                    // Non-blocking zone detection
+                }
+
                 setLocation(newLocation);
-                localStorage.setItem("userLocation", JSON.stringify(newLocation));
+                saveUserLocation(newLocation);
                 if (onLocationSelect) {
                     onLocationSelect(newLocation);
                 }
@@ -123,7 +139,7 @@ export default function LocationSelector({
     };
 
     // Handle place selection from Google Places Autocomplete
-    const handlePlaceSelect = (placeData) => {
+    const handlePlaceSelect = async (placeData) => {
         if (!placeData || !placeData.lat || !placeData.lng) {
             return;
         }
@@ -131,12 +147,26 @@ export default function LocationSelector({
         const newLocation = {
             lat: placeData.lat,
             lng: placeData.lng,
-            address: placeData.formattedAddress
+            address: placeData.formattedAddress,
+            zoneId: null,
+            zoneName: null,
+            serviceStatus: null
         };
+
+        try {
+            const zoneRes = await detectZone(newLocation.lat, newLocation.lng);
+            if (zoneRes?.success && zoneRes.data) {
+                newLocation.zoneId = zoneRes.data.zone?._id || null;
+                newLocation.zoneName = zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null;
+                newLocation.serviceStatus = zoneRes.data.status || null;
+            }
+        } catch {
+            // Non-blocking zone detection
+        }
 
         setLocation(newLocation);
         setSearchAddress(placeData.formattedAddress);
-        localStorage.setItem("userLocation", JSON.stringify(newLocation));
+        saveUserLocation(newLocation);
         if (onLocationSelect) {
             onLocationSelect(newLocation);
         }
@@ -163,6 +193,19 @@ export default function LocationSelector({
         <div className="w-full mb-4">
             {/* Location Display/Selector */}
             <div className="flex flex-col gap-2">
+                {location.lat && location.lng && (location.zoneName || location.serviceStatus === "OUT_OF_SERVICE") && (
+                    <div className="flex items-center">
+                        <span
+                            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                                location.zoneName
+                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                    : "bg-amber-50 text-amber-700 border border-amber-200"
+                            }`}
+                        >
+                            {location.zoneName ? `Zone: ${location.zoneName}` : "Outside Active Service Zones"}
+                        </span>
+                    </div>
+                )}
                 <div className="flex gap-3">
                     {/* Search Bar - Shows address when location is set */}
                     <div className="relative flex-1 min-w-0">

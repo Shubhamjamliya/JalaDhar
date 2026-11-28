@@ -304,6 +304,11 @@ export default function AdminInquiries() {
                       <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
                         {inq.userType}
                       </span>
+                      {inq.inquiryCategory === 'EXPANSION_REQUEST' && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                          Expansion Request
+                        </span>
+                      )}
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${
                           inq.status === 'NEW'
@@ -336,6 +341,23 @@ export default function AdminInquiries() {
                     <div className="bg-slate-50 border-l-4 border-blue-500 rounded-r-xl p-3.5 text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">
                       {inq.message}
                     </div>
+                    {inq.locationContext && (inq.locationContext.city || inq.locationContext.state || inq.locationContext.lat) && (
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 bg-amber-50/70 border border-amber-200/70 rounded-xl px-3 py-2">
+                        <span className="font-bold text-amber-900">
+                          Area: {[inq.locationContext.city, inq.locationContext.state].filter(Boolean).join(', ') || inq.locationContext.address}
+                        </span>
+                        {inq.locationContext.lat != null && inq.locationContext.lng != null && (
+                          <a
+                            href={`https://www.google.com/maps?q=${inq.locationContext.lat},${inq.locationContext.lng}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-blue-600 font-semibold hover:underline"
+                          >
+                            View Pin ({Number(inq.locationContext.lat).toFixed(4)}, {Number(inq.locationContext.lng).toFixed(4)})
+                          </a>
+                        )}
+                      </div>
+                    )}
 
                     {/* Admin Response info if any */}
                     {inq.respondedAt && (

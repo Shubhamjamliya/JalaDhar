@@ -61,6 +61,9 @@ export default function UserServiceProvider() {
                 params.lat = userLocation.lat;
                 params.lng = userLocation.lng;
             }
+            if (userLocation.zoneId) {
+                params.zoneId = userLocation.zoneId;
+            }
 
             const response = await getNearbyVendors(params);
             if (response.success) {

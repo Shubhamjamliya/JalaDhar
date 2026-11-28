@@ -52,6 +52,8 @@ import { useToast } from "../../../hooks/useToast";
 import { handleApiError } from "../../../utils/toastHelper";
 import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
 import ExpertProfileCard from "../components/ExpertProfileCard";
+import { detectZone } from "../../../services/zoneApi";
+import { saveUserLocation } from "../../../utils/geoZoneUtils";
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 
@@ -69,7 +71,8 @@ export default function UserDashboard() {
     const [requestStatuses, setRequestStatuses] = useState([]);
     const [vendors, setVendors] = useState([]);
     const [visibleVendorCount, setVisibleVendorCount] = useState(5);
-    const [userLocation, setUserLocation] = useState({ lat: null, lng: null, address: null });
+    const [userLocation, setUserLocation] = useState({ lat: null, lng: null, address: null, zoneId: null, zoneName: null, serviceStatus: null });
+    const [detectedZoneInfo, setDetectedZoneInfo] = useState({ zone: null, serviceStatus: null });
     const [radius, setRadius] = useState(50);
     const [searchAddress, setSearchAddress] = useState("");
     const [gettingLocation, setGettingLocation] = useState(false);
@@ -286,6 +289,9 @@ export default function UserDashboard() {
                 params.lng = userLocation.lng;
                 params.radius = radius;
             }
+            if (userLocation.zoneId) {
+                params.zoneId = userLocation.zoneId;
+            }
             // Load vendors with or without location
             const response = await getNearbyVendors(params);
 
@@ -294,6 +300,10 @@ export default function UserDashboard() {
 
             if (response.success) {
                 const vendorsData = response.data.vendors || [];
+                setDetectedZoneInfo({
+                    zone: response.data.zone || null,
+                    serviceStatus: response.data.serviceStatus || null
+                });
                 // Ensure distance is properly set and log for debugging
                 const vendorsWithDistance = vendorsData.map(vendor => {
                     const distance = vendor.distance !== undefined && vendor.distance !== null && !isNaN(vendor.distance) ? vendor.distance : null;
@@ -343,7 +353,10 @@ export default function UserDashboard() {
                 const newLocation = {
                     lat: position.coords.latitude,
                     lng: position.coords.longitude,
-                    address: null
+                    address: null,
+                    zoneId: null,
+                    zoneName: null,
+                    serviceStatus: null
                 };
 
                 // Try to reverse geocode to get address
@@ -362,9 +375,20 @@ export default function UserDashboard() {
                     }
                 }
 
+                try {
+                    const zoneRes = await detectZone(newLocation.lat, newLocation.lng);
+                    if (zoneRes?.success && zoneRes.data) {
+                        newLocation.zoneId = zoneRes.data.zone?._id || null;
+                        newLocation.zoneName = zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null;
+                        newLocation.serviceStatus = zoneRes.data.status || null;
+                    }
+                } catch {
+                    // Non-blocking zone detection
+                }
+
                 setUserLocation(newLocation);
                 setVisibleVendorCount(5);
-                localStorage.setItem("userLocation", JSON.stringify(newLocation));
+                saveUserLocation(newLocation);
                 setGettingLocation(false);
             },
             (error) => {
@@ -388,7 +412,7 @@ export default function UserDashboard() {
     };
 
     // Handle place selection from Google Places Autocomplete
-    const handlePlaceSelect = (placeData) => {
+    const handlePlaceSelect = async (placeData) => {
         if (!placeData || !placeData.lat || !placeData.lng) {
             return;
         }
@@ -396,13 +420,27 @@ export default function UserDashboard() {
         const newLocation = {
             lat: placeData.lat,
             lng: placeData.lng,
-            address: placeData.formattedAddress || placeData.address
+            address: placeData.formattedAddress || placeData.address,
+            zoneId: null,
+            zoneName: null,
+            serviceStatus: null
         };
+
+        try {
+            const zoneRes = await detectZone(newLocation.lat, newLocation.lng);
+            if (zoneRes?.success && zoneRes.data) {
+                newLocation.zoneId = zoneRes.data.zone?._id || null;
+                newLocation.zoneName = zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null;
+                newLocation.serviceStatus = zoneRes.data.status || null;
+            }
+        } catch {
+            // Non-blocking zone detection
+        }
 
         setUserLocation(newLocation);
         setSearchAddress(newLocation.address);
         setVisibleVendorCount(5);
-        localStorage.setItem("userLocation", JSON.stringify(newLocation));
+        saveUserLocation(newLocation);
     };
 
     const clearLocation = () => {
@@ -969,6 +1007,21 @@ export default function UserDashboard() {
                     <IoLocationOutline className="text-lg sm:text-xl text-white" />
                 </button>
             </div>
+
+            {userLocation.lat && userLocation.lng && (detectedZoneInfo.zone || detectedZoneInfo.serviceStatus === 'OUT_OF_SERVICE') && (
+                <div className="px-1 mb-3">
+                    {detectedZoneInfo.zone ? (
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+                            <IoCheckmarkCircle className="text-sm" />
+                            <span>Service Zone: {detectedZoneInfo.zone.displayName || detectedZoneInfo.zone.name}</span>
+                        </div>
+                    ) : (
+                        <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-800 font-medium">
+                            Your selected location is outside currently mapped active service zones.
+                        </div>
+                    )}
+                </div>
+            )}
 
             <div className="flex flex-col gap-2 mb-5 px-1">
                 {vendors.length === 0 ? (

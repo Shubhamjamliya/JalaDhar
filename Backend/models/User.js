@@ -79,8 +79,18 @@ const userSchema = new mongoose.Schema({
   address: {
     street: String,
     city: String,
+    district: String,
     state: String,
-    pincode: String
+    pincode: String,
+    coordinates: {
+      lat: Number,
+      lng: Number
+    },
+    zoneId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Zone',
+      default: null
+    }
   },
   notificationPreferences: {
     emailAlerts: {

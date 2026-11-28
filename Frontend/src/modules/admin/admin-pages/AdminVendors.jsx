@@ -19,6 +19,7 @@ import {
 } from "react-icons/io5";
 import { motion, AnimatePresence } from "framer-motion";
 import { getAllVendors, approveVendor, rejectVendor, deactivateVendor, activateVendor } from "../../../services/adminApi";
+import { adminGetZones } from "../../../services/zoneApi";
 import { useToast } from "../../../hooks/useToast";
 import { handleApiError } from "../../../utils/toastHelper";
 import ConfirmModal from "../../shared/components/ConfirmModal";
@@ -41,9 +42,11 @@ export default function AdminVendors() {
         search: "",
         isApproved: "",
         isActive: "",
+        zoneId: "",
         page: 1,
         limit: 10
     });
+    const [zonesList, setZonesList] = useState([]);
     const [pagination, setPagination] = useState({
         currentPage: 1,
         totalPages: 1,
@@ -52,8 +55,14 @@ export default function AdminVendors() {
     const toast = useToast();
 
     useEffect(() => {
+        adminGetZones().then(res => {
+            if (res?.success) setZonesList(res.data?.zones || []);
+        }).catch(() => {});
+    }, []);
+
+    useEffect(() => {
         loadVendors();
-    }, [filters.page, filters.isApproved, filters.isActive, filters.search]);
+    }, [filters.page, filters.isApproved, filters.isActive, filters.zoneId, filters.search]);
 
     const loadVendors = async () => {
         try {
@@ -63,7 +72,8 @@ export default function AdminVendors() {
                 limit: filters.limit,
                 search: filters.search,
                 isApproved: filters.isApproved,
-                isActive: filters.isActive
+                isActive: filters.isActive,
+                zoneId: filters.zoneId || undefined
             };
             const response = await getAllVendors(params);
             if (response.success) {
@@ -158,7 +168,19 @@ export default function AdminVendors() {
                     <h1 className="text-2xl font-bold text-gray-900 font-outfit">Expert Management</h1>
                     <p className="text-gray-500 text-sm">Review, approve, and manage service providers</p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                    {zonesList.length > 0 && (
+                        <select
+                            value={filters.zoneId}
+                            onChange={(e) => setFilters({ ...filters, zoneId: e.target.value, page: 1 })}
+                            className="px-3.5 py-2.5 bg-white border border-gray-100 rounded-2xl shadow-sm text-sm outline-none focus:border-blue-400"
+                        >
+                            <option value="">All Zones</option>
+                            {zonesList.map((z) => (
+                                <option key={z._id} value={z._id}>{z.displayName || z.name}</option>
+                            ))}
+                        </select>
+                    )}
                     <div className="relative group">
                         <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
                         <input
@@ -276,6 +298,14 @@ export default function AdminVendors() {
                                             <IoLocationOutline className="text-blue-500 shrink-0 mt-0.5" />
                                             <span className="line-clamp-1">{vendor.address?.geoLocation?.formattedAddress || vendor.address?.city || vendor.address?.state || 'Address unlisted'}</span>
                                         </div>
+                                        {vendor.zoneId && (
+                                            <div className="flex items-center justify-between text-xs pt-1">
+                                                <span className="text-gray-500 font-medium">Service Zone:</span>
+                                                <span className="font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 rounded-full">
+                                                    {vendor.zoneId.displayName || vendor.zoneId.name}
+                                                </span>
+                                            </div>
+                                        )}
 
                                         <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
                                             <span className="text-gray-500 font-medium">Completed Surveys:</span>

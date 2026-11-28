@@ -698,6 +698,14 @@ const initializeDefaultSettings = async () => {
       description: 'Primary action button label on the customer pop-up modal',
       type: 'string',
       category: 'general'
+    },
+    {
+      key: 'STRICT_ZONE_ENFORCEMENT',
+      value: true,
+      label: 'Enforce Strict State, City & Zone Coverage',
+      description: 'When enabled, customer discovery/bookings outside active service zones are blocked as OUT_OF_SERVICE and vendor onboarding requires an active city/zone or expansion waitlist.',
+      type: 'boolean',
+      category: 'general'
     }
   ];
 

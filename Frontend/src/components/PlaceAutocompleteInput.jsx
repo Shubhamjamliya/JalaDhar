@@ -110,7 +110,8 @@ export default function PlaceAutocompleteInput({
     }, [onPlaceSelect, types, countryRestriction]);
 
     useEffect(() => {
-        // Check if API key is set
+        // The Google Maps script is loaded by GoogleMapsProvider (App root).
+        // We just need to wait for window.google.maps.places to be ready.
         if (!GOOGLE_MAPS_API_KEY) {
             console.warn("Google Maps API key not set. PlaceAutocompleteInput will work as regular input.");
             return;
@@ -119,51 +120,22 @@ export default function PlaceAutocompleteInput({
         // Reset attempts
         initAttemptsRef.current = 0;
 
-        // Load Google Maps JavaScript API if not already loaded
-        const loadMapsAPI = () => {
+        // Wait for the shared script (loaded by GoogleMapsProvider) to populate window.google
+        const waitForMapsAPI = () => {
             if (window.google && window.google.maps && window.google.maps.places) {
-                // API already loaded
                 setTimeout(initializeAutocomplete, 100);
                 return;
             }
-
-            // Check if script already exists
-            const existingScript = document.querySelector(`script[src*="maps.googleapis.com"]`);
-            if (existingScript) {
-                // Script exists, wait for it to load
-                let attempts = 0;
-                const maxAttempts = 50;
-                const checkLoaded = () => {
-                    attempts++;
-                    if (window.google && window.google.maps && window.google.maps.places) {
-                        setTimeout(initializeAutocomplete, 300);
-                    } else if (attempts < maxAttempts) {
-                        setTimeout(checkLoaded, 100);
-                    } else {
-                        console.error("Google Maps API failed to load after multiple attempts");
-                    }
-                };
-                checkLoaded();
+            // Poll — the provider loads it asynchronously
+            if (initAttemptsRef.current < 50) {
+                initAttemptsRef.current++;
+                setTimeout(waitForMapsAPI, 150);
             } else {
-                // Create and load script
-                const script = document.createElement("script");
-                script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_MAPS_API_KEY}&libraries=places&loading=async`;
-                script.async = true;
-                script.defer = true;
-                script.id = 'google-maps-script';
-
-                script.onload = () => {
-                    setTimeout(initializeAutocomplete, 300);
-                };
-                script.onerror = () => {
-                    console.error("Failed to load Google Maps API");
-                };
-
-                document.head.appendChild(script);
+                console.error("Google Maps Places API did not become available in time");
             }
         };
 
-        loadMapsAPI();
+        waitForMapsAPI();
 
         return () => {
             // Cleanup

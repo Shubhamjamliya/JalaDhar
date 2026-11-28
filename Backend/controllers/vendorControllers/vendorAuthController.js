@@ -174,7 +174,14 @@ const register = async (req, res) => {
       multipleStates,
       willingToTravel,
       modeOfTravel,
-      travelChargesPerKm
+      travelChargesPerKm,
+      zoneId,
+      cityId,
+      stateId,
+      coverAllCityZones,
+      waitlistCity,
+      requestedCity,
+      additionalZoneIds
     } = req.body;
 
     if (!otp || !token) {
@@ -233,6 +240,160 @@ const register = async (req, res) => {
           ? 'Email already registered'
           : 'Phone number already registered'
       });
+    }
+
+    // Resolve coordinates and validate geofenced service zone BEFORE uploading documents
+    const { extractLatLng } = require('../../utils/geoZoneUtils');
+    const {
+      isPointInZone,
+      detectZoneForPoint,
+      getZoneEnforcementStatus,
+      checkAreaAvailability
+    } = require('../../services/zoneService');
+
+    let preParsedAddress = typeof address === 'string' ? JSON.parse(address) : (address || {});
+    if (req.body.location) {
+      const preLoc = typeof req.body.location === 'string' ? JSON.parse(req.body.location) : req.body.location;
+      const locCoords = extractLatLng(preLoc);
+      if (locCoords && !extractLatLng(preParsedAddress)) {
+        preParsedAddress.coordinates = locCoords;
+      }
+    }
+
+    let resolvedCoords = extractLatLng(preParsedAddress);
+    if (!resolvedCoords && preParsedAddress && (preParsedAddress.street || preParsedAddress.city || preParsedAddress.state || preParsedAddress.pincode)) {
+      try {
+        const geocodedData = await geocodeAddress(preParsedAddress);
+        if (geocodedData) {
+          resolvedCoords = { lat: geocodedData.lat, lng: geocodedData.lng };
+          preParsedAddress.coordinates = resolvedCoords;
+          preParsedAddress.geoLocation = {
+            formattedAddress: geocodedData.formattedAddress,
+            placeId: geocodedData.placeId,
+            geocodedAt: new Date()
+          };
+        }
+      } catch (preGeoErr) {
+        // Handled below if zone check requires coordinates
+      }
+    }
+
+    const enforcement = await getZoneEnforcementStatus();
+    let resolvedZoneId = null;
+    let resolvedCityId = null;
+    let resolvedStateId = null;
+    const isWaitlistRequested = waitlistCity === true || waitlistCity === 'true';
+    const resolvedRequestedCity = isWaitlistRequested
+      ? (requestedCity || district || preParsedAddress?.city || null)
+      : null;
+
+    // If Admin explicitly disabled this State or City, block onboarding with that custom message
+    const vendorAreaCheck = await checkAreaAvailability({
+      state: state || preParsedAddress?.state || '',
+      city: resolvedRequestedCity || district || preParsedAddress?.city || ''
+    });
+    if (vendorAreaCheck.blocked && !cityId) {
+      return res.status(400).json({
+        success: false,
+        areaDisabled: true,
+        disabledScope: vendorAreaCheck.scope,
+        message: vendorAreaCheck.unavailableMessage
+      });
+    }
+    const resolvedCoverAllCityZones =
+      coverAllCityZones === undefined ? true : !(coverAllCityZones === false || coverAllCityZones === 'false');
+
+    if (!isWaitlistRequested && cityId && mongoose.Types.ObjectId.isValid(cityId)) {
+      const City = require('../../models/City');
+      const State = require('../../models/State');
+      const cityDoc = await City.findOne({ _id: cityId, isActive: true }).lean();
+      if (!cityDoc) {
+        return res.status(400).json({ success: false, message: 'Selected operating city is inactive or not found' });
+      }
+      const parentState = cityDoc.stateId ? await State.findOne({ _id: cityDoc.stateId, isActive: true }).lean() : null;
+      if (cityDoc.stateId && !parentState) {
+        return res.status(400).json({ success: false, message: 'Selected city state is currently inactive' });
+      }
+      resolvedCityId = cityDoc._id;
+      resolvedStateId = cityDoc.stateId || null;
+      if (!preParsedAddress.city) preParsedAddress.city = cityDoc.name;
+      if (!preParsedAddress.state && cityDoc.stateName) preParsedAddress.state = cityDoc.stateName;
+    } else if (stateId && mongoose.Types.ObjectId.isValid(stateId)) {
+      resolvedStateId = stateId;
+    }
+
+    if (zoneId) {
+      if (!mongoose.Types.ObjectId.isValid(zoneId)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid service zone selected'
+        });
+      }
+      if (!resolvedCoords) {
+        return res.status(400).json({
+          success: false,
+          message: 'Valid map coordinates are required to verify your selected service zone'
+        });
+      }
+      const zoneCheck = await isPointInZone(resolvedCoords.lat, resolvedCoords.lng, zoneId);
+      if (!zoneCheck.zone) {
+        return res.status(400).json({
+          success: false,
+          message: 'Selected service zone is not found or inactive'
+        });
+      }
+      if (!zoneCheck.inside) {
+        return res.status(400).json({
+          success: false,
+          message: `Your selected business location lies outside the "${zoneCheck.zone.displayName || zoneCheck.zone.name}" service zone`
+        });
+      }
+      resolvedZoneId = zoneCheck.zone._id;
+      if (!resolvedCityId && zoneCheck.zone.cityId) resolvedCityId = zoneCheck.zone.cityId;
+      if (!resolvedStateId && zoneCheck.zone.stateId) resolvedStateId = zoneCheck.zone.stateId;
+    } else if (enforcement.hasActiveZones) {
+      if (resolvedCoords) {
+        const detection = await detectZoneForPoint(resolvedCoords.lat, resolvedCoords.lng);
+        if (detection.zone) {
+          resolvedZoneId = detection.zone._id;
+          if (!resolvedCityId && detection.zone.cityId) resolvedCityId = detection.zone.cityId;
+          if (!resolvedStateId && detection.zone.stateId) resolvedStateId = detection.zone.stateId;
+        } else if (enforcement.strictZoneEnforcement && !resolvedCityId && !isWaitlistRequested) {
+          return res.status(400).json({
+            success: false,
+            message: 'Selected business location is outside all active service zones'
+          });
+        }
+      } else if (enforcement.strictZoneEnforcement && !resolvedCityId && !isWaitlistRequested) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please select an operating city or valid service zone coordinates on the map'
+        });
+      }
+    }
+
+    const resolvedCoverageStatus = isWaitlistRequested && !resolvedCityId && !resolvedZoneId
+      ? 'WAITLISTED_CITY'
+      : (resolvedCityId || resolvedZoneId ? 'ACTIVE_CITY' : 'UNASSIGNED');
+
+    // Parse optional additionalZoneIds
+    let parsedAdditionalZoneIds = [];
+    if (additionalZoneIds) {
+      let rawExtra = additionalZoneIds;
+      if (typeof additionalZoneIds === 'string') {
+        try { rawExtra = JSON.parse(additionalZoneIds); } catch { rawExtra = additionalZoneIds.split(','); }
+      }
+      if (Array.isArray(rawExtra)) {
+        const { getEffectiveActiveZoneById } = require('../../services/zoneService');
+        const pri = resolvedZoneId ? resolvedZoneId.toString() : null;
+        for (const zId of rawExtra) {
+          if (!zId || String(zId).trim() === pri) continue;
+          const zDoc = await getEffectiveActiveZoneById(String(zId).trim());
+          if (zDoc && !parsedAdditionalZoneIds.some((id) => id.toString() === zDoc._id.toString())) {
+            parsedAdditionalZoneIds.push(zDoc._id);
+          }
+        }
+      }
     }
 
     // Handle document uploads
@@ -522,7 +683,14 @@ const register = async (req, res) => {
       experienceDetails,
       instruments: parsedInstruments,
       servicePrice: servicePrice ? parseFloat(servicePrice) : null,
-      address: parsedAddress,
+      address: preParsedAddress && Object.keys(preParsedAddress).length > 0 && !parsedAddress?.coordinates ? { ...preParsedAddress, ...parsedAddress } : parsedAddress,
+      cityId: resolvedCityId,
+      stateId: resolvedStateId,
+      coverAllCityZones: resolvedCoverAllCityZones,
+      coverageStatus: resolvedCoverageStatus,
+      requestedCity: resolvedRequestedCity,
+      zoneId: resolvedZoneId,
+      additionalZoneIds: parsedAdditionalZoneIds,
       district: district || (parsedAddress?.district || null),
       state: state || (parsedAddress?.state || null),
       serviceRadius: serviceRadius || "50 km",
@@ -739,6 +907,7 @@ const register = async (req, res) => {
           email: vendor.email,
           phone: vendor.phone,
           experience: vendor.experience,
+          zoneId: vendor.zoneId || null,
           isEmailVerified: vendor.isEmailVerified,
           isApproved: vendor.isApproved
         }
@@ -851,6 +1020,7 @@ const login = async (req, res) => {
           email: vendor.email,
           phone: vendor.phone,
           experience: vendor.experience,
+          zoneId: vendor.zoneId || null,
           isEmailVerified: vendor.isEmailVerified,
           isApproved: vendor.isApproved
         },

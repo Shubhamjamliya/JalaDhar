@@ -38,6 +38,8 @@ import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
 import CustomDropdown from "../../shared/components/CustomDropdown";
 import MultipleStatesDropdown from "../../shared/components/MultipleStatesDropdown";
 import { getStatesList, getDistrictsList, findStateForDistrict } from "../../../utils/indianStatesDistricts";
+import { getActiveZones, getActiveCities, getLocationsStatus } from "../../../services/zoneApi";
+import { findMatchingZone, isPointInPolygon } from "../../../utils/geoZoneUtils";
 import logo from "@/assets/AppLogo.png";
 
 // Get API key at module level
@@ -51,6 +53,25 @@ const MACHINE_OPTIONS = [
     'Dowsing Rods',
     'Other'
 ];
+
+const findMatchingCity = (cities, { matchedZone, cityOrDistrict, state }) => {
+    if (!Array.isArray(cities) || cities.length === 0) return null;
+    if (matchedZone?.cityId) {
+        const zCityId = String(matchedZone.cityId?._id || matchedZone.cityId);
+        const byZone = cities.find(c => String(c._id) === zCityId);
+        if (byZone) return byZone;
+    }
+    const targetCity = String(cityOrDistrict || '').trim().toLowerCase();
+    const targetState = String(state || '').trim().toLowerCase();
+    if (!targetCity) return null;
+    return cities.find(c => {
+        const cName = String(c.name || '').trim().toLowerCase();
+        const cState = String(c.stateName || '').trim().toLowerCase();
+        const nameMatch = cName === targetCity || targetCity.includes(cName) || cName.includes(targetCity);
+        if (!nameMatch) return false;
+        return !targetState || !cState || cState === targetState;
+    }) || null;
+};
 
 const DRAFT_STORAGE_KEY = "jaladhar_vendor_signup_draft";
 
@@ -278,6 +299,17 @@ export default function VendorSignup() {
             // Address & Service Area
             address: initialData?.address || d.address || {},
             selectedPlace: initialData?.selectedPlace || d.selectedPlace || null,
+            cityId: initialData?.cityId || d.cityId || "",
+            stateId: initialData?.stateId || d.stateId || "",
+            coverAllCityZones: initialData?.coverAllCityZones !== undefined
+                ? initialData.coverAllCityZones
+                : (d.coverAllCityZones !== undefined ? d.coverAllCityZones : true),
+            zoneId: initialData?.zoneId || d.zoneId || "",
+            additionalZoneIds: Array.isArray(initialData?.additionalZoneIds)
+                ? initialData.additionalZoneIds
+                : (Array.isArray(d.additionalZoneIds) ? d.additionalZoneIds : []),
+            waitlistCity: Boolean(initialData?.waitlistCity ?? d.waitlistCity),
+            requestedCity: initialData?.requestedCity || d.requestedCity || "",
             district: initialData?.district || d.district || "",
             state: initialData?.state || d.state || "",
             declarations: initialData?.declarations || d.declarations || {
@@ -342,6 +374,13 @@ export default function VendorSignup() {
                 branchName: formData.branchName,
                 address: formData.address,
                 selectedPlace: formData.selectedPlace,
+                cityId: formData.cityId,
+                stateId: formData.stateId,
+                coverAllCityZones: formData.coverAllCityZones,
+                zoneId: formData.zoneId,
+                additionalZoneIds: formData.additionalZoneIds,
+                waitlistCity: formData.waitlistCity,
+                requestedCity: formData.requestedCity,
                 district: formData.district,
                 state: formData.state,
                 serviceRadius: formData.serviceRadius,
@@ -359,6 +398,56 @@ export default function VendorSignup() {
             console.error("Draft auto-save error:", e);
         }
     }, [formData, activeTab, selectedMachines, fullAddress]);
+
+    const [activeZones, setActiveZones] = useState([]);
+    const [activeCities, setActiveCities] = useState([]);
+    const [disabledStates, setDisabledStates] = useState([]);
+    const [disabledCities, setDisabledCities] = useState([]);
+    const [strictZoneEnforcement, setStrictZoneEnforcement] = useState(true);
+
+    useEffect(() => {
+        Promise.all([
+            getActiveZones().catch(() => null),
+            getActiveCities().catch(() => null),
+            getLocationsStatus().catch(() => null),
+        ]).then(([zonesRes, citiesRes, statusRes]) => {
+            if (zonesRes?.success) {
+                setActiveZones(zonesRes.data?.zones || []);
+                setStrictZoneEnforcement(Boolean(zonesRes.data?.strictZoneEnforcement));
+            }
+            if (citiesRes?.success) {
+                setActiveCities(citiesRes.data?.cities || []);
+            }
+            if (statusRes?.success && statusRes.data) {
+                setDisabledStates(statusRes.data.disabledStates || []);
+                setDisabledCities(statusRes.data.disabledCities || []);
+            }
+        });
+    }, []);
+
+    const getDisabledAreaWarning = (stateName, cityOrDistrictName) => {
+        const cleanSt = String(stateName || '').trim().toLowerCase();
+        const cleanCt = String(cityOrDistrictName || '').trim().toLowerCase();
+        if (cleanCt) {
+            const matchedCity = disabledCities.find((c) => {
+                const nameMatches = c.name?.trim().toLowerCase() === cleanCt;
+                const stateMatches = !cleanSt || !c.stateName || c.stateName.trim().toLowerCase() === cleanSt;
+                return nameMatches && stateMatches;
+            });
+            if (matchedCity) {
+                return matchedCity.unavailableMessage?.trim()
+                    || `Registrations in ${matchedCity.name} are currently paused.`;
+            }
+        }
+        if (cleanSt) {
+            const matchedState = disabledStates.find((s) => s.name?.trim().toLowerCase() === cleanSt);
+            if (matchedState) {
+                return matchedState.unavailableMessage?.trim()
+                    || `Registrations in ${matchedState.name} are currently paused.`;
+            }
+        }
+        return null;
+    };
 
     // Sync machine selection to form data
     useEffect(() => {
@@ -513,11 +602,24 @@ export default function VendorSignup() {
             if (matchedState) autoState = matchedState;
         }
 
-        // Update form data with selected place information & auto-detected state/district
+        // Auto-detect matching service zone & city from coordinates / address
+        const matchedZone = (selectedLat && selectedLng)
+            ? findMatchingZone(selectedLat, selectedLng, activeZones)
+            : null;
+        const matchedCity = findMatchingCity(activeCities, {
+            matchedZone,
+            cityOrDistrict: autoDistrict,
+            state: autoState
+        });
+
+        // Update form data with selected place information & auto-detected state/district/city/zone
         setFormData(prev => ({
             ...prev,
-            district: autoDistrict || prev.district,
-            state: autoState || prev.state,
+            district: autoDistrict || matchedCity?.name || prev.district,
+            state: autoState || matchedCity?.stateName || prev.state,
+            cityId: matchedCity ? matchedCity._id : prev.cityId,
+            stateId: matchedCity?.stateId || prev.stateId,
+            zoneId: matchedZone ? matchedZone._id : (activeZones.length > 0 && !matchedCity ? "" : prev.zoneId),
             address: {
                 coordinates: (selectedLat && selectedLng) ? {
                     lat: selectedLat,
@@ -620,11 +722,21 @@ export default function VendorSignup() {
                     toast.showError("Google Maps API key not found! Please check your .env file and restart the dev server.");
                 }
 
+                const matchedZone = findMatchingZone(lat, lng, activeZones);
+                const matchedCity = findMatchingCity(activeCities, {
+                    matchedZone,
+                    cityOrDistrict: autoDistrict,
+                    state: autoState
+                });
+
                 // Update form data with coordinates and geoLocation in address
                 setFormData(prev => ({
                     ...prev,
-                    district: autoDistrict || prev.district,
-                    state: autoState || prev.state,
+                    district: autoDistrict || matchedCity?.name || prev.district,
+                    state: autoState || matchedCity?.stateName || prev.state,
+                    cityId: matchedCity ? matchedCity._id : prev.cityId,
+                    stateId: matchedCity?.stateId || prev.stateId,
+                    zoneId: matchedZone ? matchedZone._id : (activeZones.length > 0 && !matchedCity ? "" : prev.zoneId),
                     address: {
                         coordinates: {
                             lat: lat,
@@ -805,6 +917,36 @@ export default function VendorSignup() {
     const validateAddress = () => {
         if (!formData.district) { toast.showError("District is required"); return false; }
         if (!formData.state) { toast.showError("State is required"); return false; }
+        const disabledMsg = getDisabledAreaWarning(formData.state, formData.requestedCity || formData.district);
+        if (disabledMsg && !formData.cityId) {
+            toast.showError(disabledMsg);
+            return false;
+        }
+        if (!formData.waitlistCity && activeCities.length > 0 && !formData.cityId && !(activeZones.length > 0 && formData.zoneId)) {
+            toast.showError("Please select your Operating City or choose Expansion Waitlist");
+            return false;
+        }
+        if (!formData.waitlistCity && activeZones.length > 0) {
+            const coords = formData.address?.coordinates;
+            if (strictZoneEnforcement && !formData.cityId && (!coords?.lat || !coords?.lng || !formData.zoneId)) {
+                toast.showError("Please select your Operating City or a primary location inside an active service zone");
+                return false;
+            }
+            if (!formData.coverAllCityZones && formData.cityId) {
+                const zonesInCity = activeZones.filter(z => String(z.cityId?._id || z.cityId) === String(formData.cityId));
+                if (zonesInCity.length > 1 && !formData.zoneId) {
+                    toast.showError("Please select a Primary Zone or enable 'Serve all active zones in this city'");
+                    return false;
+                }
+            }
+            if (!formData.coverAllCityZones && formData.zoneId && coords?.lat && coords?.lng) {
+                const chosenZone = activeZones.find(z => z._id === formData.zoneId);
+                if (chosenZone && !isPointInPolygon(coords.lat, coords.lng, chosenZone.coordinates)) {
+                    toast.showError(`Selected location lies outside the "${chosenZone.displayName || chosenZone.name}" zone`);
+                    return false;
+                }
+            }
+        }
         if (!formData.serviceRadius) { toast.showError("Service Radius is required"); return false; }
         if (formData.serviceRadius === "Multiple states" && (!formData.multipleStates || formData.multipleStates.length === 0)) {
             toast.showError("Please select at least one State for Multiple States service");
@@ -997,6 +1139,13 @@ export default function VendorSignup() {
                                     coordinates: formData.address.coordinates || null
                                 },
                                 selectedPlace: formData.selectedPlace,
+                                cityId: formData.cityId || null,
+                                stateId: formData.stateId || null,
+                                coverAllCityZones: formData.coverAllCityZones !== false,
+                                zoneId: formData.zoneId || null,
+                                additionalZoneIds: formData.additionalZoneIds || [],
+                                waitlistCity: Boolean(formData.waitlistCity),
+                                requestedCity: formData.waitlistCity ? (formData.requestedCity || formData.district || "") : "",
                                 district: formData.district,
                                 state: formData.state,
                                 serviceRadius: formData.serviceRadius,
@@ -1792,6 +1941,204 @@ export default function VendorSignup() {
                                                 </button>
                                             </div>
                                         </div>
+
+                                        {/* Operating City & Optional Zone Coverage */}
+                                        {(activeCities.length > 0 || activeZones.length > 0) && (() => {
+                                            const selectedCity = activeCities.find(c => String(c._id) === String(formData.cityId));
+                                            const zonesForCity = formData.cityId
+                                                ? activeZones.filter(z => String(z.cityId?._id || z.cityId) === String(formData.cityId))
+                                                : activeZones;
+                                            const showZoneControls = formData.cityId
+                                                ? zonesForCity.length > 1
+                                                : activeZones.length > 0;
+                                            const disabledAreaWarning = !formData.cityId
+                                                ? getDisabledAreaWarning(formData.state, formData.requestedCity || formData.district)
+                                                : null;
+
+                                            return (
+                                                <div className="bg-white/90 border border-blue-100 rounded-2xl p-3.5 space-y-3">
+                                                    {disabledAreaWarning && (
+                                                        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-800">
+                                                            {disabledAreaWarning}
+                                                        </div>
+                                                    )}
+                                                    {activeCities.length > 0 && (
+                                                        <div>
+                                                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                                                                <span className="text-xs font-extrabold text-slate-700">
+                                                                    Operating City *
+                                                                </span>
+                                                                {selectedCity && (
+                                                                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                                                                        {zonesForCity.length > 0
+                                                                            ? `${zonesForCity.length} Active ${zonesForCity.length === 1 ? "Zone" : "Zones"}`
+                                                                            : "City Active"}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <select
+                                                                name="cityId"
+                                                                value={formData.cityId}
+                                                                onChange={(e) => {
+                                                                    const nextCityId = e.target.value;
+                                                                    const cityObj = activeCities.find(c => String(c._id) === String(nextCityId));
+                                                                    const cityZones = nextCityId
+                                                                        ? activeZones.filter(z => String(z.cityId?._id || z.cityId) === String(nextCityId))
+                                                                        : [];
+                                                                    const autoZoneId = cityZones.length === 1 ? cityZones[0]._id : "";
+                                                                    setFormData(prev => ({
+                                                                        ...prev,
+                                                                        cityId: nextCityId,
+                                                                        waitlistCity: nextCityId ? false : prev.waitlistCity,
+                                                                        requestedCity: nextCityId ? "" : prev.requestedCity,
+                                                                        stateId: cityObj?.stateId || "",
+                                                                        state: cityObj?.stateName || prev.state,
+                                                                        district: cityObj?.name || prev.district,
+                                                                        coverAllCityZones: true,
+                                                                        zoneId: autoZoneId || (cityZones.some(z => z._id === prev.zoneId) ? prev.zoneId : ""),
+                                                                        additionalZoneIds: []
+                                                                    }));
+                                                                }}
+                                                                disabled={loading || formData.waitlistCity}
+                                                                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800 outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-400"
+                                                            >
+                                                                <option value="">Select Operating City</option>
+                                                                {activeCities.map((c) => (
+                                                                    <option key={c._id} value={c._id}>
+                                                                        {c.name}{c.stateName ? ` (${c.stateName})` : ""}
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+
+                                                            <label className="mt-2.5 flex items-start gap-2.5 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 cursor-pointer">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={Boolean(formData.waitlistCity)}
+                                                                    onChange={(e) => {
+                                                                        const checked = e.target.checked;
+                                                                        setFormData(prev => ({
+                                                                            ...prev,
+                                                                            waitlistCity: checked,
+                                                                            requestedCity: checked ? (prev.district || "") : "",
+                                                                            cityId: checked ? "" : prev.cityId,
+                                                                            zoneId: checked ? "" : prev.zoneId,
+                                                                            additionalZoneIds: checked ? [] : prev.additionalZoneIds
+                                                                        }));
+                                                                    }}
+                                                                    disabled={loading}
+                                                                    className="mt-0.5 rounded border-amber-300 text-amber-600 focus:ring-amber-500"
+                                                                />
+                                                                <div className="text-xs">
+                                                                    <p className="font-bold text-amber-900">
+                                                                        My city isn&apos;t listed yet — Apply for Expansion Waitlist
+                                                                    </p>
+                                                                    <p className="text-[11px] text-amber-800/80">
+                                                                        Submit your profile for Admin review. We&apos;ll notify and activate you as soon as JalaDhar launches in{" "}
+                                                                        {formData.district || formData.state || "your city"}.
+                                                                    </p>
+                                                                </div>
+                                                            </label>
+                                                        </div>
+                                                    )}
+
+                                                    {!formData.waitlistCity && formData.cityId && zonesForCity.length > 1 && (
+                                                        <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-blue-50/70 border border-blue-100 cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={formData.coverAllCityZones !== false}
+                                                                onChange={(e) => setFormData(prev => ({
+                                                                    ...prev,
+                                                                    coverAllCityZones: e.target.checked
+                                                                }))}
+                                                                disabled={loading}
+                                                                className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                            />
+                                                            <div className="text-xs">
+                                                                <p className="font-bold text-slate-800">
+                                                                    Serve all active zones in {selectedCity?.name || "this city"} (Recommended)
+                                                                </p>
+                                                                <p className="text-[11px] text-slate-500">
+                                                                    Receive bookings across every zone in {selectedCity?.name || "your city"}. Uncheck to limit to specific zones.
+                                                                </p>
+                                                            </div>
+                                                        </label>
+                                                    )}
+
+                                                    {!formData.waitlistCity && showZoneControls && (!formData.cityId || formData.coverAllCityZones === false) && (
+                                                        <div className="space-y-2.5">
+                                                            <div>
+                                                                <span className="block text-xs font-bold text-slate-700 mb-1">
+                                                                    {formData.cityId ? "Primary Service Zone *" : `Service Zone ${strictZoneEnforcement ? "*" : "(Auto-detected)"}`}
+                                                                </span>
+                                                                <select
+                                                                    name="zoneId"
+                                                                    value={formData.zoneId}
+                                                                    onChange={(e) => {
+                                                                        const nextZoneId = e.target.value;
+                                                                        setFormData(prev => ({
+                                                                            ...prev,
+                                                                            zoneId: nextZoneId,
+                                                                            additionalZoneIds: (prev.additionalZoneIds || []).filter(id => id !== nextZoneId)
+                                                                        }));
+                                                                    }}
+                                                                    disabled={loading}
+                                                                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800 outline-none focus:border-blue-500"
+                                                                >
+                                                                    <option value="">Select primary zone</option>
+                                                                    {zonesForCity.map((z) => (
+                                                                        <option key={z._id} value={z._id}>
+                                                                            {z.displayName || z.name}
+                                                                            {z.state ? ` (${z.state})` : ""}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                            </div>
+
+                                                            {zonesForCity.some(z => z._id !== formData.zoneId) && (
+                                                                <div>
+                                                                    <span className="block text-[11px] font-bold text-slate-600 mb-1">
+                                                                        Additional Zones You Travel To
+                                                                    </span>
+                                                                    <div className="flex flex-wrap gap-1.5">
+                                                                        {zonesForCity
+                                                                            .filter(z => z._id !== formData.zoneId)
+                                                                            .map(z => {
+                                                                                const selected = (formData.additionalZoneIds || []).includes(z._id);
+                                                                                return (
+                                                                                    <button
+                                                                                        key={z._id}
+                                                                                        type="button"
+                                                                                        disabled={loading}
+                                                                                        onClick={() => {
+                                                                                            setFormData(prev => {
+                                                                                                const curr = prev.additionalZoneIds || [];
+                                                                                                return {
+                                                                                                    ...prev,
+                                                                                                    additionalZoneIds: curr.includes(z._id)
+                                                                                                        ? curr.filter(id => id !== z._id)
+                                                                                                        : [...curr, z._id]
+                                                                                                };
+                                                                                            });
+                                                                                        }}
+                                                                                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                                                                                            selected
+                                                                                                ? "bg-blue-600 text-white border-blue-600"
+                                                                                                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                                                                                        }`}
+                                                                                    >
+                                                                                        {selected ? "✓ " : "+ "}
+                                                                                        {z.displayName || z.name}
+                                                                                    </button>
+                                                                                );
+                                                                            })}
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })()}
 
                                         {/* State & District Grid */}
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

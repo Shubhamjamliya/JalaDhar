@@ -8,9 +8,12 @@ const publicApi = axios.create({
 
 /**
  * Get the full landing page content (public, no auth required)
+ * @param {Object} [params] - Optional { zoneId, lat, lng, includeAll }
  */
-export const getLandingContent = async () => {
-  const response = await publicApi.get(`/landing?_t=${Date.now()}`);
+export const getLandingContent = async (params = {}) => {
+  const response = await publicApi.get('/landing', {
+    params: { ...params, _t: Date.now() }
+  });
   return response.data;
 };
 

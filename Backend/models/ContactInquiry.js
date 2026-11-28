@@ -25,6 +25,19 @@ const contactInquirySchema = new mongoose.Schema({
     enum: ['Customer / User', 'Groundwater Expert', 'Business / Organization', 'Other'],
     default: 'Customer / User'
   },
+  inquiryCategory: {
+    type: String,
+    enum: ['GENERAL', 'EXPANSION_REQUEST'],
+    default: 'GENERAL',
+    index: true
+  },
+  locationContext: {
+    city: { type: String, trim: true, default: null },
+    state: { type: String, trim: true, default: null },
+    address: { type: String, trim: true, default: null },
+    lat: { type: Number, default: null },
+    lng: { type: Number, default: null }
+  },
   message: {
     type: String,
     required: [true, 'Message is required'],

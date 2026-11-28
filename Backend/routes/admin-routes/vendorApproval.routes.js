@@ -9,10 +9,11 @@ const {
   rejectVendor,
   deactivateVendor,
   activateVendor,
-  assignVendorKYC
+  assignVendorKYC,
+  updateVendorZones
 } = require('../../controllers/adminControllers/vendorManagementController');
 const { authenticate } = require('../../middleware/authMiddleware');
-const { isAdmin, isSuperAdmin, canApproveVendors } = require('../../middleware/roleMiddleware');
+const { isAdmin, isSuperAdmin, canApproveVendors, canManageZones } = require('../../middleware/roleMiddleware');
 
 // Validation rules
 const rejectVendorValidation = [
@@ -48,6 +49,9 @@ router.patch('/vendors/:vendorId/deactivate', authenticate, canApproveVendors, d
 
 // Activate vendor
 router.patch('/vendors/:vendorId/activate', authenticate, canApproveVendors, activateVendor);
+
+// Assign / update vendor service zones
+router.patch('/vendors/:vendorId/zones', authenticate, canManageZones, updateVendorZones);
 
 module.exports = router;
 

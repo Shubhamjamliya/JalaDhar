@@ -56,6 +56,13 @@ const serviceSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  // Null means global (available in all zones); non-null binds to a specific zone
+  zoneId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Zone',
+    default: null,
+    index: true
+  },
   isActive: {
     type: Boolean,
     default: true

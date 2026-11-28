@@ -193,6 +193,9 @@ app.use('/api/admin', require('./routes/admin-routes/userManagement.routes'));
 app.use('/api/admin', require('./routes/booking-routes/adminBooking.routes'));
 app.use('/api/admin', require('./routes/payment-routes/adminPayment.routes'));
 app.use('/api/admin/settings', require('./routes/admin-routes/settings.routes'));
+app.use('/api/admin/zones', require('./routes/admin-routes/zone.routes'));
+app.use('/api/admin/states', require('./routes/admin-routes/state.routes'));
+app.use('/api/admin/cities', require('./routes/admin-routes/city.routes'));
 app.use('/api/admin/withdrawals', require('./routes/admin-routes/withdrawal.routes'));
 app.use('/api/admin/user-withdrawals', require('./routes/admin-routes/userWithdrawal.routes'));
 app.use('/api/admin/wallets', require('./routes/admin-routes/walletAdjustment.routes'));
@@ -222,6 +225,12 @@ app.use('/api/ratings', require('./routes/rating-routes/rating.routes'));
 
 // Public settings route
 app.use('/api/settings', require('./routes/settings.routes'));
+
+// Public zone detection and active service zones
+app.use('/api/zones', require('./routes/zone.routes'));
+
+// Public geography: active states & cities for dropdowns
+app.use('/api', require('./routes/geography.routes'));
 
 // Language and translation routes
 app.use('/api/languages', require('./routes/language.routes'));

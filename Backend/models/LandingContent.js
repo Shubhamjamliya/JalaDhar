@@ -255,6 +255,21 @@ const AppVideosSchema = new mongoose.Schema({
   expertAppStoreUrl: { type: String, default: '' }
 }, { _id: false });
 
+const BannerSchema = new mongoose.Schema({
+  title: { type: String, required: true, trim: true },
+  subtitle: { type: String, default: '', trim: true },
+  image: { type: ImageSchema, default: () => ({}) },
+  ctaLabel: { type: String, default: '', trim: true },
+  ctaLink: { type: String, default: '', trim: true },
+  zoneId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Zone',
+    default: null
+  },
+  isActive: { type: Boolean, default: true },
+  sortOrder: { type: Number, default: 0 }
+}, { _id: true });
+
 // ─── Main Schema ─────────────────────────────────────────────────────────────
 
 const LandingContentSchema = new mongoose.Schema({
@@ -368,6 +383,7 @@ const LandingContentSchema = new mongoose.Schema({
   footer: { type: FooterSchema, default: () => ({}) },
   whyChoose: { type: WhyChooseSchema, default: () => ({}) },
   appVideos: { type: AppVideosSchema, default: () => ({}) },
+  banners: { type: [BannerSchema], default: [] },
   updatedBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Admin',

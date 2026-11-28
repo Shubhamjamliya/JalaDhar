@@ -822,7 +822,63 @@ exports.getPaymentAnalytics = async (req, res) => {
  */
 exports.getGeographicAnalysis = async (req, res) => {
   try {
-    const { type = 'district' } = req.query; // type can be village, mandal, district, state
+    const { type = 'district' } = req.query; // type can be village, mandal, district, state, zone
+
+    if (type === 'zone') {
+      const Zone = require('../../models/Zone');
+      const zones = await Zone.find().select('name displayName state district isActive').lean();
+      const [bookingStats, vendorStats] = await Promise.all([
+        Booking.aggregate([
+          { $match: { zoneId: { $ne: null } } },
+          {
+            $group: {
+              _id: '$zoneId',
+              count: { $sum: 1 },
+              totalRevenue: { $sum: '$payment.totalAmount' }
+            }
+          }
+        ]),
+        Vendor.aggregate([
+          { $match: { zoneId: { $ne: null } } },
+          {
+            $group: {
+              _id: '$zoneId',
+              count: { $sum: 1 }
+            }
+          }
+        ])
+      ]);
+
+      const bookingMap = Object.fromEntries(bookingStats.map(b => [b._id.toString(), b]));
+      const vendorMap = Object.fromEntries(vendorStats.map(v => [v._id.toString(), v.count]));
+
+      const analysis = zones.map(z => {
+        const idStr = z._id.toString();
+        const bStat = bookingMap[idStr];
+        const bookingsCount = bStat ? bStat.count : 0;
+        const vendorsCount = vendorMap[idStr] || 0;
+        return {
+          zoneId: z._id,
+          location: z.displayName || z.name,
+          state: z.state || '',
+          district: z.district || '',
+          isActive: z.isActive,
+          bookings: bookingsCount,
+          revenue: bStat ? bStat.totalRevenue : 0,
+          users: 0,
+          vendors: vendorsCount,
+          supplyDemandRatio: bookingsCount > 0 ? vendorsCount / bookingsCount : (vendorsCount > 0 ? 999 : 0)
+        };
+      }).sort((a, b) => b.bookings - a.bookings);
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          type,
+          analysis
+        }
+      });
+    }
 
     // 1. Aggregate Bookings by Location
     const bookingLocationStats = await Booking.aggregate([

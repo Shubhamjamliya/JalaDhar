@@ -32,6 +32,13 @@ export const SIDEBAR_MODULE_PERMISSIONS = [
     icon: "IoCalendarOutline",
   },
   {
+    key: "zones",
+    label: "Service Zones & Geofencing",
+    section: "CORE OPERATIONS",
+    description: "Allows drawing service polygons, activating/deactivating zones & syncing experts.",
+    icon: "IoMapOutline",
+  },
+  {
     key: "approvals",
     label: "Approvals & QA Review Queue",
     section: "CORE OPERATIONS",

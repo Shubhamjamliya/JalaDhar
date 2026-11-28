@@ -21,6 +21,7 @@ import LocationPermissionModal from "./components/LocationPermissionModal";
 import ScrollToTop from "./components/ScrollToTop";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import useVirtualKeyboard from "./hooks/useVirtualKeyboard";
+import { GoogleMapsProvider } from "./contexts/GoogleMapsContext";
 
 // Lazy load all route components for better performance
 const LandingPage = lazy(() => import("./modules/landing/LandingPage"));
@@ -107,6 +108,9 @@ const AdminUserTransactions = lazy(() => import("./modules/admin/admin-pages/Adm
 const AdminUserAnalytics = lazy(() => import("./modules/admin/admin-pages/AdminUserAnalytics"));
 const AdminUserDetails = lazy(() => import("./modules/admin/admin-pages/AdminUserDetails"));
 const AdminSettings = lazy(() => import("./modules/admin/admin-pages/AdminSettings"));
+const AdminZones = lazy(() => import("./modules/admin/admin-pages/AdminZones"));
+const AdminZoneEditor = lazy(() => import("./modules/admin/admin-pages/AdminZoneEditor"));
+const AdminLocations = lazy(() => import("./modules/admin/admin-pages/AdminLocations"));
 const AdminPayments = lazy(() => import("./modules/admin/admin-pages/AdminPayments"));
 const AdminBookings = lazy(() => import("./modules/admin/admin-pages/AdminBookings"));
 const AdminWithdrawals = lazy(() => import("./modules/admin/admin-pages/AdminWithdrawals"));
@@ -202,11 +206,12 @@ function App() {
     return (
         <ThemeProvider>
             <LanguageProvider>
-                <ToastProvider />
-                <AuthProvider>
-                <VendorAuthProvider>
-                    <AdminAuthProvider>
-                        <Router>
+                <GoogleMapsProvider>
+                    <ToastProvider />
+                    <AuthProvider>
+                    <VendorAuthProvider>
+                        <AdminAuthProvider>
+                            <Router>
                             <ScrollToTop />
                             <RouteTracker />
                             <NotificationProvider>
@@ -1345,6 +1350,46 @@ function App() {
                                                                         }
                                                                     />
                                                                     <Route
+                                                                        path="/zones"
+                                                                        element={
+                                                                            <AdminProtectedRoute requiredPermission="zones">
+                                                                                <Suspense fallback={<LoadingSpinner />}>
+                                                                                    <AdminZones />
+                                                                                </Suspense>
+                                                                            </AdminProtectedRoute>
+                                                                        }
+                                                                    />
+                                                                    <Route
+                                                                        path="/zones/new"
+                                                                        element={
+                                                                            <AdminProtectedRoute requiredPermission="zones">
+                                                                                <Suspense fallback={<LoadingSpinner />}>
+                                                                                    <AdminZoneEditor />
+                                                                                </Suspense>
+                                                                            </AdminProtectedRoute>
+                                                                        }
+                                                                    />
+                                                                    <Route
+                                                                        path="/zones/:zoneId/edit"
+                                                                        element={
+                                                                            <AdminProtectedRoute requiredPermission="zones">
+                                                                                <Suspense fallback={<LoadingSpinner />}>
+                                                                                    <AdminZoneEditor />
+                                                                                </Suspense>
+                                                                            </AdminProtectedRoute>
+                                                                        }
+                                                                    />
+                                                                    <Route
+                                                                        path="/locations"
+                                                                        element={
+                                                                            <AdminProtectedRoute requiredPermission="zones">
+                                                                                <Suspense fallback={<LoadingSpinner />}>
+                                                                                    <AdminLocations />
+                                                                                </Suspense>
+                                                                            </AdminProtectedRoute>
+                                                                        }
+                                                                    />
+                                                                    <Route
                                                                         path="/bookings/tracking"
                                                                         element={
                                                                             <AdminProtectedRoute requiredPermission="bookings">
@@ -1805,6 +1850,7 @@ function App() {
                     </AdminAuthProvider>
                 </VendorAuthProvider>
             </AuthProvider>
+        </GoogleMapsProvider>
         </LanguageProvider>
     </ThemeProvider>
     );

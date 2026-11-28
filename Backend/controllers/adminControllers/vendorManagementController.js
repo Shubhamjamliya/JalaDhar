@@ -17,6 +17,7 @@ const getAllVendors = async (req, res) => {
       limit = 10,
       isApproved,
       isActive,
+      zoneId,
       search,
       sortBy = 'createdAt',
       sortOrder = 'desc'
@@ -34,13 +35,24 @@ const getAllVendors = async (req, res) => {
       query.isActive = isActive === 'true';
     }
 
+    // Filter by assigned zone
+    if (zoneId) {
+      query.$and = query.$and || [];
+      query.$and.push({
+        $or: [{ zoneId }, { additionalZoneIds: zoneId }]
+      });
+    }
+
     // Search by name, email, or phone
     if (search) {
-      query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } }
-      ];
+      query.$and = query.$and || [];
+      query.$and.push({
+        $or: [
+          { name: { $regex: search, $options: 'i' } },
+          { email: { $regex: search, $options: 'i' } },
+          { phone: { $regex: search, $options: 'i' } }
+        ]
+      });
     }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
@@ -51,6 +63,9 @@ const getAllVendors = async (req, res) => {
         .select('-password -emailVerificationOTP -emailVerificationOTPExpiry')
         .populate('approvedBy', 'name email')
         .populate('assignedTo', 'name email role')
+        .populate('zoneId', 'name displayName state district')
+        .populate('additionalZoneIds', 'name displayName')
+        .populate('cityId', 'name stateName')
         .sort(sort)
         .skip(skip)
         .limit(parseInt(limit)),
@@ -117,6 +132,8 @@ const getPendingVendors = async (req, res) => {
       Vendor.find(query)
         .select('-password -emailVerificationOTP -emailVerificationOTPExpiry')
         .populate('assignedTo', 'name email role')
+        .populate('cityId', 'name stateName')
+        .populate('zoneId', 'name displayName')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(parseInt(limit)),
@@ -158,6 +175,9 @@ const getVendorDetails = async (req, res) => {
       .select('-password -emailVerificationOTP -emailVerificationOTPExpiry')
       .populate('approvedBy', 'name email')
       .populate('services', 'name machineType price status images')
+      .populate('zoneId', 'name displayName state district coordinates')
+      .populate('additionalZoneIds', 'name displayName state district')
+      .populate('cityId', 'name stateName stateId')
       .lean();
 
     if (!vendor) {
@@ -721,6 +741,109 @@ const assignVendorKYC = async (req, res) => {
   }
 };
 
+/**
+ * Update a vendor's primary zone and optional additional approved zones
+ * @route PATCH /api/admin/vendors/:vendorId/zones
+ */
+const updateVendorZones = async (req, res) => {
+  try {
+    const { vendorId } = req.params;
+    const { zoneId, additionalZoneIds, cityId, coverAllCityZones } = req.body;
+    const Zone = require('../../models/Zone');
+    const City = require('../../models/City');
+
+    const vendor = await Vendor.findById(vendorId);
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor not found' });
+    }
+
+    const previousState = {
+      zoneId: vendor.zoneId || null,
+      additionalZoneIds: vendor.additionalZoneIds || [],
+      cityId: vendor.cityId || null,
+      coverAllCityZones: vendor.coverAllCityZones !== false
+    };
+
+    if (cityId !== undefined) {
+      if (!cityId) {
+        vendor.cityId = null;
+      } else {
+        const cityDoc = await City.findById(cityId).lean();
+        if (!cityDoc) {
+          return res.status(404).json({ success: false, message: 'City not found' });
+        }
+        vendor.cityId = cityDoc._id;
+        vendor.stateId = cityDoc.stateId || vendor.stateId || null;
+        vendor.coverageStatus = 'ACTIVE_CITY';
+        vendor.requestedCity = null;
+      }
+    }
+
+    if (coverAllCityZones !== undefined) {
+      vendor.coverAllCityZones = Boolean(coverAllCityZones);
+    }
+
+    if (zoneId !== undefined) {
+      if (zoneId === null || zoneId === '') {
+        vendor.zoneId = null;
+      } else {
+        const primaryZone = await Zone.findById(zoneId).lean();
+        if (!primaryZone) {
+          return res.status(404).json({ success: false, message: 'Primary zone not found' });
+        }
+        vendor.zoneId = primaryZone._id;
+      }
+    }
+
+    if (Array.isArray(additionalZoneIds)) {
+      const uniqueIds = Array.from(new Set(additionalZoneIds.filter(Boolean).map(String)))
+        .filter((id) => !vendor.zoneId || id !== vendor.zoneId.toString());
+      if (uniqueIds.length > 0) {
+        const validZones = await Zone.find({ _id: { $in: uniqueIds } }).select('_id').lean();
+        vendor.additionalZoneIds = validZones.map((z) => z._id);
+      } else {
+        vendor.additionalZoneIds = [];
+      }
+    }
+
+    await vendor.save();
+    await vendor.populate('zoneId', 'name displayName state district');
+    await vendor.populate('additionalZoneIds', 'name displayName state district');
+
+    await logAdminActivity({
+      req,
+      action: 'VENDOR_ZONES_UPDATED',
+      module: 'OPERATIONS',
+      targetEntity: 'Vendor',
+      targetId: vendor._id,
+      targetLabel: `Expert: ${vendor.name}`,
+      previousState,
+      newState: { zoneId: vendor.zoneId?._id || null, additionalZoneIds: (vendor.additionalZoneIds || []).map((z) => z._id) }
+    });
+
+    res.json({
+      success: true,
+      message: 'Expert service zones updated successfully',
+      data: {
+        vendor: {
+          _id: vendor._id,
+          cityId: vendor.cityId,
+          coverAllCityZones: vendor.coverAllCityZones,
+          zoneId: vendor.zoneId,
+          additionalZoneIds: vendor.additionalZoneIds
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Update vendor zones error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update expert zones',
+      error: error.message
+    });
+  }
+};
+
 module.exports = {
   getAllVendors,
   getPendingVendors,
@@ -729,6 +852,7 @@ module.exports = {
   rejectVendor,
   deactivateVendor,
   activateVendor,
-  assignVendorKYC
+  assignVendorKYC,
+  updateVendorZones
 };
 

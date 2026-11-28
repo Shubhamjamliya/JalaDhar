@@ -53,13 +53,27 @@ const autoReassignBooking = async (bookingId, reason, initiatorRole = 'VENDOR') 
       vendor: { $nin: booking.rejectedVendors }
     }).populate('vendor');
 
-    // Filter for active, online, and non-paused vendors
+    // Determine booking zone (stored effective active zoneId or detect from booking coordinates)
+    let targetZone = null;
+    const { detectZoneForPoint, isVendorInZone, getEffectiveActiveZoneById } = require('./zoneService');
+    if (booking.zoneId) {
+      targetZone = await getEffectiveActiveZoneById(booking.zoneId);
+    } else if (userLat && userLng) {
+      const detection = await detectZoneForPoint(userLat, userLng);
+      if (detection.zone) {
+        targetZone = detection.zone;
+      }
+    }
+
+    // Filter for active, online, non-paused, non-waitlisted, and zone-eligible vendors
     const now = new Date();
     similarServices = similarServices.filter(s => {
       const v = s.vendor;
       if (!v || v.isActive === false || v.isApproved === false) return false;
+      if (v.coverageStatus === 'WAITLISTED_CITY') return false;
       if (v.isOnline === false) return false;
       if (v.pausedUntil && new Date(v.pausedUntil) > now) return false;
+      if (targetZone && !isVendorInZone(v, targetZone)) return false;
       return true;
     });
 

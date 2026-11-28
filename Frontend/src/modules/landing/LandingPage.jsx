@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { getLandingContent } from '../../services/landingApi';
+import { getSavedUserLocation } from '../../utils/geoZoneUtils';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
 import './landing.css';
@@ -167,7 +168,14 @@ export default function LandingPage() {
 
   // Fetch CMS content once on mount — gracefully falls back to hardcoded defaults if unavailable
   useEffect(() => {
-    getLandingContent()
+    const savedLoc = getSavedUserLocation();
+    const landingParams = {};
+    if (savedLoc?.zoneId) landingParams.zoneId = savedLoc.zoneId;
+    else if (savedLoc?.lat && savedLoc?.lng) {
+      landingParams.lat = savedLoc.lat;
+      landingParams.lng = savedLoc.lng;
+    }
+    getLandingContent(landingParams)
       .then(res => { if (res?.success && res?.data) setLandingContent(res.data); })
       .catch(() => { /* silently use static fallbacks */ });
   }, []);

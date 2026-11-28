@@ -21,11 +21,14 @@ export const getAllServices = async (filters = {}) => {
  * @param {number} lng - User longitude (optional)
  * @returns {Promise}
  */
-export const getAvailableVendors = async (serviceId, lat = null, lng = null) => {
+export const getAvailableVendors = async (serviceId, lat = null, lng = null, zoneId = null) => {
   const params = {};
   if (lat && lng) {
     params.lat = lat;
     params.lng = lng;
+  }
+  if (zoneId) {
+    params.zoneId = zoneId;
   }
   const response = await api.get(`/bookings/services/${serviceId}/vendors`, { params });
   return response.data;

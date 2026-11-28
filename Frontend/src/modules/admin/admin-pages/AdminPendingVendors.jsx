@@ -190,13 +190,22 @@ export default function AdminPendingVendors() {
                                 </div>
 
                                 <div className="flex-1 space-y-1">
-                                    <div className="flex items-center gap-3">
+                                    <div className="flex flex-wrap items-center gap-2.5">
                                         <h3 className="text-base font-bold text-gray-900 group-hover:text-blue-600 transition-colors">
                                             {vendor.businessName || vendor.name}
                                         </h3>
                                         <span className="px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 text-[10px] font-black tracking-widest uppercase">
                                             Needs Review
                                         </span>
+                                        {vendor.coverageStatus === 'WAITLISTED_CITY' ? (
+                                            <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                                Waitlisted Expansion: {[vendor.requestedCity || vendor.district, vendor.state].filter(Boolean).join(', ')}
+                                            </span>
+                                        ) : (vendor.cityId?.name || vendor.zoneId?.name) ? (
+                                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                                                City: {vendor.cityId?.name || vendor.zoneId?.displayName || vendor.zoneId?.name}
+                                            </span>
+                                        ) : null}
                                     </div>
                                     <div className="flex flex-wrap gap-x-6 gap-y-1">
                                         <div className="flex items-center gap-1.5 text-xs text-gray-500">

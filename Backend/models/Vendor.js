@@ -260,12 +260,59 @@ const vendorSchema = new mongoose.Schema({
       lat: Number,
       lng: Number
     },
+    geoPoint: {
+      type: {
+        type: String,
+        enum: ['Point']
+      },
+      coordinates: {
+        type: [Number]
+      }
+    },
     geoLocation: {
       formattedAddress: String,
       placeId: String,
       geocodedAt: Date
     }
   },
+  // Primary geofenced service zone, operating city, and optional additional zones
+  cityId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'City',
+    default: null,
+    index: true
+  },
+  stateId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'State',
+    default: null,
+    index: true
+  },
+  coverAllCityZones: {
+    type: Boolean,
+    default: true
+  },
+  coverageStatus: {
+    type: String,
+    enum: ['ACTIVE_CITY', 'WAITLISTED_CITY', 'UNASSIGNED'],
+    default: 'ACTIVE_CITY',
+    index: true
+  },
+  requestedCity: {
+    type: String,
+    trim: true,
+    default: null
+  },
+  zoneId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Zone',
+    default: null,
+    index: true
+  },
+  additionalZoneIds: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Zone'
+  }],
   // Service areas / regions served by vendor
   serviceAreas: [{
     type: String,
@@ -494,7 +541,7 @@ vendorSchema.methods.comparePassword = async function (candidatePassword) {
   return await bcrypt.compare(candidatePassword, this.password);
 };
 
-// Calculate success ratio before saving
+// Calculate success ratio and sync GeoJSON point before saving
 vendorSchema.pre('save', function (next) {
   if (this.rating.successCount + this.rating.failureCount > 0) {
     const total = this.rating.successCount + this.rating.failureCount;
@@ -502,8 +549,17 @@ vendorSchema.pre('save', function (next) {
       (this.rating.successCount / total) * 100
     );
   }
+  const { extractLatLng, toGeoJsonPoint } = require('../utils/geoZoneUtils');
+  const coords = extractLatLng(this.address?.coordinates);
+  if (coords) {
+    this.address.geoPoint = toGeoJsonPoint(coords.lat, coords.lng);
+  } else if (this.address?.geoPoint) {
+    this.address.geoPoint = undefined;
+  }
   next();
 });
+
+vendorSchema.index({ 'address.geoPoint': '2dsphere' }, { sparse: true });
 
 // Remove sensitive data before sending JSON
 vendorSchema.methods.toJSON = function () {

@@ -59,6 +59,8 @@ import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
 import CustomDropdown from "../../shared/components/CustomDropdown";
 import MultipleStatesDropdown from "../../shared/components/MultipleStatesDropdown";
 import { getStatesList, getDistrictsList, findStateForDistrict } from "../../../utils/indianStatesDistricts";
+import { getActiveZones, getActiveCities } from "../../../services/zoneApi";
+import { findMatchingZone } from "../../../utils/geoZoneUtils";
 import { useToast } from "../../../hooks/useToast";
 import ConfirmModal from "../../shared/components/ConfirmModal";
 
@@ -172,6 +174,11 @@ export default function VendorProfile() {
         experienceDetails: "",
         servicePrice: "",
         instruments: [],
+        cityId: "",
+        stateId: "",
+        coverAllCityZones: true,
+        zoneId: "",
+        additionalZoneIds: [],
         district: "",
         state: "",
         serviceRadius: "50 km",
@@ -197,8 +204,37 @@ export default function VendorProfile() {
         aboutExpert: "",
     });
 
+    const [activeZones, setActiveZones] = useState([]);
+    const [activeCities, setActiveCities] = useState([]);
+
+    const findMatchingCity = (cities, { matchedZone, cityOrDistrict, state }) => {
+        if (!Array.isArray(cities) || cities.length === 0) return null;
+        if (matchedZone?.cityId) {
+            const zCityId = String(matchedZone.cityId?._id || matchedZone.cityId);
+            const byZone = cities.find(c => String(c._id) === zCityId);
+            if (byZone) return byZone;
+        }
+        const targetCity = String(cityOrDistrict || '').trim().toLowerCase();
+        const targetState = String(state || '').trim().toLowerCase();
+        if (!targetCity) return null;
+        return cities.find(c => {
+            const cName = String(c.name || '').trim().toLowerCase();
+            const cState = String(c.stateName || '').trim().toLowerCase();
+            const nameMatch = cName === targetCity || targetCity.includes(cName) || cName.includes(targetCity);
+            if (!nameMatch) return false;
+            return !targetState || !cState || cState === targetState;
+        }) || null;
+    };
+
     useEffect(() => {
         loadProfile();
+        Promise.all([
+            getActiveZones().catch(() => null),
+            getActiveCities().catch(() => null),
+        ]).then(([zonesRes, citiesRes]) => {
+            if (zonesRes?.success) setActiveZones(zonesRes.data?.zones || []);
+            if (citiesRes?.success) setActiveCities(citiesRes.data?.cities || []);
+        });
     }, []);
 
     const handleLogout = async () => {
@@ -289,6 +325,13 @@ export default function VendorProfile() {
                     experienceDetails: vendorData.experienceDetails || "",
                     servicePrice: vendorData.servicePrice !== undefined && vendorData.servicePrice !== null ? vendorData.servicePrice.toString() : "",
                     instruments: Array.from(new Set(instrumentsList)),
+                    cityId: vendorData.cityId?._id || vendorData.cityId || "",
+                    stateId: vendorData.stateId?._id || vendorData.stateId || "",
+                    coverAllCityZones: vendorData.coverAllCityZones !== undefined ? vendorData.coverAllCityZones : true,
+                    zoneId: vendorData.zoneId?._id || vendorData.zoneId || "",
+                    additionalZoneIds: Array.isArray(vendorData.additionalZoneIds)
+                        ? vendorData.additionalZoneIds.map(z => z?._id || z).filter(Boolean)
+                        : [],
                     district: vendorData.district || vendorData.address?.district || "",
                     state: vendorData.state || vendorData.address?.state || "",
                     serviceRadius: vendorData.serviceRadius || "50 km",
@@ -436,11 +479,23 @@ export default function VendorProfile() {
             if (matched) autoState = matched;
         }
 
+        const matchedZone = (selectedLat && selectedLng)
+            ? findMatchingZone(selectedLat, selectedLng, activeZones)
+            : null;
+        const matchedCity = findMatchingCity(activeCities, {
+            matchedZone,
+            cityOrDistrict: autoDistrict,
+            state: autoState
+        });
+
         // Store in registration format
         setProfileData(prev => ({
             ...prev,
-            district: autoDistrict || prev.district,
-            state: autoState || prev.state,
+            cityId: matchedCity ? matchedCity._id : prev.cityId,
+            stateId: matchedCity?.stateId || prev.stateId,
+            zoneId: matchedZone ? matchedZone._id : prev.zoneId,
+            district: autoDistrict || matchedCity?.name || prev.district,
+            state: autoState || matchedCity?.stateName || prev.state,
             address: {
                 coordinates: (selectedLat && selectedLng) ? {
                     lat: selectedLat,
@@ -700,6 +755,11 @@ export default function VendorProfile() {
                     year: profileData.graduationYear ? parseInt(profileData.graduationYear, 10) : new Date().getFullYear(),
                     specialization: profileData.specialization || ''
                 }] : (vendor?.educationalQualifications || []),
+                cityId: profileData.cityId || undefined,
+                stateId: profileData.stateId || undefined,
+                coverAllCityZones: profileData.coverAllCityZones !== false,
+                zoneId: profileData.zoneId || undefined,
+                additionalZoneIds: (profileData.additionalZoneIds || []).filter(id => id !== profileData.zoneId),
                 district: profileData.district || null,
                 state: profileData.state || null,
                 serviceRadius: profileData.serviceRadius || "50 km",
@@ -1432,6 +1492,151 @@ export default function VendorProfile() {
                                             {gettingLocation ? "Detecting location..." : "GPS Pin (Use My Current Location)"}
                                         </button>
                                     </div>
+
+                                    {(activeCities.length > 0 || activeZones.length > 0) && (() => {
+                                        const selectedCity = activeCities.find(c => String(c._id) === String(profileData.cityId));
+                                        const zonesForCity = profileData.cityId
+                                            ? activeZones.filter(z => String(z.cityId?._id || z.cityId) === String(profileData.cityId))
+                                            : activeZones;
+                                        const showZonePickers = !profileData.cityId || (zonesForCity.length > 1 && profileData.coverAllCityZones === false);
+
+                                        return (
+                                            <div className="space-y-3">
+                                                {activeCities.length > 0 && (
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                            Operating City
+                                                        </label>
+                                                        <CustomDropdown
+                                                            label=""
+                                                            name="cityId"
+                                                            options={[
+                                                                { value: "", label: "Select Operating City" },
+                                                                ...activeCities.map(c => ({
+                                                                    value: c._id,
+                                                                    label: `${c.name}${c.stateName ? ` (${c.stateName})` : ""}`
+                                                                }))
+                                                            ]}
+                                                            value={profileData.cityId}
+                                                            onChange={(e) => {
+                                                                const nextCityId = e.target.value;
+                                                                const cityObj = activeCities.find(c => String(c._id) === String(nextCityId));
+                                                                const cityZones = nextCityId
+                                                                    ? activeZones.filter(z => String(z.cityId?._id || z.cityId) === String(nextCityId))
+                                                                    : [];
+                                                                const autoZoneId = cityZones.length === 1 ? cityZones[0]._id : "";
+                                                                setProfileData(prev => ({
+                                                                    ...prev,
+                                                                    cityId: nextCityId,
+                                                                    stateId: cityObj?.stateId || "",
+                                                                    state: cityObj?.stateName || prev.state,
+                                                                    district: cityObj?.name || prev.district,
+                                                                    coverAllCityZones: true,
+                                                                    zoneId: autoZoneId || (cityZones.some(z => z._id === prev.zoneId) ? prev.zoneId : ""),
+                                                                    additionalZoneIds: []
+                                                                }));
+                                                            }}
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+                                                )}
+
+                                                {profileData.cityId && zonesForCity.length > 1 && (
+                                                    <label className="flex items-start gap-2.5 p-3 rounded-xl bg-blue-50/70 border border-blue-100 cursor-pointer">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={profileData.coverAllCityZones !== false}
+                                                            onChange={(e) => setProfileData(prev => ({
+                                                                ...prev,
+                                                                coverAllCityZones: e.target.checked
+                                                            }))}
+                                                            disabled={saving}
+                                                            className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                        />
+                                                        <div className="text-xs">
+                                                            <p className="font-bold text-slate-800">
+                                                                Serve all active zones in {selectedCity?.name || "this city"} (Recommended)
+                                                            </p>
+                                                            <p className="text-[11px] text-slate-500">
+                                                                Receive bookings from every zone in {selectedCity?.name || "your city"}. Uncheck to limit to specific zones.
+                                                            </p>
+                                                        </div>
+                                                    </label>
+                                                )}
+
+                                                {showZonePickers && zonesForCity.length > 0 && (
+                                                    <>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                                Primary Service Zone
+                                                            </label>
+                                                            <CustomDropdown
+                                                                label=""
+                                                                name="zoneId"
+                                                                options={[
+                                                                    { value: "", label: "Select Service Zone" },
+                                                                    ...zonesForCity.map(z => ({
+                                                                        value: z._id,
+                                                                        label: `${z.displayName || z.name}${z.state ? ` (${z.state})` : ""}`
+                                                                    }))
+                                                                ]}
+                                                                value={profileData.zoneId}
+                                                                onChange={(e) => {
+                                                                    const nextPrimary = e.target.value;
+                                                                    setProfileData(prev => ({
+                                                                        ...prev,
+                                                                        zoneId: nextPrimary,
+                                                                        additionalZoneIds: (prev.additionalZoneIds || []).filter(id => id !== nextPrimary)
+                                                                    }));
+                                                                }}
+                                                                disabled={saving}
+                                                            />
+                                                        </div>
+
+                                                        {zonesForCity.some(z => z._id !== profileData.zoneId) && (
+                                                            <div>
+                                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                                    Additional Service Zones (Neighboring Areas You Travel To)
+                                                                </label>
+                                                                <div className="flex flex-wrap gap-2">
+                                                                    {zonesForCity
+                                                                        .filter(z => z._id !== profileData.zoneId)
+                                                                        .map(z => {
+                                                                            const selected = (profileData.additionalZoneIds || []).includes(z._id);
+                                                                            return (
+                                                                                <button
+                                                                                    key={z._id}
+                                                                                    type="button"
+                                                                                    disabled={saving}
+                                                                                    onClick={() => {
+                                                                                        setProfileData(prev => {
+                                                                                            const curr = prev.additionalZoneIds || [];
+                                                                                            const next = curr.includes(z._id)
+                                                                                                ? curr.filter(id => id !== z._id)
+                                                                                                : [...curr, z._id];
+                                                                                            return { ...prev, additionalZoneIds: next };
+                                                                                        });
+                                                                                    }}
+                                                                                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                                                                                        selected
+                                                                                            ? "bg-blue-600 text-white border-blue-600"
+                                                                                            : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                                                                                    }`}
+                                                                                >
+                                                                                    {selected ? "✓ " : "+ "}
+                                                                                    {z.displayName || z.name}
+                                                                                    {z.city ? ` · ${z.city}` : ""}
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </>
+                                                )}
+                                            </div>
+                                        );
+                                    })()}
 
                                     {/* State & District Grid */}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

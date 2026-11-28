@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { IoChevronDownOutline, IoCheckmarkOutline } from "react-icons/io5";
+import { IoChevronDownOutline, IoCheckmarkOutline, IoSearchOutline } from "react-icons/io5";
 
 export default function CustomDropdown({
   options,
@@ -12,9 +12,12 @@ export default function CustomDropdown({
   className = "",
   activeColor = "blue", // "blue" | "teal" | "green"
   size = "md", // "sm" | "md"
-  isInline = false // If true, menu expands in-flow inside parent containers/modals instead of absolute floating
+  isInline = false, // If true, menu expands in-flow inside parent containers/modals instead of absolute floating
+  searchable = false,
+  searchPlaceholder = "Search..."
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const dropdownRef = useRef(null);
 
   // Close dropdown when clicking outside
@@ -22,6 +25,7 @@ export default function CustomDropdown({
     function handleClickOutside(event) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setIsOpen(false);
+        setSearchQuery("");
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -31,6 +35,9 @@ export default function CustomDropdown({
   }, []);
 
   const selectedOption = options.find(opt => opt.value === value);
+  const visibleOptions = searchable && searchQuery.trim()
+    ? options.filter(opt => opt.label?.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+    : options;
 
   // Styling maps based on activeColor
   const focusRingStyles = {
@@ -84,35 +91,61 @@ export default function CustomDropdown({
 
       {isOpen && !disabled && (
         <div className={menuContainerStyle}>
+          {searchable && (
+            <div className="sticky top-0 z-10 bg-white p-1.5 border-b border-slate-100">
+              <div className="relative">
+                <IoSearchOutline className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onClick={(e) => e.stopPropagation()}
+                  placeholder={searchPlaceholder}
+                  className="w-full pl-7 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 focus:border-blue-500 outline-none"
+                />
+              </div>
+            </div>
+          )}
           <div className="p-1.5 space-y-0.5">
-            {options.map((option) => {
+            {visibleOptions.map((option) => {
               const isSelected = value === option.value;
+              const isOptDisabled = Boolean(option.disabled);
               return (
                 <div
                   key={option.value}
                   onClick={() => {
+                    if (isOptDisabled) return;
                     if (name) {
                       onChange({ target: { name, value: option.value } });
                     } else {
                       onChange(option.value);
                     }
                     setIsOpen(false);
+                    setSearchQuery("");
                   }}
-                  className={`px-3.5 py-2.5 text-xs font-semibold cursor-pointer rounded-xl transition-all flex items-center justify-between truncate
-                    ${isSelected
-                      ? selectedItemStyles
-                      : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                  className={`px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all flex items-center justify-between truncate
+                    ${isOptDisabled
+                      ? "text-slate-400 bg-slate-50/50 cursor-not-allowed"
+                      : isSelected
+                      ? `${selectedItemStyles} cursor-pointer`
+                      : "text-slate-700 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
                     }
                   `}
                 >
                   <span className="truncate">{option.label}</span>
+                  {option.badge && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 ml-2 shrink-0">
+                      {option.badge}
+                    </span>
+                  )}
                   {isSelected && <IoCheckmarkOutline className={`text-base shrink-0 ml-2 ${checkmarkStyles}`} />}
                 </div>
               );
             })}
-            {options.length === 0 && (
+            {visibleOptions.length === 0 && (
               <div className="px-4 py-3 text-xs text-slate-400 text-center italic">
-                No options available
+                No matching options
               </div>
             )}
           </div>

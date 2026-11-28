@@ -212,7 +212,16 @@ export default function VendorOTPVerification() {
                 formDataToSend.append('selectedPlace', JSON.stringify(registrationData.selectedPlace));
             }
 
-            // Additional Address Details
+            // Additional Address & Coverage Details
+            if (registrationData.cityId) formDataToSend.append('cityId', registrationData.cityId);
+            if (registrationData.stateId) formDataToSend.append('stateId', registrationData.stateId);
+            if (registrationData.waitlistCity) formDataToSend.append('waitlistCity', 'true');
+            if (registrationData.requestedCity) formDataToSend.append('requestedCity', registrationData.requestedCity);
+            formDataToSend.append('coverAllCityZones', registrationData.coverAllCityZones === false ? 'false' : 'true');
+            if (registrationData.zoneId) formDataToSend.append('zoneId', registrationData.zoneId);
+            if (Array.isArray(registrationData.additionalZoneIds) && registrationData.additionalZoneIds.length > 0) {
+                formDataToSend.append('additionalZoneIds', JSON.stringify(registrationData.additionalZoneIds));
+            }
             if (registrationData.district) formDataToSend.append('district', registrationData.district);
             if (registrationData.state) formDataToSend.append('state', registrationData.state);
             if (registrationData.serviceRadius) formDataToSend.append('serviceRadius', registrationData.serviceRadius);

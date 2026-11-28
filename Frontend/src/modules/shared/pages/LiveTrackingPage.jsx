@@ -14,7 +14,8 @@ import {
     IoRadioOutline,
     IoCopyOutline,
 } from "react-icons/io5";
-import { GoogleMap, Marker, DirectionsRenderer, useJsApiLoader } from "@react-google-maps/api";
+import { GoogleMap, Marker, DirectionsRenderer } from "@react-google-maps/api";
+import { useGoogleMaps } from "../../../hooks/useGoogleMaps";
 import { getBookingDetails as getUserBookingDetails } from "../../../services/bookingApi";
 import {
     getBookingDetails as getVendorBookingDetails,
@@ -62,11 +63,7 @@ export default function LiveTrackingPage({ role = "User" }) {
     const [verifyingOTP, setVerifyingOTP] = useState(false);
     const [resendingOTP, setResendingOTP] = useState(false);
 
-    const { isLoaded: isGoogleMapsLoaded } = useJsApiLoader({
-        googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "",
-        id: "google-map-script",
-        libraries: ["routes"],
-    });
+    const { isLoaded: isGoogleMapsLoaded } = useGoogleMaps();
 
     const onMapLoad = useCallback((map) => {
         mapRef.current = map;

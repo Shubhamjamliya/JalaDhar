@@ -59,7 +59,8 @@ const addService = async (req, res) => {
       skills,
       price,
       duration,
-      category
+      category,
+      zoneId
     } = req.body;
 
     // Check if vendor exists
@@ -126,6 +127,13 @@ const addService = async (req, res) => {
     // Add duration only if provided
     if (duration) {
       serviceData.duration = parseInt(duration);
+    }
+
+    // Bind service to specific zone if provided, else global (null)
+    if (zoneId !== undefined) {
+      serviceData.zoneId = zoneId || null;
+    } else if (vendor.zoneId) {
+      serviceData.zoneId = null; // Default global unless explicitly scoped
     }
 
     const service = await Service.create(serviceData);

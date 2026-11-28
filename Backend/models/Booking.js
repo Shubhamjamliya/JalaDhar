@@ -95,7 +95,28 @@ const bookingSchema = new mongoose.Schema({
       lat: Number,
       lng: Number
     },
+    geoPoint: {
+      type: {
+        type: String,
+        enum: ['Point']
+      },
+      coordinates: {
+        type: [Number]
+      }
+    },
     landmark: String
+  },
+  // Service zone captured at booking time
+  zoneId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Zone',
+    default: null,
+    index: true
+  },
+  zoneName: {
+    type: String,
+    trim: true,
+    default: null
   },
   // Real-time live GPS tracking location of assigned expert
   vendorLocation: {
@@ -839,6 +860,19 @@ bookingSchema.index({ user: 1, status: 1 });
 bookingSchema.index({ scheduledDate: 1 });
 bookingSchema.index({ 'payment.status': 1 });
 bookingSchema.index({ 'whatsappNotifications.bookingConfirmed.status': 1 });
+bookingSchema.index({ 'address.geoPoint': '2dsphere' }, { sparse: true });
+
+// Keep GeoJSON point synchronized with address.coordinates
+bookingSchema.pre('save', function (next) {
+  const { extractLatLng, toGeoJsonPoint } = require('../utils/geoZoneUtils');
+  const coords = extractLatLng(this.address?.coordinates);
+  if (coords) {
+    this.address.geoPoint = toGeoJsonPoint(coords.lat, coords.lng);
+  } else if (this.address?.geoPoint) {
+    this.address.geoPoint = undefined;
+  }
+  next();
+});
 
 // Virtual getter & setter for scheduleDate to prevent field mismatch issues
 bookingSchema.virtual('scheduleDate')

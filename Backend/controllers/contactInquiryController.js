@@ -9,7 +9,7 @@ const { sendContactInquiryAdminEmail } = require('../services/emailService');
  */
 const submitInquiry = async (req, res) => {
   try {
-    const { name, mobile, email, userType, message } = req.body;
+    const { name, mobile, email, userType, message, inquiryCategory, locationContext } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: 'Full name is required' });
@@ -34,11 +34,24 @@ const submitInquiry = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please provide a valid 10-digit mobile number' });
     }
 
+    const validCategory = inquiryCategory === 'EXPANSION_REQUEST' ? 'EXPANSION_REQUEST' : 'GENERAL';
+    const parsedLocation = locationContext && typeof locationContext === 'object'
+      ? {
+          city: locationContext.city ? String(locationContext.city).trim().slice(0, 120) : null,
+          state: locationContext.state ? String(locationContext.state).trim().slice(0, 120) : null,
+          address: locationContext.address ? String(locationContext.address).trim().slice(0, 300) : null,
+          lat: typeof locationContext.lat === 'number' ? locationContext.lat : (locationContext.lat ? Number(locationContext.lat) : null),
+          lng: typeof locationContext.lng === 'number' ? locationContext.lng : (locationContext.lng ? Number(locationContext.lng) : null)
+        }
+      : undefined;
+
     const inquiry = await ContactInquiry.create({
       name: name.trim(),
       mobile: cleanMobile.slice(-10),
       email: email.trim().toLowerCase(),
       userType: userType || 'Customer / User',
+      inquiryCategory: validCategory,
+      ...(parsedLocation ? { locationContext: parsedLocation } : {}),
       message: message.trim(),
       ipAddress: req.ip || req.connection?.remoteAddress || ''
     });
@@ -56,7 +69,9 @@ const submitInquiry = async (req, res) => {
           recipient: admin._id,
           recipientModel: 'Admin',
           type: 'NEW_CONTACT_INQUIRY',
-          title: `New Inquiry: ${inquiry.name}`,
+          title: validCategory === 'EXPANSION_REQUEST'
+            ? `Expansion Request: ${parsedLocation?.city || parsedLocation?.state || inquiry.name}`
+            : `New Inquiry: ${inquiry.name}`,
           message: `${inquiry.name} (${inquiry.userType}) sent a message: "${inquiry.message.slice(0, 80)}${inquiry.message.length > 80 ? '...' : ''}"`,
           relatedEntity: {
             entityType: 'ContactInquiry',
@@ -104,7 +119,7 @@ const getInquiries = async (req, res) => {
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 15));
     const skip = (page - 1) * limit;
-    const { status, search, userType } = req.query;
+    const { status, search, userType, inquiryCategory } = req.query;
 
     const query = {};
 
@@ -114,6 +129,10 @@ const getInquiries = async (req, res) => {
 
     if (userType && userType !== 'ALL') {
       query.userType = userType;
+    }
+
+    if (inquiryCategory && inquiryCategory !== 'ALL') {
+      query.inquiryCategory = inquiryCategory;
     }
 
     if (search && search.trim()) {
