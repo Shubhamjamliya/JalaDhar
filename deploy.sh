@@ -59,27 +59,41 @@ if [ -d "$SCRIPT_DIR/Backend" ]; then
   log_info "Installing backend production dependencies..."
   npm install --omit=dev --no-audit --no-fund
 
-  # Restart process manager (PM2)
-  if command -v pm2 > /dev/null 2>&1; then
-    PM2_APP_NAME="jaladhaara-backend"
-    if pm2 describe "$PM2_APP_NAME" > /dev/null 2>&1; then
-      log_info "Reloading PM2 application '$PM2_APP_NAME'..."
-      pm2 reload "$PM2_APP_NAME" --update-env
-    else
-      log_info "Starting PM2 application '$PM2_APP_NAME' with server.js..."
-      pm2 start server.js --name "$PM2_APP_NAME" --time
-    fi
-    pm2 save
-    log_success "Backend restarted with PM2."
-  else
-    log_warn "PM2 not found. If using systemd, remember to restart your service (e.g., systemctl restart jaladhaara-api)."
+  # Restart the live API. It runs under the site user's PM2 daemon, not root's.
+  # Starting a second copy as root would crash-loop on "port already in use".
+  APP_USER="jaladhaara-api2"
+  PM2_APP_NAME="jaladhaara-api"
+  run_as_app() { su - "$APP_USER" -c "$1" </dev/null; }
+
+  if ! run_as_app "pm2 describe $PM2_APP_NAME" > /dev/null 2>&1; then
+    log_error "PM2 app '$PM2_APP_NAME' not found for user '$APP_USER'. Backend was NOT restarted."
+    exit 1
   fi
+  log_info "Reloading PM2 application '$PM2_APP_NAME' as '$APP_USER'..."
+  run_as_app "pm2 reload $PM2_APP_NAME && pm2 save"
+
+  log_info "Waiting for the API health check..."
+  HEALTHY=0
+  for _ in $(seq 1 30); do
+    sleep 2
+    if curl -fsS -m 5 http://127.0.0.1:5000/health > /dev/null 2>&1; then
+      HEALTHY=1
+      break
+    fi
+  done
+  if [ "$HEALTHY" -ne 1 ]; then
+    log_error "API did not become healthy. Check: su - $APP_USER -c 'pm2 logs $PM2_APP_NAME'"
+    exit 1
+  fi
+  log_success "Backend restarted and healthy."
 fi
 
 # ------------------------------------------------------------------------------
-# 3. Deploy Frontend
+# 3. Deploy Frontend (skipped by default)
+# The website is hosted on Vercel, which builds it from Git. Building it here is
+# only needed if this server serves it: run DEPLOY_FRONTEND=1 ./deploy.sh
 # ------------------------------------------------------------------------------
-if [ -d "$SCRIPT_DIR/Frontend" ]; then
+if [ "${DEPLOY_FRONTEND:-0}" = "1" ] && [ -d "$SCRIPT_DIR/Frontend" ]; then
   log_info "--- Deploying Frontend ---"
   cd "$SCRIPT_DIR/Frontend"
 
