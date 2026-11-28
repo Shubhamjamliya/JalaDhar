@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const State = require('../../models/State');
 const City = require('../../models/City');
 const Zone = require('../../models/Zone');
+const Vendor = require('../../models/Vendor');
 const { logAdminActivity } = require('../../services/auditLogger');
 
 const escapeRegex = (val) => String(val).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -190,15 +191,23 @@ const deleteState = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid state ID' });
     }
 
-    const [cityCount, zoneCount] = await Promise.all([
+    const [cityCount, zoneCount, vendorCount] = await Promise.all([
       City.countDocuments({ stateId }),
       Zone.countDocuments({ stateId }),
+      Vendor.countDocuments({ stateId }),
     ]);
 
     if (cityCount > 0 || zoneCount > 0) {
       return res.status(409).json({
         success: false,
         message: `Cannot delete — ${cityCount} city/cities and ${zoneCount} zone(s) are linked to this state. Remove them first or deactivate the state.`,
+      });
+    }
+
+    if (vendorCount > 0) {
+      return res.status(409).json({
+        success: false,
+        message: `Cannot delete — ${vendorCount} expert(s) are registered in this state. Reassign or remove them first.`,
       });
     }
 

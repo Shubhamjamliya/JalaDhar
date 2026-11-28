@@ -59,6 +59,8 @@ export default function VendorWallet() {
     const [withdrawAmount, setWithdrawAmount] = useState("");
     const [processingWithdraw, setProcessingWithdraw] = useState(false);
     const [savingBank, setSavingBank] = useState(false);
+    const [walletBankDetails, setWalletBankDetails] = useState(() => vendor?.bankDetails || null);
+    const activeBank = walletBankDetails || vendor?.bankDetails || null;
     const [bankFormData, setBankFormData] = useState({
         accountHolderName: vendor?.bankDetails?.accountHolderName || vendor?.name || "",
         bankName: vendor?.bankDetails?.bankName || "",
@@ -81,6 +83,15 @@ export default function VendorWallet() {
                 setTotalDeducted(balanceResponse.data.totalDeducted || 0);
                 setThisMonthEarnings(balanceResponse.data.thisMonthEarnings || 0);
                 setWithdrawalRequests(balanceResponse.data.withdrawalRequests || []);
+                if (balanceResponse.data.bankDetails) {
+                    setWalletBankDetails(balanceResponse.data.bankDetails);
+                    setBankFormData({
+                        accountHolderName: balanceResponse.data.bankDetails.accountHolderName || vendor?.name || "",
+                        bankName: balanceResponse.data.bankDetails.bankName || "",
+                        accountNumber: balanceResponse.data.bankDetails.accountNumber || "",
+                        ifscCode: balanceResponse.data.bankDetails.ifscCode || ""
+                    });
+                }
             }
 
             const transactionsResponse = await getWalletTransactions({ limit: 100 });
@@ -1105,26 +1116,28 @@ export default function VendorWallet() {
                                         </div>
                                         <div>
                                             <p className="font-extrabold text-gray-900 text-sm">
-                                                {vendor?.bankDetails?.bankName || "State Bank of India / Primary Bank"}
+                                                {activeBank?.bankName || "No Bank Account Linked"}
                                             </p>
                                             <p className="text-xs text-gray-500 font-mono font-medium">
-                                                {vendor?.bankDetails?.accountNumber 
-                                                    ? `Acc: ${showFullAccount ? vendor.bankDetails.accountNumber : `•••• •••• ${vendor.bankDetails.accountNumber.slice(-4)}`}` 
-                                                    : "Acc: 48291020304829"}
-                                                {vendor?.bankDetails?.ifscCode ? ` • IFSC: ${vendor.bankDetails.ifscCode}` : ""}
+                                                {activeBank?.accountNumber
+                                                    ? `Acc: ${showFullAccount ? activeBank.accountNumber : `•••• •••• ${activeBank.accountNumber.slice(-4)}`}`
+                                                    : "Please add your bank account details before withdrawing"}
+                                                {activeBank?.ifscCode ? ` • IFSC: ${activeBank.ifscCode}` : ""}
                                             </p>
                                         </div>
                                     </div>
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold shrink-0">
-                                        <IoCheckmarkCircle className="text-xs" /> Verified
-                                    </span>
+                                    {activeBank?.accountNumber ? (
+                                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${activeBank?.isVerified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                                            <IoCheckmarkCircle className="text-xs" /> {activeBank?.isVerified ? 'Verified' : 'Pending'}
+                                        </span>
+                                    ) : null}
                                 </div>
                             </div>
 
                             {/* 4. Withdraw Now Button */}
                             <button
                                 type="submit"
-                                disabled={processingWithdraw || !withdrawAmount || parseFloat(withdrawAmount) <= 0 || parseFloat(withdrawAmount) > walletBalance || parseFloat(withdrawAmount) < 1000}
+                                disabled={processingWithdraw || !activeBank?.accountNumber || !withdrawAmount || parseFloat(withdrawAmount) <= 0 || parseFloat(withdrawAmount) > walletBalance || parseFloat(withdrawAmount) < 1000}
                                 className="w-full py-4 rounded-2xl font-black text-sm text-white bg-[#0A84FF] hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-all shadow-lg shadow-blue-500/25 flex items-center justify-center gap-2 active:scale-98"
                             >
                                 {processingWithdraw ? (
@@ -1215,7 +1228,7 @@ export default function VendorWallet() {
                                 </div>
                                 <div>
                                     <h3 className="font-extrabold text-gray-900 text-base">
-                                        {vendor?.bankDetails?.bankName || "State Bank of India"}
+                                        {activeBank?.bankName || "Bank Account Not Configured"}
                                     </h3>
                                     <p className="text-xs text-gray-500 font-medium">Registered Payout Account for Direct Settlement</p>
                                 </div>
@@ -1224,12 +1237,12 @@ export default function VendorWallet() {
                             {/* 5. Verification Status Badge */}
                             <div className="shrink-0">
                                 <span className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold shadow-2xs ${
-                                    vendor?.bankDetails?.isVerified !== false 
+                                    activeBank?.isVerified
                                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
                                     : 'bg-amber-50 text-amber-700 border border-amber-200'
                                 }`}>
-                                    <IoCheckmarkCircle className="text-base text-emerald-500" />
-                                    {vendor?.bankDetails?.isVerified !== false ? 'Verified Account' : 'Verification Pending'}
+                                    <IoCheckmarkCircle className={`text-base ${activeBank?.isVerified ? 'text-emerald-500' : 'text-amber-500'}`} />
+                                    {!activeBank?.accountNumber ? 'Not Linked' : (activeBank?.isVerified ? 'Verified Account' : 'Verification Pending')}
                                 </span>
                             </div>
                         </div>
@@ -1240,7 +1253,7 @@ export default function VendorWallet() {
                             <div className="bg-white p-3.5 rounded-xl border border-gray-100 shadow-2xs">
                                 <span className="text-[10px] font-black uppercase tracking-wider text-gray-400">Account Holder Name</span>
                                 <p className="font-extrabold text-gray-900 text-sm mt-1">
-                                    {vendor?.bankDetails?.accountHolderName || vendor?.name || "Registered Expert"}
+                                    {activeBank?.accountHolderName || vendor?.name || "Not Provided"}
                                 </p>
                             </div>
 
@@ -1248,7 +1261,7 @@ export default function VendorWallet() {
                             <div className="bg-white p-3.5 rounded-xl border border-gray-100 shadow-2xs">
                                 <span className="text-[10px] font-black uppercase tracking-wider text-gray-400">Bank Name</span>
                                 <p className="font-extrabold text-gray-900 text-sm mt-1">
-                                    {vendor?.bankDetails?.bankName || "State Bank of India"}
+                                    {activeBank?.bankName || "Not Provided"}
                                 </p>
                             </div>
 
@@ -1266,9 +1279,9 @@ export default function VendorWallet() {
                                     </button>
                                 </div>
                                 <p className="font-extrabold text-gray-900 text-sm font-mono tracking-wider mt-1">
-                                    {showFullAccount 
-                                        ? (vendor?.bankDetails?.accountNumber || "48291020304829") 
-                                        : (vendor?.bankDetails?.accountNumber ? `•••• •••• ${vendor.bankDetails.accountNumber.slice(-4)}` : "•••• •••• 4829")}
+                                    {!activeBank?.accountNumber
+                                        ? "Not Provided"
+                                        : (showFullAccount ? activeBank.accountNumber : `•••• •••• ${activeBank.accountNumber.slice(-4)}`)}
                                 </p>
                             </div>
 
@@ -1276,7 +1289,7 @@ export default function VendorWallet() {
                             <div className="bg-white p-3.5 rounded-xl border border-gray-100 shadow-2xs">
                                 <span className="text-[10px] font-black uppercase tracking-wider text-gray-400">IFSC Code</span>
                                 <p className="font-extrabold text-gray-900 text-sm font-mono mt-1">
-                                    {vendor?.bankDetails?.ifscCode || "SBIN0001234"}
+                                    {activeBank?.ifscCode || "Not Provided"}
                                 </p>
                             </div>
                         </div>

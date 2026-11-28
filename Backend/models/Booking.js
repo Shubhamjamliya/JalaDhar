@@ -718,7 +718,7 @@ const bookingSchema = new mongoose.Schema({
     adminReview: {
       status: {
         type: String,
-        enum: ['PENDING', 'APPROVED', 'DISPUTED'],
+        enum: ['PENDING', 'APPROVED', 'DISPUTED', 'RESOLVED'],
         default: 'PENDING'
       },
       reviewedBy: {

@@ -277,7 +277,10 @@ exports.getDashboardStats = async (req, res) => {
       pendingUserWithdrawalsCount,
       pendingVendorWithdrawalsCount
     ] = await Promise.all([
-      Vendor.countDocuments({ isApproved: false }),
+      Vendor.countDocuments({
+        isApproved: false,
+        verificationStatus: { $in: ['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED'] }
+      }),
       Dispute.countDocuments({ status: { $in: ['PENDING', 'IN_PROGRESS'] } }),
       Booking.countDocuments({
         'borewellResult.status': { $in: ['SUCCESS', 'FAILED'] },
@@ -978,7 +981,10 @@ exports.getSidebarCounts = async (req, res) => {
       pendingVendorWithdrawals,
       pendingInquiries
     ] = await Promise.all([
-      Vendor.countDocuments({ isApproved: false }),
+      Vendor.countDocuments({
+        isApproved: false,
+        verificationStatus: { $in: ['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED'] }
+      }),
       Dispute.countDocuments({ status: { $in: ['PENDING', 'IN_PROGRESS'] } }),
       Booking.countDocuments({
         'borewellResult.status': { $in: ['SUCCESS', 'FAILED'] },

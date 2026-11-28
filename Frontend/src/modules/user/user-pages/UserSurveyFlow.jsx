@@ -30,7 +30,8 @@ import PageContainer from "../../shared/components/PageContainer";
 import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
 import { getNearbyVendors, createBooking, calculateBookingCharges, getUserDashboardStats, getVendorProfile } from "../../../services/bookingApi";
 import { detectZone } from "../../../services/zoneApi";
-import { submitContactInquiry } from "../../../services/inquiryApi";
+import { detectZoneForLocation } from "../../../utils/geoZoneUtils";
+import ZoneAvailabilityAlert from "../../../components/ZoneAvailabilityAlert";
 import { getPublicSettings } from "../../../services/settingsApi";
 import useBookingAvailability from "../../../hooks/useBookingAvailability";
 import PolicyModal from "../../shared/components/PolicyModal";
@@ -397,34 +398,44 @@ const TermsAndConditions = ({ category, onAccept, onCancel }) => {
   );
 };
 
-const DetailsForm = ({ data, category, onSubmit, onBack }) => {
-  const [formData, setFormData] = useState(data || {
-    village: "",
-    mandal: "",
-    district: "",
-    state: "",
-    purposeExtent: "",
-    areaUnit: (category && (category.toLowerCase().includes("commer") || category.toLowerCase().includes("indus") || category.toLowerCase().includes("house") || category.toLowerCase().includes("resi"))) ? "sqft" : "acres",
-    surveyNumber: "",
-    plotNumber: "",
-    notes: "",
-    // Category Specific Questionnaire Fields
-    cropType: "Paddy",
-    irrigatedType: "Irrigated",
-    existingBorewells: "No",
-    existingOpenWells: "No",
-    waterSource: "Canal",
-    houseType: "Independent House",
-    colonyRoad: "",
-    landmark: "",
-    companyName: "",
-    contactPerson: "",
-    projectName: "",
-    propertyType: "",
-    factoryName: "",
-    industryType: "",
-    waterRequirement: "",
-    pointsRequired: 1
+const DetailsForm = ({ data, category, pinnedLocation, onSubmit, onBack }) => {
+  const [formData, setFormData] = useState(() => {
+    const defaults = {
+      village: pinnedLocation?.city || "",
+      mandal: "",
+      district: pinnedLocation?.district || "",
+      state: pinnedLocation?.state || "",
+      purposeExtent: "",
+      areaUnit: (category && (category.toLowerCase().includes("commer") || category.toLowerCase().includes("indus") || category.toLowerCase().includes("house") || category.toLowerCase().includes("resi"))) ? "sqft" : "acres",
+      surveyNumber: "",
+      plotNumber: "",
+      notes: "",
+      // Category Specific Questionnaire Fields
+      cropType: "Paddy",
+      irrigatedType: "Irrigated",
+      existingBorewells: "No",
+      existingOpenWells: "No",
+      waterSource: "Canal",
+      houseType: "Independent House",
+      colonyRoad: "",
+      landmark: "",
+      companyName: "",
+      contactPerson: "",
+      projectName: "",
+      propertyType: "",
+      factoryName: "",
+      industryType: "",
+      waterRequirement: "",
+      pointsRequired: 1
+    };
+    if (!data) return defaults;
+    return {
+      ...defaults,
+      ...data,
+      village: data.village || defaults.village,
+      district: data.district || defaults.district,
+      state: data.state || defaults.state,
+    };
   });
 
   const handleChange = (e) => {
@@ -905,72 +916,23 @@ const DetailsForm = ({ data, category, onSubmit, onBack }) => {
   );
 };
 
-const LocationPicker = ({ onLocationSelect, onBack }) => {
+const LocationPicker = ({ initialLocation, onLocationSelect, onBack }) => {
   const [searching, setSearching] = useState(false);
-  const [selectedLocation, setSelectedLocation] = useState(null); // Local state for location
-  const [requestSent, setRequestSent] = useState(false);
-  const [submittingRequest, setSubmittingRequest] = useState(false);
-  const [reqContact, setReqContact] = useState(() => {
-    try {
-      const savedUser = JSON.parse(localStorage.getItem('user') || '{}');
-      return {
-        name: savedUser?.name || "",
-        mobile: savedUser?.phone || savedUser?.mobile || "",
-        email: savedUser?.email || "",
-      };
-    } catch {
-      return { name: "", mobile: "", email: "" };
-    }
-  });
+  const [selectedLocation, setSelectedLocation] = useState(initialLocation || null); // Local state for location
   const toast = useToast();
 
   const handlePlaceSelect = async (place) => {
     if (place.lat && place.lng) {
-      setRequestSent(false);
-      let city = "";
-      let state = "";
-      const comps = place.addressComponents || place.place?.address_components || [];
-      for (const comp of comps) {
-        if (comp.types?.includes('administrative_area_level_1')) state = comp.long_name || "";
-        if (comp.types?.includes('locality') || comp.types?.includes('administrative_area_level_2')) {
-          if (!city) city = comp.long_name || "";
-        }
-      }
-      let zoneInfo = {
-        zoneId: null,
-        zoneName: null,
-        serviceStatus: null,
-        strictZoneEnforcement: false,
-        areaDisabled: false,
-        disabledScope: null,
-        unavailableMessage: null,
-        activeStates: []
-      };
-      try {
-        const zoneRes = await detectZone(place.lat, place.lng, { city, state });
-        if (zoneRes?.success && zoneRes.data) {
-          zoneInfo = {
-            zoneId: zoneRes.data.zone?._id || null,
-            zoneName: zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null,
-            serviceStatus: zoneRes.data.status || null,
-            strictZoneEnforcement: Boolean(zoneRes.data.strictZoneEnforcement),
-            areaDisabled: Boolean(zoneRes.data.areaDisabled),
-            disabledScope: zoneRes.data.disabledScope || null,
-            unavailableMessage: zoneRes.data.unavailableMessage || null,
-            activeStates: zoneRes.data.activeStates || [],
-          };
-        }
-      } catch {
-        // Non-blocking zone detection
-      }
-      setSelectedLocation({
-        lat: place.lat,
-        lng: place.lng,
-        address: place.formattedAddress,
-        city,
-        state,
-        ...zoneInfo
-      });
+      const enriched = await detectZoneForLocation(
+        {
+          lat: place.lat,
+          lng: place.lng,
+          address: place.formattedAddress,
+        },
+        place.addressComponents || place.place?.address_components || [],
+        detectZone
+      );
+      setSelectedLocation(enriched);
     }
   };
 
@@ -980,13 +942,11 @@ const LocationPicker = ({ onLocationSelect, onBack }) => {
       return;
     }
     setSearching(true);
-    setRequestSent(false);
 
     const handleSuccess = async (pos) => {
       const { latitude, longitude } = pos.coords;
       let address = "Current Location";
-      let city = "";
-      let state = "";
+      let rawComponents = [];
 
       // Try to reverse geocode if Google Maps API is available
       if (window.google?.maps?.Geocoder) {
@@ -1003,54 +963,23 @@ const LocationPicker = ({ onLocationSelect, onBack }) => {
           });
           if (result) {
             address = result.formatted_address || address;
-            for (const comp of result.address_components || []) {
-              if (comp.types?.includes('administrative_area_level_1')) state = comp.long_name || "";
-              if (comp.types?.includes('locality') || comp.types?.includes('administrative_area_level_2')) {
-                if (!city) city = comp.long_name || "";
-              }
-            }
+            rawComponents = result.address_components || [];
           }
         } catch (e) {
           console.error("Reverse geocoding failed", e);
         }
       }
 
-      let zoneInfo = {
-        zoneId: null,
-        zoneName: null,
-        serviceStatus: null,
-        strictZoneEnforcement: false,
-        areaDisabled: false,
-        disabledScope: null,
-        unavailableMessage: null,
-        activeStates: []
-      };
-      try {
-        const zoneRes = await detectZone(latitude, longitude, { city, state });
-        if (zoneRes?.success && zoneRes.data) {
-          zoneInfo = {
-            zoneId: zoneRes.data.zone?._id || null,
-            zoneName: zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null,
-            serviceStatus: zoneRes.data.status || null,
-            strictZoneEnforcement: Boolean(zoneRes.data.strictZoneEnforcement),
-            areaDisabled: Boolean(zoneRes.data.areaDisabled),
-            disabledScope: zoneRes.data.disabledScope || null,
-            unavailableMessage: zoneRes.data.unavailableMessage || null,
-            activeStates: zoneRes.data.activeStates || [],
-          };
-        }
-      } catch {
-        // Non-blocking zone detection
-      }
-
-      setSelectedLocation({
-        lat: latitude,
-        lng: longitude,
-        address: address,
-        city,
-        state,
-        ...zoneInfo
-      });
+      const enriched = await detectZoneForLocation(
+        {
+          lat: latitude,
+          lng: longitude,
+          address,
+        },
+        rawComponents,
+        detectZone
+      );
+      setSelectedLocation(enriched);
       setSearching(false);
     };
 
@@ -1146,7 +1075,21 @@ const LocationPicker = ({ onLocationSelect, onBack }) => {
           onPlaceSelect={handlePlaceSelect}
           placeholder="Search village or landmark..."
           value={selectedLocation?.address || ""}
-          onChange={(e) => setSelectedLocation(prev => ({ ...prev, address: e.target.value }))}
+          onChange={(e) => setSelectedLocation(prev => ({
+            ...(prev || {}),
+            address: e.target.value,
+            lat: undefined,
+            lng: undefined,
+            zoneId: null,
+            zoneName: null,
+            city: "",
+            state: "",
+            district: "",
+            serviceStatus: null,
+            areaDisabled: false,
+            unavailableMessage: null,
+            strictZoneEnforcement: false,
+          }))}
           className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-blue-500 shadow-sm transition-all"
         />
         {selectedLocation?.lat !== undefined && selectedLocation?.lng !== undefined && (
@@ -1154,104 +1097,10 @@ const LocationPicker = ({ onLocationSelect, onBack }) => {
             <p className="text-xs text-green-600 flex items-center gap-1">
               <IoCheckmarkCircle className="text-sm" /> Location captured: {selectedLocation.lat.toFixed(4)}, {selectedLocation.lng.toFixed(4)}
             </p>
-            {(selectedLocation.zoneName || selectedLocation.serviceStatus === 'OUT_OF_SERVICE' || selectedLocation.areaDisabled) && (
-              (selectedLocation.areaDisabled || (selectedLocation.serviceStatus === 'OUT_OF_SERVICE' && selectedLocation.strictZoneEnforcement)) ? (
-                <div className={`mt-2 rounded-xl border p-3.5 space-y-2.5 ${
-                  selectedLocation.areaDisabled ? 'border-rose-200 bg-rose-50' : 'border-amber-200 bg-amber-50'
-                }`}>
-                  <div>
-                    <p className={`text-xs font-extrabold ${selectedLocation.areaDisabled ? 'text-rose-900' : 'text-amber-900'}`}>
-                      {selectedLocation.areaDisabled
-                        ? (selectedLocation.unavailableMessage || `Services in ${selectedLocation.city || selectedLocation.state || "this area"} are currently paused.`)
-                        : `JalaDhar isn't live in ${selectedLocation.city || selectedLocation.state || "this area"} yet`}
-                    </p>
-                    {selectedLocation.activeStates?.length > 0 && (
-                      <p className={`text-[11px] mt-0.5 ${selectedLocation.areaDisabled ? 'text-rose-800' : 'text-amber-800'}`}>
-                        Currently live in: {selectedLocation.activeStates.join(", ")}
-                      </p>
-                    )}
-                  </div>
-
-                  {requestSent ? (
-                    <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-800">
-                      Request sent! Our operations team received your location and will contact you if a specialist can visit or when we launch here.
-                    </div>
-                  ) : (
-                    <div className="space-y-2 pt-1 border-t border-amber-200/70">
-                      <p className="text-[11px] font-bold text-amber-900">
-                        Request Survey / Notify Me when we expand here:
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <input
-                          type="text"
-                          placeholder="Your Name *"
-                          value={reqContact.name}
-                          onChange={(e) => setReqContact(p => ({ ...p, name: e.target.value }))}
-                          className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
-                        />
-                        <input
-                          type="tel"
-                          placeholder="10-digit Mobile *"
-                          value={reqContact.mobile}
-                          onChange={(e) => setReqContact(p => ({ ...p, mobile: e.target.value }))}
-                          className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
-                        />
-                        <input
-                          type="email"
-                          placeholder="Email *"
-                          value={reqContact.email}
-                          onChange={(e) => setReqContact(p => ({ ...p, email: e.target.value }))}
-                          className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        disabled={submittingRequest}
-                        onClick={async () => {
-                          if (!reqContact.name?.trim() || !reqContact.mobile?.trim() || !reqContact.email?.trim()) {
-                            toast.showError("Please enter Name, Mobile, and Email to send a request");
-                            return;
-                          }
-                          try {
-                            setSubmittingRequest(true);
-                            await submitContactInquiry({
-                              name: reqContact.name.trim(),
-                              mobile: reqContact.mobile.trim(),
-                              email: reqContact.email.trim(),
-                              userType: 'Customer / User',
-                              inquiryCategory: 'EXPANSION_REQUEST',
-                              locationContext: {
-                                city: selectedLocation.city || null,
-                                state: selectedLocation.state || null,
-                                address: selectedLocation.address || null,
-                                lat: selectedLocation.lat,
-                                lng: selectedLocation.lng,
-                              },
-                              message: `Out-of-zone survey / expansion request for ${selectedLocation.address || `${selectedLocation.lat}, ${selectedLocation.lng}`}`,
-                            });
-                            setRequestSent(true);
-                            toast.showSuccess("Expansion & survey request sent to admin!");
-                          } catch (err) {
-                            toast.showError(err?.response?.data?.message || "Failed to send request");
-                          } finally {
-                            setSubmittingRequest(false);
-                          }
-                        }}
-                        className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors disabled:opacity-50"
-                      >
-                        {submittingRequest ? "Sending Request..." : "Request Survey / Notify Me"}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <p className={`text-xs font-semibold ${selectedLocation.zoneName ? 'text-blue-700' : 'text-amber-700'}`}>
-                  {selectedLocation.zoneName
-                    ? `Service Zone: ${selectedLocation.zoneName} (IN_SERVICE)`
-                    : 'Outside local city zones — nearby experts willing to travel may still serve this request'}
-                </p>
-              )
-            )}
+            <ZoneAvailabilityAlert
+              key={`${selectedLocation.lat},${selectedLocation.lng}`}
+              location={selectedLocation}
+            />
           </div>
         )}
       </div>
@@ -1279,10 +1128,12 @@ const LocationPicker = ({ onLocationSelect, onBack }) => {
 const ExpertSelection = ({ location, category, onSelect, onBack }) => {
   const [experts, setExperts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [areaStatus, setAreaStatus] = useState({ areaDisabled: false, unavailableMessage: null });
 
   useEffect(() => {
     const fetchExperts = async () => {
       try {
+        setLoading(true);
         // Filter by "Survey" service or category
         const res = await getNearbyVendors({
           lat: location.lat,
@@ -1295,8 +1146,11 @@ const ExpertSelection = ({ location, category, onSelect, onBack }) => {
         });
 
         if (res.success) {
-
-          setExperts(res.data.vendors);
+          setExperts(res.data.vendors || []);
+          setAreaStatus({
+            areaDisabled: Boolean(res.data?.areaDisabled),
+            unavailableMessage: res.data?.unavailableMessage || null,
+          });
         }
       } catch (err) {
         console.error(err);
@@ -1318,10 +1172,16 @@ const ExpertSelection = ({ location, category, onSelect, onBack }) => {
       ) : experts.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center text-gray-500 space-y-3 px-4">
           <IoPerson className="text-4xl opacity-50" />
-          <p className="font-semibold text-gray-700">No experts are currently available for this location.</p>
-          <p className="text-xs text-gray-500 max-w-sm">
-            Try pinning a nearby town or check back shortly as experts come online in {location.city || location.state || "this area"}.
+          <p className="font-semibold text-gray-700">
+            {areaStatus.areaDisabled
+              ? (areaStatus.unavailableMessage || "Services in your selected area are currently paused.")
+              : "No experts are currently available for this location."}
           </p>
+          {!areaStatus.areaDisabled && (
+            <p className="text-xs text-gray-500 max-w-sm">
+              Try pinning a nearby town or check back shortly as experts come online in {location.city || location.state || "this area"}.
+            </p>
+          )}
           <button
             type="button"
             onClick={onBack}
@@ -1460,7 +1320,16 @@ const SlotAndPayment = ({ surveyData, onDateChange, onConfirm, onBack, isSubmitt
         serviceId,
         vendorId,
         userLat,
-        userLng
+        userLng,
+        {
+          zoneId: surveyData.location?.zoneId || undefined,
+          state: surveyData.details?.state || surveyData.location?.state || undefined,
+          city: surveyData.location?.city || surveyData.details?.district || undefined,
+          address: {
+            city: surveyData.location?.city || surveyData.details?.district || undefined,
+            state: surveyData.details?.state || surveyData.location?.state || undefined,
+          }
+        }
       );
       if (res.success && res.data) {
         setCharges(res.data);
@@ -1470,33 +1339,12 @@ const SlotAndPayment = ({ surveyData, onDateChange, onConfirm, onBack, isSubmitt
     } catch (err) {
       console.error("Error calculating charges", err);
       const serverMsg = err.response?.data?.message || err.message;
-      
-      // Compute safe client-side estimate if backend call fails so booking isn't blocked with ₹0.00
-      const fallbackBaseFee = currentVendor?.servicePrice || currentVendor?.minPrice || selectedService?.price || 3500;
-      const gst = fallbackBaseFee * 0.18;
-      const subtotal = fallbackBaseFee + gst;
-      const total = subtotal;
-      const advance = total * 0.40;
-      const remaining = total - advance;
-
-      setCharges(prev => prev || {
-        baseServiceFee: fallbackBaseFee,
-        distance: 0,
-        travelCharges: 0,
-        subtotal: subtotal,
-        gst: gst,
-        totalAmount: total,
-        advanceAmount: advance,
-        remainingAmount: remaining,
-        gstPercentage: 18,
-        advancePercentage: 40,
-        remainingPercentage: 60
-      });
+      setCharges(null);
 
       if (err.response?.status === 401) {
         setError("Session expired. Please re-login to ensure live rate verification.");
       } else {
-        setError(serverMsg && !serverMsg.includes("Network Error") ? serverMsg : "Could not reach calculation service. Displaying standard pricing estimate.");
+        setError(serverMsg || "Could not verify charges for this location. Please go back and check your selection.");
       }
     } finally {
       setLoading(false);
@@ -1939,6 +1787,13 @@ export default function UserSurveyFlow() {
   const location = useLocation();
 
   const [step, setStep] = useState(() => {
+    if (sessionStorage.getItem('usf_flowVersion') !== 'v2') {
+      sessionStorage.removeItem('usf_step');
+      sessionStorage.removeItem('usf_surveyData');
+      sessionStorage.removeItem('usf_showTerms');
+      sessionStorage.setItem('usf_flowVersion', 'v2');
+      return 1;
+    }
     const saved = sessionStorage.getItem('usf_step');
     return saved ? parseInt(saved, 10) : 1;
   });
@@ -1981,6 +1836,11 @@ export default function UserSurveyFlow() {
         }
       }));
       setIsVendorPreSelected(true);
+    } else if (isVendorPreSelected) {
+      // Clear stale vendor pre-selection from a previous session when entering Scenario A directly
+      setIsVendorPreSelected(false);
+      sessionStorage.removeItem('usf_isVendorPreSelected');
+      setSurveyData(prev => ({ ...prev, vendor: null }));
     }
 
     // Check if category is passed (Scenario A or B)
@@ -1995,7 +1855,7 @@ export default function UserSurveyFlow() {
         const stats = await getUserDashboardStats();
         if (stats.success && stats.data?.recentBookings) {
           const pendingBooking = stats.data.recentBookings.find(
-            b => b.status?.toLowerCase() === 'pending' && (!b.payment || !b.payment.advancePaid)
+            b => (b.status?.toLowerCase() === 'awaiting_advance' || b.status?.toLowerCase() === 'pending') && (!b.payment || !b.payment.advancePaid)
           );
 
           if (pendingBooking) {
@@ -2023,21 +1883,26 @@ export default function UserSurveyFlow() {
     setTimeout(() => setStep(2), 500);
   };
 
-  // Step 3: Details Submitted
-  const handleDetailsSubmit = (details) => {
-    setSurveyData({ ...surveyData, details });
+  // Step 2: Pin Location Confirmed -> move to Step 3 (DetailsForm)
+  const handleLocationSelect = (loc) => {
+    setSurveyData((prev) => ({
+      ...prev,
+      location: loc,
+      details: prev.details
+        ? {
+            ...prev.details,
+            district: loc.district || loc.city || "",
+            state: loc.state || "",
+            village: loc.city || "",
+          }
+        : null,
+    }));
     setStep(3);
   };
 
-  // Step 4: Location Selected
-  const handleLocationSelect = (loc) => {
-    setSurveyData({ ...surveyData, location: loc });
-
-    // If vendor is pre-selected, skip the expert selection step (generally step 4->5)
-    // Here we have steps indexed 1..5. Step 4 originally goes to ExpertSelection (Step 4 render).
-    // Wait, step logic:
-    // Step 1: Category. Step 2: Details. Step 3: Location. Step 4: Expert. Step 5: Slot.
-    // If pre-selected, jump to Step 5 (Slot)
+  // Step 3: Details Submitted -> move to Step 4 (ExpertSelection) or Step 5 if vendor pre-selected
+  const handleDetailsSubmit = (details) => {
+    setSurveyData((prev) => ({ ...prev, details }));
     if (isVendorPreSelected) {
       setStep(5);
     } else {
@@ -2091,6 +1956,23 @@ export default function UserSurveyFlow() {
       const serviceId = selectedService?.id || selectedService?._id || (typeof surveyData.vendor?.services?.[0] === 'string' ? surveyData.vendor.services[0] : surveyData.vendor?.services?.[0]?._id) || 'default';
       const vendorId = surveyData.vendor?._id || surveyData.vendor?.id;
 
+      const d = surveyData.details || {};
+      const catSpecificDetails = [
+        d.cropType ? `Crop: ${d.cropType}` : null,
+        d.irrigatedType ? `Irrigation: ${d.irrigatedType}` : null,
+        d.waterSource ? `Water Source: ${d.waterSource}` : null,
+        d.existingBorewells && d.existingBorewells !== 'No' ? `Existing Borewells: ${d.existingBorewells}` : null,
+        d.existingOpenWells && d.existingOpenWells !== 'No' ? `Existing Open Wells: ${d.existingOpenWells}` : null,
+        d.houseType ? `House Type: ${d.houseType}` : null,
+        d.colonyRoad ? `Colony/Road: ${d.colonyRoad}` : null,
+        d.propertyType ? `Property Type: ${d.propertyType}` : null,
+        d.projectName ? `Project: ${d.projectName}` : null,
+        d.industryType ? `Industry Type: ${d.industryType}` : null,
+        d.factoryName ? `Factory: ${d.factoryName}` : null,
+        d.waterRequirement ? `Water Requirement: ${d.waterRequirement}` : null,
+        d.pointsRequired ? `Points Required: ${d.pointsRequired}` : null,
+      ].filter(Boolean).join('; ');
+
       const bookingPayload = {
         serviceId,
         vendorId,
@@ -2098,21 +1980,27 @@ export default function UserSurveyFlow() {
         scheduledTime,
         address: {
           coordinates: { lat: surveyData.location.lat, lng: surveyData.location.lng },
-          street: surveyData.location.address,
-          city: surveyData.details.village,
-          state: surveyData.details.state || surveyData.details.district,
+          street: surveyData.location.address?.trim() || [d.village, d.district, d.state].filter(Boolean).join(', ') || `${surveyData.location.lat}, ${surveyData.location.lng}`,
+          city: surveyData.location?.city || d.district || d.village || "Unknown",
+          district: d.district || surveyData.location?.district || undefined,
+          state: d.state || surveyData.location?.state || d.district,
+          landmark: d.landmark || undefined,
           pincode: "000000" // filler
         },
         zoneId: surveyData.location?.zoneId || null,
-        village: surveyData.details.village,
-        mandal: surveyData.details.mandal,
-        district: surveyData.details.district,
+        village: d.village,
+        mandal: d.mandal,
+        district: d.district,
+        state: d.state || surveyData.location?.state,
         purpose: purposeMap[surveyData.category] || "Industrial",
-        purposeExtent: parseFloat(surveyData.details.purposeExtent),
-        surveyNumber: surveyData.details.surveyNumber || surveyData.details.plotNumber || "",
-        notes: `Category: ${surveyData.category}. ${surveyData.details.surveyNumber ? `Survey No: ${surveyData.details.surveyNumber}. ` : ''
-          }${surveyData.details.plotNumber ? `Plot No: ${surveyData.details.plotNumber}. ` : ''
-          }${surveyData.details.notes ? surveyData.details.notes : ''}`
+        surveyCategory: surveyData.category,
+        purposeExtent: parseFloat(d.purposeExtent),
+        areaUnit: d.areaUnit || (surveyData.category && isAgriCategory(surveyData.category) ? 'Acres' : 'sqft'),
+        surveyNumber: d.surveyNumber || d.plotNumber || "",
+        notes: `Category: ${surveyData.category}. ${d.surveyNumber ? `Survey No: ${d.surveyNumber}. ` : ''
+          }${d.plotNumber ? `Plot No: ${d.plotNumber}. ` : ''
+          }${catSpecificDetails ? `${catSpecificDetails}. ` : ''
+          }${d.notes ? d.notes : ''}`
       };
 
       const response = await createBooking(bookingPayload);
@@ -2142,10 +2030,10 @@ export default function UserSurveyFlow() {
       }
     } catch (err) {
       console.error(err);
-      if (err.response?.data?.isBookingDisabled) {
+      if (err.response?.data?.isBookingDisabled || err.response?.data?.areaDisabled) {
         toast.showError(err.response.data.message || "Survey bookings are currently paused.");
       } else {
-        toast.showError("Failed to create booking");
+        toast.showError(err.response?.data?.message || "Failed to create booking");
       }
     } finally {
       setIsSubmitting(false);
@@ -2155,7 +2043,7 @@ export default function UserSurveyFlow() {
   // --- Render ---
 
   return (
-    <PageContainer>
+    <PageContainer className="pb-28 md:pb-8">
       {/* Header / Progress */}
       <div className="mb-5 max-w-md mx-auto">
         <div className="flex items-center justify-between gap-3 mb-2">
@@ -2199,8 +2087,8 @@ export default function UserSurveyFlow() {
       {/* Content */}
       <div className="max-w-md mx-auto min-h-[60vh] flex flex-col">
         {step === 1 && <CategorySelection onSelect={handleCategorySelect} />}
-        {step === 2 && <DetailsForm category={surveyData.category} data={surveyData.details} onSubmit={handleDetailsSubmit} onBack={() => setStep(1)} />}
-        {step === 3 && <LocationPicker onLocationSelect={handleLocationSelect} onBack={() => setStep(2)} />}
+        {step === 2 && <LocationPicker initialLocation={surveyData.location} onLocationSelect={handleLocationSelect} onBack={() => setStep(1)} />}
+        {step === 3 && <DetailsForm category={surveyData.category} data={surveyData.details} pinnedLocation={surveyData.location} onSubmit={handleDetailsSubmit} onBack={() => setStep(2)} />}
         {step === 4 && <ExpertSelection location={surveyData.location} category={surveyData.category} onSelect={handleExpertSelect} onBack={() => setStep(3)} />}
         {step === 5 && (
           <SlotAndPayment

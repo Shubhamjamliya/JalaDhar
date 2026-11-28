@@ -71,8 +71,9 @@ const requirePermission = (permission, ...fallbackRoles) => {
       return next();
     }
 
-    // 5. Fallback check based on role defaults ONLY if permissions were uninitialized
-    if (!req.user.permissions && fallbackRoles.includes(req.userRole)) {
+    // 5. Fallback check based on role defaults — applies when user has no permissions
+    //    OR when the permission check failed but a fallback role grants access
+    if (fallbackRoles.includes(req.userRole)) {
       return next();
     }
 

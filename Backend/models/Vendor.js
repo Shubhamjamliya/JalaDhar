@@ -21,6 +21,10 @@ const vendorSchema = new mongoose.Schema({
     required: [true, 'Phone number is required'],
     trim: true
   },
+  profilePicture: {
+    type: String,
+    default: null
+  },
   dob: {
     type: String,
     trim: true,

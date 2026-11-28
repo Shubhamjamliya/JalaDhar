@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import toast from 'react-hot-toast';
 import { getNotifications, getUnreadCount, markAsRead, markAllAsRead, deleteNotification as deleteNotifApi, clearAllNotifications as clearAllNotifsApi } from '../services/notificationApi';
@@ -31,8 +32,7 @@ export const NotificationProvider = ({ children }) => {
   const { vendor, isAuthenticated: isVendorAuthenticated } = useVendorAuth();
   const { admin, isAuthenticated: isAdminAuthenticated } = useAdminAuth();
 
-  // Determine current user and role dynamically based on route context and auth state
-  const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+  const { pathname } = useLocation();
   let userRole = null;
   let currentUser = null;
 
@@ -212,13 +212,19 @@ export const NotificationProvider = ({ children }) => {
           </div>
         ), { duration: 6000 });
 
-        // 2. Also trigger Native Desktop Notification if permitted
+        // 2. Also trigger Native Desktop Notification if permitted (clickable -> focus & navigate)
         if ("Notification" in window && window.Notification.permission === "granted") {
           try {
-            new window.Notification(notification.title || "Jaladhaara Alert", {
+            const nativeNotif = new window.Notification(notification.title || "Jaladhaara Alert", {
               body: notification.message,
               icon: "/favicon.png"
             });
+            nativeNotif.onclick = () => {
+              window.focus();
+              if (notifId) markAsRead(notifId).catch(console.error);
+              if (notifUrl) window.location.href = notifUrl;
+              nativeNotif.close();
+            };
           } catch (e) {
             console.error("Native notification error:", e);
           }
@@ -230,11 +236,11 @@ export const NotificationProvider = ({ children }) => {
 
     setSocket(newSocket);
 
-    // Cleanup on unmount or auth change
+    // Cleanup on unmount or auth/route change
     return () => {
       newSocket.disconnect();
     };
-  }, [isAuthenticated, userRole]); // Re-run if auth state or role changes
+  }, [isAuthenticated, userRole, pathname]); // Re-run if auth state, role, or route changes
 
   // Load notifications
   const loadNotifications = useCallback(async () => {

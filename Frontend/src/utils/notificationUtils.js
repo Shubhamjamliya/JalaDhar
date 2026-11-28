@@ -60,9 +60,10 @@ export const NOTIFICATION_TYPE_META = {
 export function getNotificationUrl(notification, userRole) {
   if (!notification) return '/';
 
-  // Normalize userRole (support both 'Vendor' and 'Expert')
-  const isVendor = userRole === 'Vendor' || userRole === 'Expert';
-  const isAdmin  = userRole === 'Admin';
+  // Normalize userRole (support Vendor/Expert and Admin/sub-admin role strings)
+  const normalizedRole = String(userRole || '').trim().toLowerCase();
+  const isVendor = normalizedRole === 'vendor' || normalizedRole === 'expert';
+  const isAdmin  = normalizedRole === 'admin' || normalizedRole.endsWith('_admin') || normalizedRole.includes('admin');
 
   // 1. Explicit actionUrl or link in metadata
   if (notification.actionUrl) {
@@ -112,6 +113,9 @@ export function getNotificationUrl(notification, userRole) {
     }
 
     // User
+    if (type === 'EXPERT_CANCELLED' || type === 'UNABLE_TO_COMPLETE') {
+      return bookingId ? `/user/booking/${bookingId}/status` : '/user/dashboard';
+    }
     return bookingId ? `/user/booking/${bookingId}` : '/user/dashboard';
   }
 
@@ -127,7 +131,7 @@ export function getNotificationUrl(notification, userRole) {
   // 5. Dispute related
   if (entityType === 'Dispute' || type.includes('DISPUTE')) {
     const disputeId = entityId || notification.metadata?.disputeId;
-    if (isAdmin)  return disputeId ? `/admin/disputes/${disputeId}` : '/admin/disputes';
+    if (isAdmin)  return '/admin/disputes';
     if (isVendor) return disputeId ? `/vendor/disputes/${disputeId}` : '/vendor/disputes';
     return disputeId ? `/user/disputes/${disputeId}` : '/user/disputes';
   }
@@ -146,7 +150,12 @@ export function getNotificationUrl(notification, userRole) {
     return '/user/ratings';
   }
 
-  // 8. Role-based fallback
+  // 8. Contact Inquiries & Expansion Requests
+  if (entityType === 'ContactInquiry' || type === 'NEW_CONTACT_INQUIRY') {
+    if (isAdmin) return '/admin/inquiries';
+  }
+
+  // 9. Role-based fallback
   if (isVendor) return '/vendor/bookings';
   if (isAdmin)  return '/admin/bookings';
   return '/user/dashboard';

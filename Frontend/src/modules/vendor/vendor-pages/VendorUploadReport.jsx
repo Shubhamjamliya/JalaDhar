@@ -165,7 +165,14 @@ export default function VendorUploadReport() {
                 state: report.state || booking.state || booking.address?.state || "",
                 landLocation: report.landLocation || booking.address?.landmark || booking.address?.street || booking.landmark || "",
                 surveyNumber: report.surveyNumber || extractedSurveyNo || "",
-                extent: report.extent || (booking.purposeExtent ? formatAcresGuntasDisplay(booking.purposeExtent) : (booking.extent || "")),
+                extent: report.extent || (booking.purposeExtent
+                    ? (() => {
+                        const unitLower = String(booking.areaUnit || ((booking.surveyCategory === 'Agriculture' || booking.purpose === 'Agriculture') ? 'acres' : 'sqft')).toLowerCase();
+                        if (unitLower === 'acres') return formatAcresGuntasDisplay(booking.purposeExtent);
+                        if (unitLower === 'sqyd') return `${booking.purposeExtent} Sq. Yd.`;
+                        return `${booking.purposeExtent} Sq. Ft.`;
+                    })()
+                    : (booking.extent || "")),
                 geologicalInfo: report.geologicalInfo || {
                     rockType: "",
                     soilType: "",

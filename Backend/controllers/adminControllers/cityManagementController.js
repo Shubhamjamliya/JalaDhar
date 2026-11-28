@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const City = require('../../models/City');
 const State = require('../../models/State');
 const Zone = require('../../models/Zone');
+const Vendor = require('../../models/Vendor');
 const { logAdminActivity } = require('../../services/auditLogger');
 const { fetchCityBoundaryFromNominatim, formatZoneSummary } = require('../../services/zoneService');
 const { findOverlappingZones } = require('../../utils/geoZoneUtils');
@@ -280,6 +281,14 @@ const deleteCity = async (req, res) => {
       return res.status(409).json({
         success: false,
         message: `Cannot delete — ${zoneCount} zone(s) exist in this city. Remove or reassign them first.`,
+      });
+    }
+
+    const vendorCount = await Vendor.countDocuments({ cityId });
+    if (vendorCount > 0) {
+      return res.status(409).json({
+        success: false,
+        message: `Cannot delete — ${vendorCount} expert(s) are registered in this city. Reassign or remove them first.`,
       });
     }
 

@@ -32,6 +32,15 @@ const vendorBankDetailsSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  additionalAccounts: [{
+    id: String,
+    accountHolderName: String,
+    accountNumber: String,
+    ifscCode: String,
+    bankName: String,
+    branchName: String,
+    isVerified: { type: Boolean, default: false }
+  }],
   isActive: {
     type: Boolean,
     default: true

@@ -212,12 +212,16 @@ export const getVendorProfile = async (vendorId, lat = null, lng = null) => {
  * @param {number} userLng - User longitude
  * @returns {Promise}
  */
-export const calculateBookingCharges = async (serviceId, vendorId, userLat, userLng) => {
+export const calculateBookingCharges = async (serviceId, vendorId, userLat, userLng, extra = {}) => {
   const response = await api.post('/bookings/calculate-charges', {
     serviceId,
     vendorId,
     userLat,
-    userLng
+    userLng,
+    ...(extra?.zoneId ? { zoneId: extra.zoneId } : {}),
+    ...(extra?.address ? { address: extra.address } : {}),
+    ...(extra?.state ? { state: extra.state } : {}),
+    ...(extra?.city ? { city: extra.city } : {})
   });
   return response.data;
 };

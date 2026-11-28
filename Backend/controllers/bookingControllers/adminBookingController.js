@@ -1,7 +1,47 @@
+const mongoose = require('mongoose');
 const Booking = require('../../models/Booking');
 const Vendor = require('../../models/Vendor');
+const User = require('../../models/User');
+const Service = require('../../models/Service');
 const Payment = require('../../models/Payment');
 const { BOOKING_STATUS, PAYMENT_STATUS } = require('../../utils/constants');
+
+const escapeRegex = (val) => String(val).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Resolve search string to sets of matching User, Vendor, Service IDs.
+ * Used to fix the broken pattern of querying 'user.name' (populated ref) with $regex.
+ */
+const resolveSearchIds = async (search) => {
+  if (!search || !String(search).trim()) return {};
+  const regex = { $regex: escapeRegex(search), $options: 'i' };
+  const [userIds, vendorIds, serviceIds] = await Promise.all([
+    User.find({ name: regex }).distinct('_id'),
+    Vendor.find({ name: regex }).distinct('_id'),
+    Service.find({ name: regex }).distinct('_id'),
+  ]);
+  return { userIds, vendorIds, serviceIds };
+};
+
+/**
+ * Build the $or clause for a name search after resolving IDs.
+ */
+const buildNameSearchOr = ({ userIds, vendorIds, serviceIds }) => [
+  ...(userIds?.length ? [{ user: { $in: userIds } }] : []),
+  ...(vendorIds?.length ? [{ vendor: { $in: vendorIds } }] : []),
+  ...(serviceIds?.length ? [{ service: { $in: serviceIds } }] : []),
+];
+
+/**
+ * Build a settlement Mongo search filter. If search matches no user/vendor/service,
+ * returns an unsatisfiable filter ({ _id: null }) instead of {} so 0 records match.
+ */
+const buildSettlementSearchQuery = async (search) => {
+  if (!search || !String(search).trim()) return {};
+  const searchIds = await resolveSearchIds(search);
+  const searchOr = buildNameSearchOr(searchIds);
+  return searchOr.length > 0 ? { $or: searchOr } : { _id: null };
+};
 const { sendSettlementNotificationEmail } = require('../../services/emailService');
 const { sendNotification } = require('../../services/notificationService');
 const { getIO } = require('../../sockets');
@@ -73,16 +113,15 @@ const getAllBookings = async (req, res) => {
       ];
     }
 
-    if (search) {
+    if (search && String(search).trim()) {
       query.$and = query.$and || [];
-      query.$and.push({
-        $or: [
-          { 'user.name': { $regex: search, $options: 'i' } },
-          { 'vendor.name': { $regex: search, $options: 'i' } },
-          { 'service.name': { $regex: search, $options: 'i' } },
-          { zoneName: { $regex: search, $options: 'i' } }
-        ]
-      });
+      const searchIds = await resolveSearchIds(search);
+      const nameOr = buildNameSearchOr(searchIds);
+      const searchOr = [
+        ...nameOr,
+        { zoneName: { $regex: escapeRegex(search), $options: 'i' } }
+      ];
+      query.$and.push({ $or: searchOr });
     }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
@@ -2087,14 +2126,7 @@ const getPendingVendorFinalSettlements = async (req, res) => {
       'borewellResult.uploadedAt': { $exists: true }
     };
 
-    // Build search query
-    const searchQuery = search ? {
-      $or: [
-        { 'user.name': { $regex: search, $options: 'i' } },
-        { 'vendor.name': { $regex: search, $options: 'i' } },
-        { 'service.name': { $regex: search, $options: 'i' } }
-      ]
-    } : {};
+    const searchQuery = await buildSettlementSearchQuery(search);
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
@@ -2177,14 +2209,7 @@ const getPendingUserFinalSettlements = async (req, res) => {
       'borewellResult.uploadedAt': { $exists: true }
     };
 
-    // Build search query
-    const searchQuery = search ? {
-      $or: [
-        { 'user.name': { $regex: search, $options: 'i' } },
-        { 'vendor.name': { $regex: search, $options: 'i' } },
-        { 'service.name': { $regex: search, $options: 'i' } }
-      ]
-    } : {};
+    const searchQuery = await buildSettlementSearchQuery(search);
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
@@ -2290,13 +2315,7 @@ const getCompletedVendorFinalSettlements = async (req, res) => {
       ]
     };
 
-    const searchQuery = search ? {
-      $or: [
-        { 'user.name': { $regex: search, $options: 'i' } },
-        { 'vendor.name': { $regex: search, $options: 'i' } },
-        { 'service.name': { $regex: search, $options: 'i' } }
-      ]
-    } : {};
+    const searchQuery = await buildSettlementSearchQuery(search);
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
@@ -2393,13 +2412,7 @@ const getCompletedUserFinalSettlements = async (req, res) => {
       ]
     };
 
-    const searchQuery = search ? {
-      $or: [
-        { 'user.name': { $regex: search, $options: 'i' } },
-        { 'vendor.name': { $regex: search, $options: 'i' } },
-        { 'service.name': { $regex: search, $options: 'i' } }
-      ]
-    } : {};
+    const searchQuery = await buildSettlementSearchQuery(search);
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
@@ -2967,13 +2980,51 @@ const resolveInfeasibleBooking = async (req, res) => {
       });
     }
 
+    if (
+      booking.status === BOOKING_STATUS.CANCELLED ||
+      ['RESOLVED', 'APPROVED'].includes(booking.unableToCompleteDetails?.adminReview?.status)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'This infeasibility case has already been resolved.'
+      });
+    }
+
     const { creditToUserWallet } = require('../../services/userWalletService');
     const shortId = booking._id.toString().slice(-6).toUpperCase();
     let vendorCreditResult = null;
     let userCreditResult = null;
 
-    // 1. Process Vendor Travel Payout if decision is APPROVE and travelFeePayableToVendor is true
     const parsedTravelFee = parseFloat(travelFeeAmount) || 0;
+    const parsedUserRefund = parseFloat(userRefundAmount) || 0;
+
+    // 1. Update unableToCompleteDetails & Booking Status FIRST to prevent double-credits on retry/error
+    booking.unableToCompleteDetails = booking.unableToCompleteDetails || {};
+    booking.unableToCompleteDetails.adminReview = {
+      status: 'RESOLVED',
+      decision,
+      reviewedBy: adminId,
+      reviewedAt: new Date(),
+      notes: adminNotes?.trim() || (decision === 'APPROVE_INCOMPLETE' ? 'Infeasibility claim accepted by admin.' : 'Infeasibility claim rejected by admin.'),
+      travelFeePayableToVendor: decision === 'APPROVE_INCOMPLETE' ? Boolean(travelFeePayableToVendor) : false,
+      travelFeeAmount: decision === 'APPROVE_INCOMPLETE' ? parsedTravelFee : 0,
+      userRefundAmount: parsedUserRefund,
+      userRefundPercentage: booking.payment?.advanceAmount ? Math.round((parsedUserRefund / booking.payment.advanceAmount) * 100) : 100
+    };
+
+    booking.status = BOOKING_STATUS.CANCELLED;
+    booking.vendorStatus = BOOKING_STATUS.CANCELLED;
+    booking.userStatus = BOOKING_STATUS.CANCELLED;
+    booking.cancellationReason = `On-site infeasibility resolved: ${adminNotes?.trim() || decision}`;
+    booking.cancelledAt = new Date();
+    if (parsedUserRefund > 0) {
+      booking.payment = booking.payment || {};
+      booking.payment.refundStatus = 'PROCESSING';
+    }
+
+    await booking.save();
+
+    // 2. Process Vendor Travel Payout if decision is APPROVE and travelFeePayableToVendor is true
     if (decision === 'APPROVE_INCOMPLETE' && travelFeePayableToVendor && parsedTravelFee > 0) {
       const vendorId = booking.vendor?._id || booking.vendor;
       if (vendorId) {
@@ -2987,8 +3038,7 @@ const resolveInfeasibleBooking = async (req, res) => {
       }
     }
 
-    // 2. Process Customer Refund
-    const parsedUserRefund = parseFloat(userRefundAmount) || 0;
+    // 3. Process Customer Refund
     if (parsedUserRefund > 0) {
       const userId = booking.user?._id || booking.user;
       if (userId) {
@@ -3003,30 +3053,8 @@ const resolveInfeasibleBooking = async (req, res) => {
       booking.payment.refundStatus = 'COMPLETED';
       booking.payment.refundAmount = (booking.payment.refundAmount || 0) + parsedUserRefund;
       booking.payment.refundedAt = new Date();
+      await booking.save();
     }
-
-    // 3. Update unableToCompleteDetails
-    booking.unableToCompleteDetails = booking.unableToCompleteDetails || {};
-    booking.unableToCompleteDetails.adminReview = {
-      status: 'RESOLVED',
-      decision,
-      reviewedBy: adminId,
-      reviewedAt: new Date(),
-      notes: adminNotes?.trim() || (decision === 'APPROVE_INCOMPLETE' ? 'Infeasibility claim accepted by admin.' : 'Infeasibility claim rejected by admin.'),
-      travelFeePayableToVendor: decision === 'APPROVE_INCOMPLETE' ? Boolean(travelFeePayableToVendor) : false,
-      travelFeeAmount: decision === 'APPROVE_INCOMPLETE' ? parsedTravelFee : 0,
-      userRefundAmount: parsedUserRefund,
-      userRefundPercentage: booking.payment?.advanceAmount ? Math.round((parsedUserRefund / booking.payment.advanceAmount) * 100) : 100
-    };
-
-    // 4. Update Status
-    booking.status = BOOKING_STATUS.CANCELLED;
-    booking.vendorStatus = BOOKING_STATUS.CANCELLED;
-    booking.userStatus = BOOKING_STATUS.CANCELLED;
-    booking.cancellationReason = `On-site infeasibility resolved: ${adminNotes?.trim() || decision}`;
-    booking.cancelledAt = new Date();
-
-    await booking.save();
 
     // 5. Real-time notifications and socket broadcast
     try {

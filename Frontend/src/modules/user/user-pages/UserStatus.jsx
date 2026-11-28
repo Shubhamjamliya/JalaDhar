@@ -200,10 +200,10 @@ export default function UserStatus() {
         }
     };
 
-    // Store loadCurrentBooking in ref for socket listeners
+    // Keep ref updated with latest loadCurrentBooking closure for socket listeners
     useEffect(() => {
         loadCurrentBookingRef.current = loadCurrentBooking;
-    }, []);
+    });
 
     // Load data on mount and when location changes (navigation back)
     useEffect(() => {

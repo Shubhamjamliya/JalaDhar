@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useId } from "react";
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 
@@ -16,17 +16,38 @@ export default function PlaceAutocompleteInput({
     countryRestriction = "in",
     types = ["geocode"]
 }) {
+    const inputId = useId();
     const inputRef = useRef(null);
     const autocompleteRef = useRef(null);
     const containerRef = useRef(null);
     const initAttemptsRef = useRef(0);
+    const onPlaceSelectRef = useRef(onPlaceSelect);
+    const pacContainersRef = useRef([]);
+    const retryTimerRef = useRef(null);
+    const initRef = useRef(null);
+    const typesKey = JSON.stringify(types || ["geocode"]);
+
+    useEffect(() => {
+        onPlaceSelectRef.current = onPlaceSelect;
+    }, [onPlaceSelect]);
+
+    const removeOwnedPacContainers = useCallback(() => {
+        pacContainersRef.current.forEach((node) => {
+            try {
+                node?.remove?.();
+            } catch {
+                // Ignore DOM removal errors
+            }
+        });
+        pacContainersRef.current = [];
+    }, []);
 
     const initializeAutocomplete = useCallback(() => {
         if (!inputRef.current) {
             // Retry if input is not ready yet
             if (initAttemptsRef.current < 20) {
                 initAttemptsRef.current++;
-                setTimeout(initializeAutocomplete, 100);
+                retryTimerRef.current = setTimeout(() => initRef.current?.(), 100);
             }
             return;
         }
@@ -35,7 +56,7 @@ export default function PlaceAutocompleteInput({
             // Retry if Google Maps API is not loaded yet
             if (initAttemptsRef.current < 20) {
                 initAttemptsRef.current++;
-                setTimeout(initializeAutocomplete, 200);
+                retryTimerRef.current = setTimeout(() => initRef.current?.(), 200);
             }
             return;
         }
@@ -44,28 +65,35 @@ export default function PlaceAutocompleteInput({
         if (!inputRef.current.isConnected) {
             if (initAttemptsRef.current < 20) {
                 initAttemptsRef.current++;
-                setTimeout(initializeAutocomplete, 100);
+                retryTimerRef.current = setTimeout(() => initRef.current?.(), 100);
             }
             return;
         }
 
-        // Clean up existing autocomplete if it exists
+        // Clean up existing autocomplete and its detached .pac-container DOM nodes
         if (autocompleteRef.current) {
-            // Clear existing listeners by creating a new instance
             try {
                 window.google?.maps?.event?.clearInstanceListeners(autocompleteRef.current);
-            } catch (e) {
+            } catch {
                 // Ignore errors
             }
             autocompleteRef.current = null;
         }
+        removeOwnedPacContainers();
 
         // Initialize autocomplete
         try {
+            const parsedTypes = JSON.parse(typesKey);
+            const existingContainers = new Set(document.querySelectorAll('.pac-container'));
             const autocomplete = new window.google.maps.places.Autocomplete(inputRef.current, {
-                types: types,
+                types: parsedTypes,
                 componentRestrictions: countryRestriction ? { country: countryRestriction } : undefined,
                 fields: ['geometry', 'formatted_address', 'place_id', 'address_components']
+            });
+            document.querySelectorAll('.pac-container').forEach((node) => {
+                if (!existingContainers.has(node)) {
+                    pacContainersRef.current.push(node);
+                }
             });
 
             autocomplete.addListener('place_changed', () => {
@@ -85,8 +113,8 @@ export default function PlaceAutocompleteInput({
                     lng = place.geometry.location.lng;
                 }
 
-                if (onPlaceSelect) {
-                    onPlaceSelect({
+                if (onPlaceSelectRef.current) {
+                    onPlaceSelectRef.current({
                         place: place,
                         lat: lat,
                         lng: lng,
@@ -104,10 +132,14 @@ export default function PlaceAutocompleteInput({
             // Retry on error
             if (initAttemptsRef.current < 20) {
                 initAttemptsRef.current++;
-                setTimeout(initializeAutocomplete, 300);
+                retryTimerRef.current = setTimeout(() => initRef.current?.(), 300);
             }
         }
-    }, [onPlaceSelect, types, countryRestriction]);
+    }, [typesKey, countryRestriction, removeOwnedPacContainers]);
+
+    useEffect(() => {
+        initRef.current = initializeAutocomplete;
+    }, [initializeAutocomplete]);
 
     useEffect(() => {
         // The Google Maps script is loaded by GoogleMapsProvider (App root).
@@ -117,19 +149,23 @@ export default function PlaceAutocompleteInput({
             return;
         }
 
-        // Reset attempts
+        let cancelled = false;
+        let waitTimer = null;
         initAttemptsRef.current = 0;
 
         // Wait for the shared script (loaded by GoogleMapsProvider) to populate window.google
         const waitForMapsAPI = () => {
+            if (cancelled) return;
             if (window.google && window.google.maps && window.google.maps.places) {
-                setTimeout(initializeAutocomplete, 100);
+                waitTimer = setTimeout(() => {
+                    if (!cancelled) initializeAutocomplete();
+                }, 100);
                 return;
             }
             // Poll — the provider loads it asynchronously
             if (initAttemptsRef.current < 50) {
                 initAttemptsRef.current++;
-                setTimeout(waitForMapsAPI, 150);
+                waitTimer = setTimeout(waitForMapsAPI, 150);
             } else {
                 console.error("Google Maps Places API did not become available in time");
             }
@@ -138,17 +174,20 @@ export default function PlaceAutocompleteInput({
         waitForMapsAPI();
 
         return () => {
-            // Cleanup
+            cancelled = true;
+            if (waitTimer) clearTimeout(waitTimer);
+            if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
             if (autocompleteRef.current) {
                 try {
                     window.google?.maps?.event?.clearInstanceListeners(autocompleteRef.current);
-                } catch (e) {
+                } catch {
                     // Ignore errors
                 }
                 autocompleteRef.current = null;
             }
+            removeOwnedPacContainers();
         };
-    }, [initializeAutocomplete]);
+    }, [initializeAutocomplete, removeOwnedPacContainers]);
 
     // Handle input changes - allow typing while autocomplete is active
     const handleInputChange = (e) => {
@@ -191,7 +230,7 @@ export default function PlaceAutocompleteInput({
                 disabled={disabled}
                 className={className}
                 autoComplete="off"
-                id={`place-autocomplete-${Math.random().toString(36).substr(2, 9)}`}
+                id={`place-autocomplete-${inputId}`}
             />
         </div>
     );

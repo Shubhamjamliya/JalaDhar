@@ -47,6 +47,18 @@ const allowedOrigins = [
   "http://localhost:3000"
 ].filter(Boolean).map(o => o.trim().replace(/\/$/, "")); // Remove trailing slashes and trim
 
+const ALLOWED_CORS_HEADERS = [
+  'Content-Type',
+  'Authorization',
+  'X-Requested-With',
+  'Accept',
+  'Origin',
+  'fcm-token',
+  'Cache-Control',
+  'Pragma',
+  'access-control-allow-origin'
+];
+
 // Manual CORS middleware to ensure headers are ALWAYS present
 app.use((req, res, next) => {
   const origin = req.headers.origin;
@@ -61,7 +73,7 @@ app.use((req, res, next) => {
     res.header('Access-Control-Allow-Origin', origin || '*');
     res.header('Access-Control-Allow-Credentials', 'true');
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Accept, Origin, fcm-token, access-control-allow-origin');
+    res.header('Access-Control-Allow-Headers', ALLOWED_CORS_HEADERS.join(', '));
   }
 
   // Handle preflight
@@ -70,7 +82,7 @@ app.use((req, res, next) => {
       res.header('Access-Control-Allow-Origin', origin);
       res.header('Access-Control-Allow-Credentials', 'true');
       res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-      res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Accept, Origin, fcm-token, access-control-allow-origin');
+      res.header('Access-Control-Allow-Headers', ALLOWED_CORS_HEADERS.join(', '));
     }
     return res.status(200).end();
   }
@@ -91,8 +103,8 @@ const corsOptions = {
     }
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'fcm-token'],
+  methods: ['GET', 'POST, PUT, DELETE, PATCH, OPTIONS'.split(', ')].flat(),
+  allowedHeaders: ALLOWED_CORS_HEADERS,
   optionsSuccessStatus: 200
 };
 

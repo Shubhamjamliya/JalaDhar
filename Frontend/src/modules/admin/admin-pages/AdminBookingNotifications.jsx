@@ -23,6 +23,7 @@ import {
 } from "../../../services/notificationApi";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
 import { useToast } from "../../../hooks/useToast";
+import { getNotificationUrl } from "../../../utils/notificationUtils";
 
 const NOTIFICATION_TYPE_CONFIG = {
   REPORT_UPLOADED: {
@@ -75,6 +76,48 @@ const NOTIFICATION_TYPE_CONFIG = {
     label: "Expert",
     actionPath: (meta) => meta?.vendorId ? `/admin/vendors/${meta.vendorId}` : `/admin/vendors`,
   },
+  NEW_VENDOR_REGISTRATION: {
+    icon: IoPersonAddOutline,
+    color: "bg-indigo-50 text-indigo-600",
+    badge: "bg-indigo-100 text-indigo-700",
+    label: "New Expert",
+    actionPath: (meta) => meta?.vendorId ? `/admin/vendors/${meta.vendorId}` : `/admin/vendors`,
+  },
+  NEW_CONTACT_INQUIRY: {
+    icon: IoNotificationsOutline,
+    color: "bg-blue-50 text-blue-600",
+    badge: "bg-blue-100 text-blue-700",
+    label: "Inquiry / Expansion",
+    actionPath: () => `/admin/inquiries`,
+  },
+  NEW_DISPUTE: {
+    icon: IoAlertCircleOutline,
+    color: "bg-red-50 text-red-600",
+    badge: "bg-red-100 text-red-700",
+    label: "Dispute",
+    actionPath: () => `/admin/disputes`,
+  },
+  DISPUTE_CREATED: {
+    icon: IoAlertCircleOutline,
+    color: "bg-red-50 text-red-600",
+    badge: "bg-red-100 text-red-700",
+    label: "Dispute",
+    actionPath: () => `/admin/disputes`,
+  },
+  TRAVEL_CHARGES_REQUESTED: {
+    icon: IoCashOutline,
+    color: "bg-orange-50 text-orange-600",
+    badge: "bg-orange-100 text-orange-700",
+    label: "Travel Charges",
+    actionPath: (meta) => meta?.bookingId ? `/admin/bookings/${meta.bookingId}` : `/admin/payments`,
+  },
+  NEW_RATING: {
+    icon: IoCheckmarkCircleOutline,
+    color: "bg-amber-50 text-amber-600",
+    badge: "bg-amber-100 text-amber-700",
+    label: "Rating",
+    actionPath: () => `/admin/ratings`,
+  },
   BOREWELL_UPLOADED: {
     icon: IoCarOutline,
     color: "bg-amber-50 text-amber-600",
@@ -120,7 +163,7 @@ const DEFAULT_CONFIG = {
   color: "bg-gray-50 text-gray-500",
   badge: "bg-gray-100 text-gray-600",
   label: "Update",
-  actionPath: () => `/admin/bookings`,
+  actionPath: null,
 };
 
 function getConfig(type) {
@@ -139,6 +182,12 @@ function formatTime(dateStr) {
   return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
+const FILTER_TYPE_QUERY_MAP = {
+  WITHDRAWAL_REQUEST: "WITHDRAWAL_REQUEST,WITHDRAWAL_PROCESSED",
+  PAYMENT_RECEIVED: "PAYMENT_RECEIVED,PAYMENT_SUCCESS,PAYMENT_REMAINING_SUCCESS,FINAL_SETTLEMENT_PROCESSED",
+  VENDOR_REGISTERED: "VENDOR_REGISTERED,NEW_VENDOR_REGISTRATION",
+};
+
 export default function AdminBookingNotifications() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -153,12 +202,16 @@ export default function AdminBookingNotifications() {
     try {
       if (!append) setLoading(true);
       const params = { page: pageNum, limit: 20 };
-      if (filter === "unread") params.isRead = false;
+      if (filter === "unread") {
+        params.isRead = false;
+      } else if (filter !== "all") {
+        params.type = FILTER_TYPE_QUERY_MAP[filter] || filter;
+      }
       const res = await getNotifications(params);
       if (res.success) {
         const incoming = res.data?.notifications || [];
         setNotifications((prev) => append ? [...prev, ...incoming] : incoming);
-        setTotalCount(res.data?.pagination?.total || incoming.length);
+        setTotalCount(res.data?.pagination?.totalNotifications ?? res.data?.pagination?.total ?? incoming.length);
         setHasMore(
           res.data?.pagination
             ? pageNum < res.data.pagination.totalPages
@@ -218,7 +271,9 @@ export default function AdminBookingNotifications() {
       return;
     }
     const config = getConfig(notif.type);
-    const path = typeof config.actionPath === "function" ? config.actionPath(notif.metadata || {}) : config.actionPath;
+    const path = typeof config.actionPath === "function"
+      ? config.actionPath(notif.metadata || {})
+      : getNotificationUrl(notif, "Admin");
     navigate(path || "/admin/dashboard");
   };
 
@@ -246,6 +301,7 @@ export default function AdminBookingNotifications() {
     if (filter === "unread") return !n.isRead;
     if (filter === "WITHDRAWAL_REQUEST") return n.type === "WITHDRAWAL_REQUEST" || n.type === "WITHDRAWAL_PROCESSED";
     if (filter === "PAYMENT_RECEIVED") return n.type === "PAYMENT_RECEIVED" || n.type === "PAYMENT_SUCCESS" || n.type === "FINAL_SETTLEMENT_PROCESSED";
+    if (filter === "VENDOR_REGISTERED") return n.type === "VENDOR_REGISTERED" || n.type === "NEW_VENDOR_REGISTRATION";
     return n.type === filter;
   });
 

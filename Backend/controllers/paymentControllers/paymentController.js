@@ -818,7 +818,7 @@ const handleOrderPaid = async (orderData, paymentDetails) => {
         await sendNotification({
           recipient: booking.user._id,
           recipientModel: 'User',
-          type: paymentType === 'ADVANCE' ? 'PAYMENT_ADVANCE_SUCCESS' : 'PAYMENT_SUCCESS',
+          type: paymentType === 'ADVANCE' ? 'PAYMENT_ADVANCE_SUCCESS' : 'PAYMENT_REMAINING_SUCCESS',
           title: paymentType === 'ADVANCE' ? 'Advance Payment Successful' : 'Payment Successful',
           message: `Payment of ₹${paymentType === 'ADVANCE' ? booking.payment?.advanceAmount : booking.payment?.remainingAmount} received successfully.`,
           relatedEntity: {

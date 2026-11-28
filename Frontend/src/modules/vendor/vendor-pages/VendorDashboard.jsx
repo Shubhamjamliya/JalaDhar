@@ -641,7 +641,7 @@ export default function VendorDashboard() {
                         </span>
                         <span className="text-[11px] text-gray-400 font-normal">
                             {formatAmount(
-                                stats.paymentCollection?.collectedAmount || 0
+                                stats.paymentCollection?.walletBalance ?? stats.paymentCollection?.collectedAmount ?? 0
                             )}
                         </span>
                     </div>
@@ -736,9 +736,9 @@ export default function VendorDashboard() {
                                                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusBadge.dot}`} />
                                                 <span>{statusBadge.label}</span>
                                             </span>
-                                            {booking.payment?.amount ? (
+                                            {(booking.payment?.vendorWalletPayments?.totalVendorPayment || booking.payment?.totalAmount || booking.payment?.amount) ? (
                                                 <span className="text-xs font-bold text-gray-900">
-                                                    {formatAmount(booking.payment.amount)}
+                                                    {formatAmount(booking.payment?.vendorWalletPayments?.totalVendorPayment || booking.payment?.totalAmount || booking.payment?.amount)}
                                                 </span>
                                             ) : null}
                                         </div>
@@ -868,9 +868,9 @@ export default function VendorDashboard() {
                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                                             <span>Completed</span>
                                         </span>
-                                        {booking.payment?.amount ? (
+                                        {(booking.payment?.vendorWalletPayments?.totalVendorPayment || booking.payment?.totalAmount || booking.payment?.amount) ? (
                                             <span className="text-xs font-bold text-gray-900">
-                                                {formatAmount(booking.payment.amount)}
+                                                {formatAmount(booking.payment?.vendorWalletPayments?.totalVendorPayment || booking.payment?.totalAmount || booking.payment?.amount)}
                                             </span>
                                         ) : null}
                                     </div>

@@ -469,6 +469,26 @@ async function checkAreaAvailability({ state = '', city = '', lat = null, lng = 
   return { blocked: false, scope: null, unavailableMessage: null };
 }
 
+/**
+ * Validate that a cityId refers to an active City whose parent State (if linked) is also active.
+ */
+async function validateActiveCityAndState(cityId) {
+  if (!cityId || !mongoose.Types.ObjectId.isValid(cityId)) {
+    return { valid: false, message: 'Invalid operating city selected', cityDoc: null };
+  }
+  const cityDoc = await City.findOne({ _id: cityId, isActive: true }).lean();
+  if (!cityDoc) {
+    return { valid: false, message: 'Selected operating city is inactive or not found', cityDoc: null };
+  }
+  if (cityDoc.stateId) {
+    const parentState = await State.findOne({ _id: cityDoc.stateId, isActive: true }).lean();
+    if (!parentState) {
+      return { valid: false, message: 'Selected city state is currently inactive', cityDoc: null };
+    }
+  }
+  return { valid: true, message: null, cityDoc };
+}
+
 module.exports = {
   formatZoneSummary,
   filterParentActiveZones,
@@ -480,5 +500,6 @@ module.exports = {
   isVendorInZone,
   buildVendorZoneFilter,
   fetchCityBoundaryFromNominatim,
-  checkAreaAvailability
+  checkAreaAvailability,
+  validateActiveCityAndState
 };

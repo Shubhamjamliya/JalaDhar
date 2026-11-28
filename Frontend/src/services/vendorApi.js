@@ -559,6 +559,24 @@ export const getPlatformAvailabilitySettings = async () => {
   }
 };
 
+/**
+ * Upload or replace a KYC document (for MORE_DOCS_NEEDED or updating docs)
+ * @param {string} documentType - Document type enum (AADHAR, PAN, CHEQUE, CERTIFICATE, etc.)
+ * @param {File} file - Document file
+ * @param {string} [name] - Optional label/certificate name
+ * @returns {Promise}
+ */
+export const uploadVendorDocument = async (documentType, file, name = '') => {
+  const formData = new FormData();
+  formData.append('documentType', documentType);
+  formData.append('document', file);
+  if (name) formData.append('name', name);
+  const response = await api.post('/vendors/documents', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  });
+  return response.data;
+};
+
 
 
 

@@ -1202,7 +1202,7 @@ function App() {
                                                                     <Route
                                                                         path="/notifications"
                                                                         element={
-                                                                            <AdminProtectedRoute requiredPermission="bookings">
+                                                                            <AdminProtectedRoute>
                                                                                 <Suspense fallback={<LoadingSpinner />}>
                                                                                     <AdminBookingNotifications />
                                                                                 </Suspense>
@@ -1212,7 +1212,7 @@ function App() {
                                                                     <Route
                                                                         path="/notification"
                                                                         element={
-                                                                            <AdminProtectedRoute requiredPermission="bookings">
+                                                                            <AdminProtectedRoute>
                                                                                 <Suspense fallback={<LoadingSpinner />}>
                                                                                     <AdminBookingNotifications />
                                                                                 </Suspense>

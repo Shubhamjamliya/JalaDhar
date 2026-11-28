@@ -385,84 +385,80 @@ const getVendorWalletBalance = async (vendorId) => {
       throw new Error('Vendor not found');
     }
 
+    const creditTypes = ['TRAVEL_CHARGES', 'SITE_VISIT', 'REPORT_UPLOAD', 'FINAL_SETTLEMENT_REWARD', 'ADMIN_CREDIT'];
+    const debitTypes = ['TRAVEL_CHARGES_REVERSAL', 'PLATFORM_FEE_DEDUCTION', 'WITHDRAWAL_PROCESSED', 'FINAL_SETTLEMENT_PENALTY', 'ADMIN_DEBIT'];
+
     // Calculate total credited from all credit transactions
     const totalCreditedResult = await WalletTransaction.aggregate([
-      { 
-        $match: { 
-          vendor: vendor._id, 
-          type: { $in: ['TRAVEL_CHARGES', 'SITE_VISIT', 'REPORT_UPLOAD'] },
+      {
+        $match: {
+          vendor: vendor._id,
+          type: { $in: creditTypes },
           status: 'SUCCESS',
           amount: { $gt: 0 }
-        } 
+        }
       },
       { $group: { _id: null, total: { $sum: '$amount' } } }
     ]);
-    
-    // Calculate total deducted from platform fee and withdrawal transactions
+
+    // Calculate total deducted from all debit transactions
     const totalDeductedResult = await WalletTransaction.aggregate([
-      { 
-        $match: { 
-          vendor: vendor._id, 
-          type: { $in: ['PLATFORM_FEE_DEDUCTION', 'WITHDRAWAL_PROCESSED'] },
+      {
+        $match: {
+          vendor: vendor._id,
+          type: { $in: debitTypes },
           status: 'SUCCESS'
-        } 
+        }
       },
       { $group: { _id: null, total: { $sum: '$amount' } } }
     ]);
-    
+
+    // Calculate this month earnings (credits only) BEFORE discrepancy check to avoid TDZ ReferenceError
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const VendorBankDetails = require('../models/VendorBankDetails');
+    const [thisMonthEarnings, withdrawalRequests, bankDetails] = await Promise.all([
+      WalletTransaction.aggregate([
+        {
+          $match: {
+            vendor: vendor._id,
+            type: { $in: creditTypes },
+            status: 'SUCCESS',
+            amount: { $gt: 0 },
+            createdAt: { $gte: startOfMonth }
+          }
+        },
+        { $group: { _id: null, total: { $sum: '$amount' } } }
+      ]),
+      VendorWithdrawalRequest.find({ vendor: vendorId })
+        .sort({ requestedAt: -1 })
+        .lean(),
+      VendorBankDetails.findOne({ vendor: vendorId, isActive: { $ne: false } }).lean()
+    ]);
+
     // Use vendor's walletBalance field directly (most accurate)
     // This is updated in real-time when transactions occur
-    const walletBalance = vendor.paymentCollection.walletBalance || 0;
-    
+    let walletBalance = vendor.paymentCollection.walletBalance || 0;
+
     // Calculate totals from transactions for display purposes
     const credits = totalCreditedResult.length > 0 ? totalCreditedResult[0].total : 0;
     const debits = totalDeductedResult.length > 0 ? Math.abs(totalDeductedResult[0].total) : 0;
-    
+
     // Ensure vendor's walletBalance is in sync with transactions
-    // If there's a discrepancy, update it (this handles edge cases)
     const calculatedBalance = credits - debits;
     if (Math.abs(walletBalance - calculatedBalance) > 0.01) {
-      // There's a discrepancy - update vendor's walletBalance to match transactions
       vendor.paymentCollection.walletBalance = Math.max(0, calculatedBalance);
       await vendor.save();
-      // Use the corrected balance
-      const correctedBalance = vendor.paymentCollection.walletBalance;
-      return {
-        walletBalance: correctedBalance,
-        totalCredited: credits,
-        totalDeducted: debits,
-        thisMonthEarnings: thisMonthEarnings.length > 0 ? thisMonthEarnings[0].total : 0,
-        withdrawalRequests: vendor.paymentCollection.withdrawalRequests || []
-      };
+      walletBalance = vendor.paymentCollection.walletBalance;
     }
-    
-    // Calculate this month earnings (credits only)
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const thisMonthEarnings = await WalletTransaction.aggregate([
-      { 
-        $match: { 
-          vendor: vendor._id, 
-          type: { $in: ['TRAVEL_CHARGES', 'SITE_VISIT', 'REPORT_UPLOAD'] },
-          status: 'SUCCESS',
-          amount: { $gt: 0 },
-          createdAt: { $gte: startOfMonth }
-        } 
-      },
-      { $group: { _id: null, total: { $sum: '$amount' } } }
-    ]);
-    
-    // Get withdrawal requests from separate collection
-    const withdrawalRequests = await VendorWithdrawalRequest.find({ vendor: vendorId })
-      .sort({ requestedAt: -1 })
-      .lean();
 
     return {
-      walletBalance: walletBalance,
+      walletBalance,
       totalCredited: credits,
       totalDeducted: debits,
       thisMonthEarnings: thisMonthEarnings.length > 0 ? thisMonthEarnings[0].total : 0,
-      withdrawalRequests: withdrawalRequests
+      withdrawalRequests,
+      bankDetails: bankDetails || null
     };
   } catch (error) {
     console.error('Get vendor wallet balance error:', error);

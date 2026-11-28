@@ -17,9 +17,10 @@ export default function VendorOTPVerification() {
     const [registrationSuccess, setRegistrationSuccess] = useState(false);
     const toast = useToast();
 
-    // Get registration data from location state
+    // Get registration data from location state (keep resent token in React state so resend updates it)
     const registrationData = location.state?.registrationData;
-    const verificationToken = location.state?.verificationToken;
+    const [resentToken, setResentToken] = useState(null);
+    const verificationToken = resentToken || location.state?.verificationToken || "";
     const phone = location.state?.phone || location.state?.registrationData?.phone;
 
     useEffect(() => {
@@ -56,11 +57,7 @@ export default function VendorOTPVerification() {
                 toast.dismissToast(loadingToast);
                 toast.showSuccess("New OTP sent successfully!");
                 setOtpCountdown(60);
-                // Update location state with new token
-                window.history.replaceState(
-                    { ...location.state, verificationToken: response.data.token },
-                    ""
-                );
+                setResentToken(response.data.token);
             } else {
                 toast.dismissToast(loadingToast);
                 toast.showError(response.message || "Failed to resend OTP");

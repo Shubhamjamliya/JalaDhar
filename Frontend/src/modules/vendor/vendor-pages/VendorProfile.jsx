@@ -45,6 +45,7 @@ import {
     getVendorProfile,
     updateVendorProfile,
     uploadProfilePicture,
+    uploadVendorDocument,
     getMyServices,
     addService,
     updateService,
@@ -60,7 +61,7 @@ import CustomDropdown from "../../shared/components/CustomDropdown";
 import MultipleStatesDropdown from "../../shared/components/MultipleStatesDropdown";
 import { getStatesList, getDistrictsList, findStateForDistrict } from "../../../utils/indianStatesDistricts";
 import { getActiveZones, getActiveCities } from "../../../services/zoneApi";
-import { findMatchingZone } from "../../../utils/geoZoneUtils";
+import { findMatchingZone, isPointInPolygon } from "../../../utils/geoZoneUtils";
 import { useToast } from "../../../hooks/useToast";
 import ConfirmModal from "../../shared/components/ConfirmModal";
 
@@ -290,7 +291,7 @@ export default function VendorProfile() {
 
                 const primaryEdu = (vendorData.educationalQualifications && vendorData.educationalQualifications[0]) || {};
 
-                // Parse Bank details into bankAccounts array
+                // Parse Bank details + additionalAccounts into bankAccounts array
                 const primaryBankObj = {
                     id: "primary",
                     accountHolderName: vendorData.bankDetails?.accountHolderName || vendorData.name || "",
@@ -301,7 +302,19 @@ export default function VendorProfile() {
                     isPrimary: true,
                     isVerified: vendorData.bankDetails?.isVerified || false
                 };
-                setBankAccounts([primaryBankObj]);
+                const extraAccounts = Array.isArray(vendorData.bankDetails?.additionalAccounts)
+                    ? vendorData.bankDetails.additionalAccounts.map((acc, idx) => ({
+                        id: acc.id || `extra-${idx}`,
+                        accountHolderName: acc.accountHolderName || "",
+                        accountNumber: acc.accountNumber || "",
+                        ifscCode: acc.ifscCode || "",
+                        bankName: acc.bankName || "",
+                        branchName: acc.branchName || "",
+                        isPrimary: false,
+                        isVerified: Boolean(acc.isVerified)
+                    }))
+                    : [];
+                setBankAccounts([primaryBankObj, ...extraAccounts]);
                 setEditingBankIndex(0);
 
                 setProfileData({
@@ -531,56 +544,77 @@ export default function VendorProfile() {
                 const apiKey = GOOGLE_MAPS_API_KEY || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 
                 let formattedAddress = `Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
+                let placeId = null;
+                let autoDistrict = "";
+                let autoState = "";
 
                 // Try to reverse geocode if API key is available
                 if (apiKey && apiKey.trim() !== "") {
                     try {
                         const geocodeUrl = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${apiKey}`;
-
                         const response = await fetch(geocodeUrl);
-
                         if (response.ok) {
                             const data = await response.json();
-
                             if (data.status === 'OK' && data.results && data.results.length > 0) {
                                 const result = data.results[0];
                                 formattedAddress = result.formatted_address || formattedAddress;
-
-                                // Store in registration format
-                                setProfileData(prev => ({
-                                    ...prev,
-                                    address: {
-                                        coordinates: {
-                                            lat: lat,
-                                            lng: lng
-                                        },
-                                        geoLocation: formattedAddress && formattedAddress !== `Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}` ? {
-                                            formattedAddress: formattedAddress,
-                                            placeId: result.place_id || null,
-                                            geocodedAt: new Date()
-                                        } : prev.address.geoLocation
+                                placeId = result.place_id || null;
+                                const components = result.address_components || [];
+                                for (const comp of components) {
+                                    if (comp.types?.includes('administrative_area_level_1')) {
+                                        autoState = comp.long_name || comp.short_name || "";
                                     }
-                                }));
+                                    if (comp.types?.includes('administrative_area_level_2')) {
+                                        autoDistrict = comp.long_name || comp.short_name || "";
+                                    }
+                                    if (!autoDistrict && comp.types?.includes('locality')) {
+                                        autoDistrict = comp.long_name || comp.short_name || "";
+                                    }
+                                }
                             }
                         }
-                    } catch (error) {
+                    } catch {
+                        // Fall through cleanly and preserve captured coordinates
                     }
-                } else {
-                    // Store coordinates even if geocoding fails
-                    setProfileData(prev => ({
-                        ...prev,
-                        address: {
-                            coordinates: {
-                                lat: lat,
-                                lng: lng
-                            },
-                            geoLocation: prev.address.geoLocation
-                        }
-                    }));
                 }
 
+                if (autoDistrict && !autoState) {
+                    const matched = findStateForDistrict(autoDistrict);
+                    if (matched) autoState = matched;
+                }
+
+                const matchedZone = findMatchingZone(lat, lng, activeZones);
+                const matchedCity = findMatchingCity(activeCities, {
+                    matchedZone,
+                    cityOrDistrict: autoDistrict,
+                    state: autoState
+                });
+
+                const hasReverseAddress = formattedAddress && formattedAddress !== `Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
+
+                // Always store coordinates + preserve existing address fields, and update city/zone metadata
+                setProfileData(prev => ({
+                    ...prev,
+                    cityId: matchedCity ? matchedCity._id : prev.cityId,
+                    stateId: matchedCity?.stateId || prev.stateId,
+                    zoneId: matchedZone ? matchedZone._id : prev.zoneId,
+                    district: autoDistrict || matchedCity?.name || prev.district,
+                    state: autoState || matchedCity?.stateName || prev.state,
+                    address: {
+                        ...(prev.address || {}),
+                        coordinates: { lat, lng },
+                        geoLocation: hasReverseAddress
+                            ? {
+                                formattedAddress,
+                                placeId,
+                                geocodedAt: new Date()
+                            }
+                            : prev.address?.geoLocation
+                    }
+                }));
+
                 setFullAddress(formattedAddress);
-                toast.showSuccess("Location found! Address auto-filled.");
+                toast.showSuccess(hasReverseAddress ? "Location found! Address auto-filled." : "Coordinates captured!");
                 setGettingLocation(false);
             },
             (error) => {
@@ -724,6 +758,22 @@ export default function VendorProfile() {
                 return;
             }
 
+            if (profileData.cityId && profileData.coverAllCityZones === false) {
+                const zonesInCity = activeZones.filter(z => String(z.cityId?._id || z.cityId) === String(profileData.cityId));
+                if (zonesInCity.length > 1 && !profileData.zoneId) {
+                    toast.showError("Please select a Primary Service Zone or enable 'Serve all active zones in this city'");
+                    return;
+                }
+            }
+            const coords = addressToSave?.coordinates;
+            if (profileData.coverAllCityZones === false && profileData.zoneId && coords?.lat && coords?.lng) {
+                const chosenZone = activeZones.find(z => String(z._id) === String(profileData.zoneId));
+                if (chosenZone && !isPointInPolygon(coords.lat, coords.lng, chosenZone.coordinates)) {
+                    toast.showError(`Selected location lies outside the "${chosenZone.displayName || chosenZone.name}" zone`);
+                    return;
+                }
+            }
+
             const updateData = {
                 name: profileData.name || vendor?.name,
                 phone: cleanPhone || profileData.phone || vendor?.phone,
@@ -755,10 +805,10 @@ export default function VendorProfile() {
                     year: profileData.graduationYear ? parseInt(profileData.graduationYear, 10) : new Date().getFullYear(),
                     specialization: profileData.specialization || ''
                 }] : (vendor?.educationalQualifications || []),
-                cityId: profileData.cityId || undefined,
-                stateId: profileData.stateId || undefined,
+                cityId: profileData.cityId || null,
+                stateId: profileData.stateId || null,
                 coverAllCityZones: profileData.coverAllCityZones !== false,
-                zoneId: profileData.zoneId || undefined,
+                zoneId: profileData.zoneId || null,
                 additionalZoneIds: (profileData.additionalZoneIds || []).filter(id => id !== profileData.zoneId),
                 district: profileData.district || null,
                 state: profileData.state || null,
@@ -781,6 +831,16 @@ export default function VendorProfile() {
                         branchName: activeBank?.branchName || profileData.bankDetails?.branchName || ""
                     } : undefined;
                 })(),
+                additionalAccounts: bankAccounts
+                    .filter(b => !b.isPrimary && b.accountNumber)
+                    .map(b => ({
+                        id: b.id,
+                        accountHolderName: b.accountHolderName || "",
+                        accountNumber: b.accountNumber,
+                        ifscCode: (b.ifscCode || "").toUpperCase(),
+                        bankName: b.bankName || "",
+                        branchName: b.branchName || ""
+                    })),
                 address: addressToSave, // Send as object, not stringified
                 workingDays: normalizeWorkingDays(profileData.workingDays),
                 workingHours: normalizeWorkingHours(profileData.workingHours),
@@ -2755,6 +2815,32 @@ export default function VendorProfile() {
 
                                     const certs = vendor?.documents?.certificates || (vendor?.documentsList || []).filter(d => d.documentType === 'CERTIFICATE') || [];
                                     const trainings = vendor?.documents?.trainingCertificates || (vendor?.documentsList || []).filter(d => d.documentType === 'TRAINING_CERTIFICATE') || [];
+                                    const complianceDocs = [
+                                        { key: 'EQUIPMENT_PHOTO', label: 'Equipment Photo', category: 'Equipment Verification', docObj: vendor?.documents?.equipmentPhoto || (vendor?.documentsList || []).find(d => d.documentType === 'EQUIPMENT_PHOTO') },
+                                        { key: 'SAMPLE_REPORT', label: 'Sample Survey Report', category: 'Technical Sample', docObj: vendor?.documents?.sampleReport || (vendor?.documentsList || []).find(d => d.documentType === 'SAMPLE_REPORT') },
+                                        { key: 'PROFESSIONAL_MEMBERSHIP', label: 'Professional Membership', category: 'Accreditation', docObj: vendor?.documents?.professionalMembership || (vendor?.documentsList || []).find(d => d.documentType === 'PROFESSIONAL_MEMBERSHIP') },
+                                        { key: 'REGISTRATION_CERTIFICATE', label: 'Registration Certificate', category: 'Compliance Certificate', docObj: vendor?.documents?.registrationCertificate || (vendor?.documentsList || []).find(d => d.documentType === 'REGISTRATION_CERTIFICATE') }
+                                    ].map(item => ({ ...item, url: resolveDocUrl(item.docObj) })).filter(item => item.url || vendor?.verificationStatus === 'MORE_DOCS_NEEDED');
+
+                                    const handleReuploadKycDoc = async (docType, file) => {
+                                        if (!file) return;
+                                        try {
+                                            setDocUploadState({ loading: true, docType });
+                                            const res = await uploadVendorDocument(docType, file);
+                                            if (res.success) {
+                                                toast.showSuccess("Document uploaded and submitted for verification");
+                                                await loadProfile();
+                                            }
+                                        } catch (err) {
+                                            toast.showError(err?.response?.data?.message || "Failed to upload document");
+                                        } finally {
+                                            setDocUploadState({ loading: false, docType: null });
+                                        }
+                                    };
+                                    const canReuploadDoc = (docObj) =>
+                                        vendor?.verificationStatus === "MORE_DOCS_NEEDED" ||
+                                        docObj?.status === "REJECTED" ||
+                                        !docObj?.url;
 
                                     return (
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2762,6 +2848,8 @@ export default function VendorProfile() {
                                                 title="Aadhar Card"
                                                 category="Mandatory KYC"
                                                 doc={{ ...(aadharDoc || {}), url: aadharUrl }}
+                                                uploading={docUploadState.loading && docUploadState.docType === "AADHAR"}
+                                                onReupload={canReuploadDoc({ ...(aadharDoc || {}), url: aadharUrl }) ? (file) => handleReuploadKycDoc("AADHAR", file) : undefined}
                                                 onPreview={() => {
                                                     setPreviewDocIndex(0);
                                                     setPreviewDocModal({
@@ -2777,6 +2865,8 @@ export default function VendorProfile() {
                                                 title="PAN Card"
                                                 category="Mandatory KYC"
                                                 doc={{ ...(panDoc || {}), url: panUrl }}
+                                                uploading={docUploadState.loading && docUploadState.docType === "PAN"}
+                                                onReupload={canReuploadDoc({ ...(panDoc || {}), url: panUrl }) ? (file) => handleReuploadKycDoc("PAN", file) : undefined}
                                                 onPreview={() => {
                                                     setPreviewDocIndex(0);
                                                     setPreviewDocModal({
@@ -2792,6 +2882,8 @@ export default function VendorProfile() {
                                                 title="Cancelled Cheque / Passbook"
                                                 category="Financial Proof"
                                                 doc={{ ...(chequeDoc || {}), url: chequeUrl }}
+                                                uploading={docUploadState.loading && docUploadState.docType === "CHEQUE"}
+                                                onReupload={canReuploadDoc({ ...(chequeDoc || {}), url: chequeUrl }) ? (file) => handleReuploadKycDoc("CHEQUE", file) : undefined}
                                                 onPreview={() => {
                                                     setPreviewDocIndex(0);
                                                     setPreviewDocModal({
@@ -2808,6 +2900,8 @@ export default function VendorProfile() {
                                                     title="Groundwater Reg. Certificate"
                                                     category="Official License"
                                                     doc={{ ...(gwDoc || {}), url: gwUrl }}
+                                                    uploading={docUploadState.loading && docUploadState.docType === "GROUNDWATER_REG"}
+                                                    onReupload={canReuploadDoc({ ...(gwDoc || {}), url: gwUrl }) ? (file) => handleReuploadKycDoc("GROUNDWATER_REG", file) : undefined}
                                                     onPreview={() => {
                                                         setPreviewDocIndex(0);
                                                         setPreviewDocModal({
@@ -2862,6 +2956,26 @@ export default function VendorProfile() {
                                                     />
                                                 );
                                             })}
+                                            {complianceDocs.map((item) => (
+                                                <DocumentCard
+                                                    key={item.key}
+                                                    title={item.label}
+                                                    category={item.category}
+                                                    doc={{ ...(item.docObj || {}), url: item.url }}
+                                                    uploading={docUploadState.loading && docUploadState.docType === item.key}
+                                                    onReupload={canReuploadDoc({ ...(item.docObj || {}), url: item.url }) ? (file) => handleReuploadKycDoc(item.key, file) : undefined}
+                                                    onPreview={() => {
+                                                        setPreviewDocIndex(0);
+                                                        setPreviewDocModal({
+                                                            title: item.label,
+                                                            url: item.url,
+                                                            urls: item.url ? [item.url] : [],
+                                                            uploadedAt: item.docObj?.uploadedAt,
+                                                            category: item.category
+                                                        });
+                                                    }}
+                                                />
+                                            ))}
                                         </div>
                                     );
                                 })()}
@@ -3950,10 +4064,11 @@ function InfoBlock({ label, value }) {
     );
 }
 
-function DocumentCard({ title, category, doc, onPreview }) {
+function DocumentCard({ title, category, doc, onPreview, onReupload, uploading }) {
+    const fileInputRef = useRef(null);
     const dateStr = doc?.uploadedAt
         ? `Uploaded ${new Date(doc.uploadedAt).toLocaleDateString()}`
-        : "Verified document on file";
+        : (doc?.url ? "Verified document on file" : "Not uploaded yet");
 
     return (
         <div
@@ -3978,12 +4093,43 @@ function DocumentCard({ title, category, doc, onPreview }) {
                     <span className="text-[10px] text-slate-400 truncate">
                         {dateStr}
                     </span>
-                    <span className="text-[9px] font-extrabold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60 flex items-center gap-0.5 shrink-0">
-                        <IoCheckmarkCircle className="text-[10px]" /> Verified
+                    <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded border flex items-center gap-0.5 shrink-0 ${
+                        doc?.status === 'REJECTED'
+                            ? 'text-rose-700 bg-rose-50 border-rose-200/60'
+                            : 'text-emerald-700 bg-emerald-50 border-emerald-200/60'
+                    }`}>
+                        <IoCheckmarkCircle className="text-[10px]" /> {doc?.status === 'REJECTED' ? 'Re-upload Needed' : 'Verified'}
                     </span>
                 </div>
             </div>
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+                {onReupload && (
+                    <>
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*,.pdf"
+                            className="hidden"
+                            onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) onReupload(file);
+                                e.target.value = "";
+                            }}
+                        />
+                        <button
+                            type="button"
+                            disabled={uploading}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                fileInputRef.current?.click();
+                            }}
+                            className="px-2.5 py-1 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-xl transition flex items-center gap-1 shadow-2xs cursor-pointer disabled:opacity-50"
+                            title="Re-upload Document"
+                        >
+                            <IoCloudUploadOutline className="text-sm" /> {uploading ? "..." : "Re-upload"}
+                        </button>
+                    </>
+                )}
                 <button
                     type="button"
                     onClick={(e) => {

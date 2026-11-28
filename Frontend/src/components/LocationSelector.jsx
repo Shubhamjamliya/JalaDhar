@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { IoLocationOutline, IoSearchOutline, IoCloseOutline } from "react-icons/io5";
 import PlaceAutocompleteInput from "./PlaceAutocompleteInput";
 import { detectZone } from "../services/zoneApi";
-import { saveUserLocation } from "../utils/geoZoneUtils";
+import { saveUserLocation, detectZoneForLocation } from "../utils/geoZoneUtils";
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 
@@ -45,16 +45,28 @@ export default function LocationSelector({
         }
     }, []);
 
-    // Load location from localStorage on mount
+    // Load location from localStorage on mount (strip stale zone/availability cache so API re-verifies)
     useEffect(() => {
         const savedLocation = localStorage.getItem("userLocation");
         if (savedLocation) {
             try {
                 const parsed = JSON.parse(savedLocation);
                 if (parsed.lat && parsed.lng) {
-                    setLocation(parsed);
+                    const sanitized = {
+                        lat: parsed.lat,
+                        lng: parsed.lng,
+                        address: parsed.address || null,
+                        city: parsed.city || null,
+                        state: parsed.state || null,
+                        zoneId: null,
+                        zoneName: null,
+                        serviceStatus: null,
+                        areaDisabled: false,
+                        unavailableMessage: null,
+                    };
+                    setLocation(sanitized);
                     if (onLocationSelect) {
-                        onLocationSelect(parsed);
+                        onLocationSelect(sanitized);
                     }
                 }
             } catch (e) {
@@ -83,6 +95,7 @@ export default function LocationSelector({
                 };
 
                 // Try to reverse geocode to get address
+                let rawComponents = [];
                 if (GOOGLE_MAPS_API_KEY) {
                     try {
                         const response = await fetch(
@@ -92,27 +105,19 @@ export default function LocationSelector({
                         if (data.results && data.results.length > 0) {
                             newLocation.address = data.results[0].formatted_address;
                             setSearchAddress(data.results[0].formatted_address);
+                            rawComponents = data.results[0].address_components || [];
                         }
                     } catch (error) {
                         console.error("Reverse geocoding error:", error);
                     }
                 }
 
-                try {
-                    const zoneRes = await detectZone(newLocation.lat, newLocation.lng);
-                    if (zoneRes?.success && zoneRes.data) {
-                        newLocation.zoneId = zoneRes.data.zone?._id || null;
-                        newLocation.zoneName = zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null;
-                        newLocation.serviceStatus = zoneRes.data.status || null;
-                    }
-                } catch {
-                    // Non-blocking zone detection
-                }
+                const enrichedLocation = await detectZoneForLocation(newLocation, rawComponents, detectZone);
 
-                setLocation(newLocation);
-                saveUserLocation(newLocation);
+                setLocation(enrichedLocation);
+                saveUserLocation(enrichedLocation);
                 if (onLocationSelect) {
-                    onLocationSelect(newLocation);
+                    onLocationSelect(enrichedLocation);
                 }
                 setGettingLocation(false);
                 setShowSearch(false);
@@ -153,22 +158,17 @@ export default function LocationSelector({
             serviceStatus: null
         };
 
-        try {
-            const zoneRes = await detectZone(newLocation.lat, newLocation.lng);
-            if (zoneRes?.success && zoneRes.data) {
-                newLocation.zoneId = zoneRes.data.zone?._id || null;
-                newLocation.zoneName = zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null;
-                newLocation.serviceStatus = zoneRes.data.status || null;
-            }
-        } catch {
-            // Non-blocking zone detection
-        }
+        const enrichedLocation = await detectZoneForLocation(
+            newLocation,
+            placeData.addressComponents || placeData.place?.address_components || [],
+            detectZone
+        );
 
-        setLocation(newLocation);
+        setLocation(enrichedLocation);
         setSearchAddress(placeData.formattedAddress);
-        saveUserLocation(newLocation);
+        saveUserLocation(enrichedLocation);
         if (onLocationSelect) {
-            onLocationSelect(newLocation);
+            onLocationSelect(enrichedLocation);
         }
         setShowSearch(false);
     };
@@ -193,16 +193,22 @@ export default function LocationSelector({
         <div className="w-full mb-4">
             {/* Location Display/Selector */}
             <div className="flex flex-col gap-2">
-                {location.lat && location.lng && (location.zoneName || location.serviceStatus === "OUT_OF_SERVICE") && (
+                {location.lat && location.lng && (location.zoneName || location.serviceStatus === "OUT_OF_SERVICE" || location.areaDisabled) && (
                     <div className="flex items-center">
                         <span
                             className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
                                 location.zoneName
                                     ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                    : location.areaDisabled
+                                    ? "bg-rose-50 text-rose-700 border border-rose-200"
                                     : "bg-amber-50 text-amber-700 border border-amber-200"
                             }`}
                         >
-                            {location.zoneName ? `Zone: ${location.zoneName}` : "Outside Active Service Zones"}
+                            {location.zoneName
+                                ? `Zone: ${location.zoneName}`
+                                : location.areaDisabled
+                                ? (location.unavailableMessage || "Service paused in this area")
+                                : "Outside Active Service Zones"}
                         </span>
                     </div>
                 )}

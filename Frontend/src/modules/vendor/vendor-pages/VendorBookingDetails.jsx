@@ -452,9 +452,14 @@ export default function VendorBookingDetails() {
         let category = booking.purpose || '';
         let extent = '';
         if (booking.purposeExtent) {
-            extent = category === 'Agriculture' 
-                ? formatAcresGuntasDisplay(booking.purposeExtent) 
-                : `${booking.purposeExtent} Sq. Ft.`;
+            const unitLower = String(booking.areaUnit || (category === 'Agriculture' ? 'acres' : 'sqft')).toLowerCase();
+            if (unitLower === 'acres' || category === 'Agriculture') {
+                extent = formatAcresGuntasDisplay(booking.purposeExtent);
+            } else if (unitLower === 'sqyd') {
+                extent = `${booking.purposeExtent} Sq. Yd.`;
+            } else {
+                extent = `${booking.purposeExtent} Sq. Ft.`;
+            }
         } else {
             extent = booking.extent || '';
         }
@@ -1471,8 +1476,13 @@ export default function VendorBookingDetails() {
                         <div className="p-3.5 bg-gray-50/80 rounded-xl border border-gray-100 space-y-1">
                             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Land Area</p>
                             <p className="text-sm font-bold text-gray-900">
-                                {booking.purposeExtent 
-                                    ? formatAcresGuntasDisplay(booking.purposeExtent) 
+                                {booking.purposeExtent
+                                    ? (() => {
+                                        const unitLower = String(booking.areaUnit || ((booking.surveyCategory === 'Agriculture' || booking.purpose === 'Agriculture') ? 'acres' : 'sqft')).toLowerCase();
+                                        if (unitLower === 'acres') return formatAcresGuntasDisplay(booking.purposeExtent);
+                                        if (unitLower === 'sqyd') return `${booking.purposeExtent} Sq. Yd.`;
+                                        return `${booking.purposeExtent} Sq. Ft.`;
+                                    })()
                                     : (booking.areaExtent ? `${booking.areaExtent} ${booking.areaUnit || 'Acres'}` : "Not specified")
                                 }
                             </p>
@@ -1788,7 +1798,7 @@ export default function VendorBookingDetails() {
                             {/* Platform Fee */}
                             <div className="flex justify-between items-center text-sm pt-2 border-t border-gray-100">
                                 <span className="text-gray-500 font-medium">Platform Fee</span>
-                                <span className="text-red-500 font-bold">- ₹{(booking.vendorWalletPayments?.platformFee || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                                <span className="text-red-500 font-bold">- ₹{(booking.payment?.vendorWalletPayments?.platformFee || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                             </div>
 
                             {/* GST (if applicable) */}
@@ -1817,7 +1827,7 @@ export default function VendorBookingDetails() {
                             <div className="flex justify-between items-center pt-3 border-t-2 border-gray-200">
                                 <span className="text-base font-black text-gray-800">Expert Earnings</span>
                                 <span className="text-xl font-black text-[#0A84FF]">
-                                    ₹{((booking.vendorWalletPayments?.totalVendorPayment) || ((booking.payment?.baseServiceFee || 0) + (booking.payment?.travelCharges || 0) - (booking.vendorWalletPayments?.platformFee || 0)))?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                    ₹{((booking.payment?.vendorWalletPayments?.totalVendorPayment) || ((booking.payment?.baseServiceFee || 0) + (booking.payment?.travelCharges || 0) - (booking.payment?.vendorWalletPayments?.platformFee || 0)))?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                 </span>
                             </div>
                         </div>
@@ -2545,20 +2555,13 @@ export default function VendorBookingDetails() {
                     </p>
 
                     {(booking.payment?.remainingPaid || ["PAYMENT_SUCCESS", "PAID_FIRST", "BOREWELL_UPLOADED", "ADMIN_APPROVED", "APPROVED", "FINAL_SETTLEMENT", "FINAL_SETTLEMENT_COMPLETE", "COMPLETED", "SUCCESS"].includes(booking.status)) ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3">
                             <button
                                 onClick={() => navigate(`/vendor/booking/${booking._id || booking.id}/invoice`)}
                                 className="bg-[#0A84FF] text-white font-bold py-3 px-4 rounded-xl hover:bg-[#005BBB] transition-all flex items-center justify-center gap-2 shadow-md shadow-blue-100 text-xs sm:text-sm cursor-pointer"
                             >
                                 <IoDownloadOutline className="text-lg" />
-                                <span>Platform Commission Invoice</span>
-                            </button>
-                            <button
-                                onClick={() => navigate(`/user/booking/${booking._id || booking.id}/invoice`)}
-                                className="bg-gray-100 text-gray-800 font-bold py-3 px-4 rounded-xl hover:bg-gray-200 transition-all flex items-center justify-center gap-2 text-xs sm:text-sm border border-gray-200 cursor-pointer"
-                            >
-                                <IoDocumentTextOutline className="text-lg text-gray-600" />
-                                <span>Customer Service Invoice</span>
+                                <span>Platform Commission & Settlement Invoice</span>
                             </button>
                         </div>
                     ) : (
@@ -2765,8 +2768,11 @@ export default function VendorBookingDetails() {
                             </button>
                         </div>
                         <div className="p-6">
-                            {/* Same Day Cancellation Warning */}
-                            {booking?.scheduledDate && (new Date(booking.scheduledDate).toISOString().split('T')[0] === new Date().toISOString().split('T')[0]) && (
+                            {/* Same Day Cancellation Warning (IST timezone) */}
+                            {booking?.scheduledDate && (() => {
+                                const istFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+                                return istFmt.format(new Date(booking.scheduledDate)) === istFmt.format(new Date());
+                            })() && (
                                 <div className="mb-4 p-3.5 bg-amber-50 border-2 border-amber-300 rounded-xl text-amber-900 text-xs flex items-start gap-2.5">
                                     <IoAlertCircleOutline className="text-xl flex-shrink-0 text-amber-600 mt-0.5" />
                                     <div>

@@ -18,6 +18,7 @@ import {
     IoBusinessOutline,
     IoChevronDown,
     IoMailOutline,
+    IoMapOutline,
 } from "react-icons/io5";
 import { useAdminAuth } from "../../../contexts/AdminAuthContext";
 import { hasAdminPermission } from "../../../utils/permissionUtils";
@@ -82,6 +83,18 @@ const navSections = [
                     { label: "Live GPS Tracking", to: "/admin/bookings/tracking" },
                     { label: "Booking Alerts", to: "/admin/bookings/notifications" },
                     { label: "Booking Analytics", to: "/admin/bookings/analytics" }
+                ]
+            },
+            {
+                id: "zones",
+                label: "Service Zones",
+                to: "/admin/zones",
+                Icon: IoMapOutline,
+                permission: "zones",
+                roles: ["SUPER_ADMIN", "ADMIN", "OPERATIONS_ADMIN"],
+                children: [
+                    { label: "States & Cities", to: "/admin/locations" },
+                    { label: "Zone Polygons", to: "/admin/zones", end: true }
                 ]
             },
         ]

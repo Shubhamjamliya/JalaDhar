@@ -873,7 +873,7 @@ const verifyStartSurveyOTP = async (req, res) => {
     const vendorId = req.userId;
     const { otp } = req.body;
 
-    const booking = await Booking.findOne({
+    let booking = await Booking.findOne({
       _id: bookingId,
       vendor: vendorId
     })
@@ -896,29 +896,76 @@ const verifyStartSurveyOTP = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Start Survey OTP already verified' });
     }
 
-    const isFallbackOtpAllowed = (process.env.ENABLE_SMS !== 'true' || process.env.ENABLE_OTP === 'false' || process.env.ALLOW_DEMO_OTP === 'true') && (otp === '123456' || otp === '666666');
+    const isFallbackOtpAllowed =
+      process.env.NODE_ENV !== 'production' &&
+      process.env.ALLOW_DEMO_OTP === 'true' &&
+      (otp === '123456' || otp === '666666');
     if (booking.otp.startSurvey.code !== otp && !isFallbackOtpAllowed) {
       return res.status(400).json({ success: false, message: 'Invalid OTP' });
     }
 
-    booking.otp.startSurvey.verified = true;
-    booking.otp.startSurvey.verifiedAt = new Date();
-    booking.startSurveyVerifiedAt = new Date();
-    
-    // Transition to VISITED
-    booking.status = BOOKING_STATUS.VISITED;
-    booking.vendorStatus = BOOKING_STATUS.VISITED;
-    booking.userStatus = BOOKING_STATUS.VISITED;
-    booking.visitedAt = new Date();
+    // Atomically lock verification + status transition to prevent concurrent double-credit
+    const now = new Date();
+    const lockedBooking = await Booking.findOneAndUpdate(
+      {
+        _id: bookingId,
+        vendor: vendorId,
+        status: BOOKING_STATUS.EN_ROUTE,
+        'otp.startSurvey.verified': { $ne: true }
+      },
+      {
+        $set: {
+          'otp.startSurvey.verified': true,
+          'otp.startSurvey.verifiedAt': now,
+          startSurveyVerifiedAt: now,
+          status: BOOKING_STATUS.VISITED,
+          vendorStatus: BOOKING_STATUS.VISITED,
+          userStatus: BOOKING_STATUS.VISITED,
+          visitedAt: now
+        }
+      },
+      { new: true }
+    );
 
-    await booking.save();
+    if (!lockedBooking) {
+      return res.status(400).json({ success: false, message: 'Start Survey OTP already verified or booking not in En Route status' });
+    }
+
+    // Credit first payment (50% siteVisitPayment) idempotently after atomic lock succeeds
+    if (lockedBooking.payment?.vendorWalletPayments?.siteVisitPayment &&
+      !lockedBooking.payment.vendorWalletPayments.siteVisitPayment.credited) {
+      const paymentAmount = lockedBooking.payment.vendorWalletPayments.siteVisitPayment.amount;
+      if (paymentAmount > 0) {
+        const creditResult = await creditToVendorWallet(
+          vendorId,
+          paymentAmount,
+          'SITE_VISIT',
+          bookingId,
+          { bookingId: bookingId.toString() }
+        );
+        if (creditResult.success) {
+          lockedBooking.payment.vendorWalletPayments.siteVisitPayment.credited = true;
+          lockedBooking.payment.vendorWalletPayments.siteVisitPayment.creditedAt = new Date();
+          lockedBooking.payment.vendorWalletPayments.siteVisitPayment.transactionId = creditResult.transaction._id;
+          lockedBooking.payment.vendorWalletPayments.totalCredited =
+            (lockedBooking.payment.vendorWalletPayments.totalCredited || 0) + paymentAmount;
+        } else {
+          lockedBooking.payment.vendorWalletPayments.siteVisitPayment.failed = true;
+          lockedBooking.payment.vendorWalletPayments.siteVisitPayment.errorMessage = creditResult.error || 'Credit failed';
+          console.error('Failed to credit site visit payment on start OTP:', creditResult.error);
+        }
+        await lockedBooking.save();
+      }
+    }
 
     // Populate full booking for client response
-    await booking.populate([
+    await lockedBooking.populate([
       { path: 'user', select: 'name email phone alternatePhone address profilePicture' },
       { path: 'vendor', select: 'name designation companyName phone' },
       { path: 'service', select: 'name price machineType' }
     ]);
+
+    booking = lockedBooking;
 
     // Dispatch End Survey OTP via SMS & Multi-channel when survey starts
     if (booking.otp?.endSurvey?.code && (booking.user?.phone || booking.user?.email)) {
@@ -1065,7 +1112,10 @@ const verifyEndSurveyOTP = async (req, res) => {
       return res.status(400).json({ success: false, message: 'End Survey OTP already verified' });
     }
 
-    const isFallbackOtpAllowed = (process.env.ENABLE_SMS !== 'true' || process.env.ENABLE_OTP === 'false' || process.env.ALLOW_DEMO_OTP === 'true') && (otp === '123456' || otp === '666666');
+    const isFallbackOtpAllowed =
+      process.env.NODE_ENV !== 'production' &&
+      process.env.ALLOW_DEMO_OTP === 'true' &&
+      (otp === '123456' || otp === '666666');
     if (booking.otp.endSurvey.code !== otp && !isFallbackOtpAllowed) {
       return res.status(400).json({ success: false, message: 'Invalid OTP' });
     }
@@ -1197,9 +1247,12 @@ const verifyEndSurveyOTP = async (req, res) => {
 const resendSurveyOTP = async (req, res) => {
   try {
     const { bookingId } = req.params;
+    const vendorId = req.userId;
     const { type = 'end' } = req.body; // 'start' or 'end'
 
-    const booking = await Booking.findById(bookingId).populate('user', 'name phone email');
+    const booking = await Booking.findOne({ _id: bookingId, vendor: vendorId })
+      .populate('user', 'name phone email')
+      .populate('vendor', 'name');
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
@@ -1227,18 +1280,20 @@ const resendSurveyOTP = async (req, res) => {
 
     await booking.save();
 
-    // Dispatch via SMS & Multi-channel
+    // Dispatch via SMS & Multi-channel using dispatchSurveyOTP's expected signature
     const userPhone = booking.user?.phone || booking.phone;
     const userEmail = booking.user?.email || booking.email;
     const userName = booking.user?.name || booking.userName || 'Customer';
 
     if (userPhone || userEmail) {
       dispatchSurveyOTP({
-        userPhone,
-        userEmail,
-        userName,
+        phone: userPhone,
+        email: userEmail,
+        name: userName,
         otp: otpCode,
-        type: isStart ? 'start' : 'end',
+        stage: isStart ? 'Start' : 'End',
+        bookingId: booking._id,
+        vendorName: booking.vendor?.name || 'your expert',
       }).catch(err => console.error('[resendSurveyOTP] Error dispatching survey OTP:', err));
     }
 
@@ -1988,11 +2043,12 @@ const cancelBooking = async (req, res) => {
       });
     }
 
-    // Determine if cancellation is on the same day as the scheduled visit
+    // Determine if cancellation is on the same day as the scheduled visit (IST timezone)
     let isSameDay = false;
     if (booking.scheduledDate) {
-      const scheduledDateStr = new Date(booking.scheduledDate).toISOString().split('T')[0];
-      const todayStr = new Date().toISOString().split('T')[0];
+      const istFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+      const scheduledDateStr = istFormatter.format(new Date(booking.scheduledDate));
+      const todayStr = istFormatter.format(new Date());
       isSameDay = (scheduledDateStr === todayStr);
     }
 
@@ -2427,7 +2483,8 @@ const updateVendorLocation = async (req, res) => {
     const numHeading = Number(heading) || 0;
     const now = new Date();
 
-    const booking = await Booking.findById(bookingId);
+    const vendorId = req.userId;
+    const booking = await Booking.findOne({ _id: bookingId, vendor: vendorId });
     if (!booking) {
       return res.status(404).json({
         success: false,

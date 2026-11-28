@@ -127,12 +127,7 @@ const acceptExpertAgreement = async (req, res) => {
     const deviceId = req.body.deviceId || req.headers['user-agent'] || 'Web/Browser';
     const appVersion = req.body.appVersion || req.headers['app-version'] || '1.0.0';
 
-    // Assign Verified Expert ID if not assigned yet
-    if (!vendor.expertId) {
-      vendor.expertId = await generateUniqueExpertId();
-    }
-
-    // Log electronic record
+    // Log electronic record (Vendor.expertId is already assigned via Vendor pre-save hook)
     const logRecord = await ExpertAgreementLog.create({
       vendor: vendor._id,
       expertName: vendor.name,
@@ -181,17 +176,18 @@ const acceptExpertAgreement = async (req, res) => {
  */
 const downloadExpertAgreementPdf = async (req, res) => {
   try {
-    const targetVendorId = req.query.vendorId || req.user?._id;
-    let vendor = await Vendor.findById(targetVendorId);
+    const roleUpper = String(req.userRole || '').toUpperCase();
+    const isAdminCaller = roleUpper === 'ADMIN' || roleUpper.endsWith('_ADMIN');
 
-    // If logged-in user is Admin or fallback required
-    if (!vendor) {
-      if (req.query.expertId) {
+    let vendor = null;
+    if (isAdminCaller) {
+      if (req.query.vendorId) {
+        vendor = await Vendor.findById(req.query.vendorId);
+      } else if (req.query.expertId) {
         vendor = await Vendor.findOne({ expertId: req.query.expertId });
       }
-      if (!vendor) {
-        vendor = await Vendor.findOne({ isApproved: true }).sort({ updatedAt: -1 }) || await Vendor.findOne().sort({ createdAt: -1 });
-      }
+    } else {
+      vendor = await Vendor.findById(req.userId || req.user?._id);
     }
 
     if (!vendor) {

@@ -20,7 +20,8 @@ export default function UserServiceProvider() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [vendors, setVendors] = useState([]);
-    const [userLocation, setUserLocation] = useState({ lat: null, lng: null, address: null });
+    const [userLocation, setUserLocation] = useState({ lat: null, lng: null, address: null, city: null, state: null });
+    const [areaNotice, setAreaNotice] = useState({ areaDisabled: false, unavailableMessage: null, serviceStatus: null });
     const [radius, setRadius] = useState(50);
     const [filters, setFilters] = useState({
         serviceType: "",
@@ -35,7 +36,9 @@ export default function UserServiceProvider() {
             setUserLocation({
                 lat: user.address.coordinates.coordinates[1],
                 lng: user.address.coordinates.coordinates[0],
-                address: user.address.street || user.address.city
+                address: user.address.street || user.address.city,
+                city: user.address.city || null,
+                state: user.address.state || null,
             });
         }
     }, [user]);
@@ -64,10 +67,21 @@ export default function UserServiceProvider() {
             if (userLocation.zoneId) {
                 params.zoneId = userLocation.zoneId;
             }
+            if (userLocation.city) {
+                params.city = userLocation.city;
+            }
+            if (userLocation.state) {
+                params.state = userLocation.state;
+            }
 
             const response = await getNearbyVendors(params);
             if (response.success) {
                 setVendors(response.data.vendors || []);
+                setAreaNotice({
+                    areaDisabled: Boolean(response.data?.areaDisabled),
+                    unavailableMessage: response.data?.unavailableMessage || null,
+                    serviceStatus: response.data?.serviceStatus || null,
+                });
             } else {
                 setError(response.message || "Failed to load experts");
             }
@@ -119,13 +133,23 @@ export default function UserServiceProvider() {
             </h1>
 
             {/* Location Selector */}
-            <div className="px-4 mb-4">
+            <div className="px-4 mb-4 space-y-2.5">
                 <LocationSelector
                     onLocationSelect={setUserLocation}
+                    initialLocation={userLocation}
                     showRadiusSelector={false}
                     onRadiusChange={setRadius}
                     initialRadius={radius}
                 />
+                {areaNotice.areaDisabled ? (
+                    <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-800 font-semibold">
+                        {areaNotice.unavailableMessage || "Services in your selected area are currently paused."}
+                    </div>
+                ) : areaNotice.serviceStatus === "OUT_OF_SERVICE" ? (
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-800 font-medium">
+                        Your selected location is outside currently mapped active service zones.
+                    </div>
+                ) : null}
             </div>
 
 

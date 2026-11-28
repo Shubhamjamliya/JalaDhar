@@ -27,7 +27,7 @@ export default function ContactPage() {
     name: '',
     mobile: '',
     email: '',
-    userType: 'Customer',
+    userType: 'Customer / User',
     message: ''
   });
 
@@ -57,6 +57,10 @@ export default function ContactPage() {
       setSubmitError('Please enter a valid 10-digit mobile number.');
       return;
     }
+    if (!formData.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+      setSubmitError('Please enter a valid email address.');
+      return;
+    }
     if (!formData.message.trim()) {
       setSubmitError('Please enter your message or query.');
       return;
@@ -66,9 +70,10 @@ export default function ContactPage() {
 
     try {
       await submitContactInquiry({
-        fullName: formData.name.trim(),
-        phone: formData.mobile.trim(),
+        name: formData.name.trim(),
+        mobile: formData.mobile.trim(),
         email: formData.email.trim(),
+        userType: formData.userType,
         subject: `Landing Inquiry from ${formData.userType} (${formData.name})`,
         message: `[Category: ${formData.userType}]\n${formData.message.trim()}`
       });
@@ -78,7 +83,7 @@ export default function ContactPage() {
         name: '',
         mobile: '',
         email: '',
-        userType: 'Customer',
+        userType: 'Customer / User',
         message: ''
       });
     } catch (err) {
@@ -273,13 +278,14 @@ export default function ContactPage() {
                   <div className="grid sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-1.5">
-                        Email Address
+                        Email Address <span className="text-rose-500">*</span>
                       </label>
                       <input
                         type="email"
                         name="email"
                         value={formData.email}
                         onChange={handleChange}
+                        required
                         placeholder="e.g. name@example.com"
                         className="w-full px-4 py-3 rounded-xl bg-white border border-[var(--color-border)] focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20 outline-none text-sm text-[var(--color-text-primary)] transition-all"
                       />
@@ -295,10 +301,9 @@ export default function ContactPage() {
                         onChange={handleChange}
                         className="w-full px-4 py-3 rounded-xl bg-white border border-[var(--color-border)] focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20 outline-none text-sm text-[var(--color-text-primary)] transition-all"
                       >
-                        <option value="Customer">Customer (Farmer / Homeowner)</option>
-                        <option value="Expert">Groundwater Expert / Hydrogeologist</option>
-                        <option value="Commercial">Commercial / Builder / Real Estate</option>
-                        <option value="Industrial">Industrial Plant Representative</option>
+                        <option value="Customer / User">Customer (Farmer / Homeowner)</option>
+                        <option value="Groundwater Expert">Groundwater Expert / Hydrogeologist</option>
+                        <option value="Business / Organization">Commercial / Industrial / Business</option>
                         <option value="Other">Other Query</option>
                       </select>
                     </div>

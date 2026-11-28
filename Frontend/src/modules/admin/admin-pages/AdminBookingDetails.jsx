@@ -566,8 +566,13 @@ export default function AdminBookingDetails() {
                     <div className="p-3 bg-gray-50 rounded-lg border border-gray-100">
                         <span className="text-xs font-semibold text-gray-500 uppercase block">Land Area</span>
                         <span className="font-bold text-gray-900 mt-1 block">
-                            {booking.purposeExtent 
-                                ? formatAcresGuntasDisplay(booking.purposeExtent) 
+                            {booking.purposeExtent
+                                ? (() => {
+                                    const unitLower = String(booking.areaUnit || ((booking.surveyCategory === 'Agriculture' || booking.purpose === 'Agriculture') ? 'acres' : 'sqft')).toLowerCase();
+                                    if (unitLower === 'acres') return formatAcresGuntasDisplay(booking.purposeExtent);
+                                    if (unitLower === 'sqyd') return `${booking.purposeExtent} Sq. Yd.`;
+                                    return `${booking.purposeExtent} Sq. Ft.`;
+                                })()
                                 : (booking.areaExtent ? `${booking.areaExtent} ${booking.areaUnit || 'Acres'}` : "Not specified")
                             }
                         </span>

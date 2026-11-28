@@ -91,6 +91,7 @@ function buildApp() {
   app.use('/api/zones', require('../../routes/zone.routes'));
   app.use('/api', require('../../routes/geography.routes'));
   app.use('/api/vendors/auth', require('../../routes/vendor-routes/auth.routes'));
+  app.use('/api/vendors', require('../../routes/vendor-routes/profile.routes'));
   app.use('/api/bookings', require('../../routes/booking-routes/userBooking.routes'));
   const contactRoutes = require('../../routes/contact.routes');
   app.use('/api/contact', contactRoutes.publicRouter);
@@ -655,6 +656,49 @@ async function step(label, fn) {
       .set(userAuth)
       .send({ scheduledDate: futureDate2, newVendorId: backupWestVendor._id })
       .expect(200);
+  });
+
+  await step('8. Vendor profile edit validates active parent State, clears stale zoneId, and promotes waitlisted experts', async () => {
+    const State = require('../../models/State');
+    const selectiveAuth = { Authorization: `Bearer ${generateAccessToken({ userId: selectiveEastVendor._id.toString(), role: 'VENDOR' })}` };
+    const waitAuth = { Authorization: `Bearer ${generateAccessToken({ userId: waitlistVendor._id.toString(), role: 'VENDOR' })}` };
+
+    // Disable parent state Karnataka while Bengaluru city doc remains active
+    await State.findByIdAndUpdate(kaStateId, { isActive: false });
+    const inactiveStateRes = await request(app)
+      .put('/api/vendors/profile')
+      .set(selectiveAuth)
+      .send({ cityId: blrCityId, coverAllCityZones: true, zoneId: null })
+      .expect(400);
+    assert.ok(/state is currently inactive/i.test(inactiveStateRes.body.message));
+
+    // Re-enable Karnataka and switch city with zoneId: null -> clears stale hydEastZoneId
+    await State.findByIdAndUpdate(kaStateId, { isActive: true });
+    await request(app)
+      .put('/api/vendors/profile')
+      .set(selectiveAuth)
+      .send({ cityId: blrCityId, coverAllCityZones: true, zoneId: null })
+      .expect(200);
+    const switchedVendor = await Vendor.findById(selectiveEastVendor._id);
+    assert.strictEqual(switchedVendor.cityId.toString(), blrCityId);
+    assert.strictEqual(switchedVendor.zoneId, null);
+
+    // Multi-zone selective city requires a primary zoneId
+    await request(app)
+      .put('/api/vendors/profile')
+      .set(selectiveAuth)
+      .send({ cityId: hydCityId, coverAllCityZones: false, zoneId: null })
+      .expect(400);
+
+    // Waitlisted expert picking an active city promotes coverageStatus to ACTIVE_CITY
+    await request(app)
+      .put('/api/vendors/profile')
+      .set(waitAuth)
+      .send({ cityId: hydCityId, coverAllCityZones: true, zoneId: null })
+      .expect(200);
+    const promotedWaitlisted = await Vendor.findById(waitlistVendor._id);
+    assert.strictEqual(promotedWaitlisted.coverageStatus, 'ACTIVE_CITY');
+    assert.strictEqual(promotedWaitlisted.cityId.toString(), hydCityId);
   });
 
   await mongoose.disconnect();

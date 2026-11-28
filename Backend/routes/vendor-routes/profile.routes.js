@@ -6,6 +6,7 @@ const {
   getProfile,
   updateProfile,
   uploadProfilePicture,
+  uploadKycDocument,
   uploadGalleryImages,
   deleteGalleryImage,
   getPaymentStatus,
@@ -32,6 +33,20 @@ const upload = multer({
   }
 });
 
+const uploadDocument = multer({
+  storage: storage,
+  limits: {
+    fileSize: 10 * 1024 * 1024 // 10MB limit for KYC docs/PDFs
+  },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('image/') || file.mimetype === 'application/pdf') {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image or PDF files are allowed'), false);
+    }
+  }
+});
+
 // Validation rules
 const updateProfileValidation = [
   body('name').optional({ checkFalsy: true }).trim().notEmpty().withMessage('Name cannot be empty'),
@@ -52,6 +67,9 @@ router.patch('/profile/online-status', authenticate, isVendor, toggleOnlineStatu
 
 // Upload profile picture
 router.post('/profile/picture', authenticate, isVendor, upload.single('image'), uploadProfilePicture);
+
+// Upload/re-upload KYC document (supports image and PDF)
+router.post('/documents', authenticate, isVendor, uploadDocument.single('document'), uploadKycDocument);
 
 // Gallery management
 router.post('/gallery', authenticate, isVendor, upload.array('images', 10), uploadGalleryImages);

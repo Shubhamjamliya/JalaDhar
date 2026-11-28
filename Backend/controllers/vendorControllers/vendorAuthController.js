@@ -216,8 +216,11 @@ const register = async (req, res) => {
       });
     }
 
-    // Verify OTP (Allows 123456 / 666666 fallback when SMS service key is not configured)
-    const isFallbackOtpAllowed = (process.env.ENABLE_SMS !== 'true' || process.env.ENABLE_OTP === 'false' || !process.env.SMS_INDIA_API_KEY || process.env.ALLOW_DEMO_OTP === 'true') && (otp === '123456' || otp === '666666');
+    // Verify OTP (fallback demo OTP restricted strictly to non-production with explicit flag)
+    const isFallbackOtpAllowed =
+      process.env.NODE_ENV !== 'production' &&
+      process.env.ALLOW_DEMO_OTP === 'true' &&
+      (otp === '123456' || otp === '666666');
     if (tokenDoc.otp !== otp && !isFallbackOtpAllowed) {
       tokenDoc.attempts += 1;
       await tokenDoc.save();
@@ -248,7 +251,8 @@ const register = async (req, res) => {
       isPointInZone,
       detectZoneForPoint,
       getZoneEnforcementStatus,
-      checkAreaAvailability
+      checkAreaAvailability,
+      validateActiveCityAndState
     } = require('../../services/zoneService');
 
     let preParsedAddress = typeof address === 'string' ? JSON.parse(address) : (address || {});
@@ -304,16 +308,11 @@ const register = async (req, res) => {
       coverAllCityZones === undefined ? true : !(coverAllCityZones === false || coverAllCityZones === 'false');
 
     if (!isWaitlistRequested && cityId && mongoose.Types.ObjectId.isValid(cityId)) {
-      const City = require('../../models/City');
-      const State = require('../../models/State');
-      const cityDoc = await City.findOne({ _id: cityId, isActive: true }).lean();
-      if (!cityDoc) {
-        return res.status(400).json({ success: false, message: 'Selected operating city is inactive or not found' });
+      const cityCheck = await validateActiveCityAndState(cityId);
+      if (!cityCheck.valid) {
+        return res.status(400).json({ success: false, message: cityCheck.message });
       }
-      const parentState = cityDoc.stateId ? await State.findOne({ _id: cityDoc.stateId, isActive: true }).lean() : null;
-      if (cityDoc.stateId && !parentState) {
-        return res.status(400).json({ success: false, message: 'Selected city state is currently inactive' });
-      }
+      const { cityDoc } = cityCheck;
       resolvedCityId = cityDoc._id;
       resolvedStateId = cityDoc.stateId || null;
       if (!preParsedAddress.city) preParsedAddress.city = cityDoc.name;
@@ -452,7 +451,7 @@ const register = async (req, res) => {
         }
         // Handle groundwater registration
         if (req.files.groundwaterRegDetails && req.files.groundwaterRegDetails[0]) {
-          const gwResult = await uploadToCloudinary(req.files.groundwaterRegDetails[0].buffer, 'vendor-documents/groundwater');
+          const gwResult = await uploadToCloudinary(req.files.groundwaterRegDetails[0].buffer, 'vendor-documents/groundwater', { resource_type: 'auto' });
           documents.groundwaterRegDetails = {
             url: gwResult.secure_url,
             publicId: gwResult.public_id,
@@ -463,7 +462,7 @@ const register = async (req, res) => {
         if (req.files.trainingCertificates && req.files.trainingCertificates.length > 0) {
           documents.trainingCertificates = [];
           for (const trainFile of req.files.trainingCertificates) {
-            const trainResult = await uploadToCloudinary(trainFile.buffer, 'vendor-documents/training');
+            const trainResult = await uploadToCloudinary(trainFile.buffer, 'vendor-documents/training', { resource_type: 'auto' });
             documents.trainingCertificates.push({
               url: trainResult.secure_url,
               publicId: trainResult.public_id,
@@ -476,13 +475,53 @@ const register = async (req, res) => {
         if (req.files.serviceImages && req.files.serviceImages.length > 0) {
           documents.serviceImages = [];
           for (const sImg of req.files.serviceImages) {
-            const sImgResult = await uploadToCloudinary(sImg.buffer, 'vendor-services', 'service-images');
+            const sImgResult = await uploadToCloudinary(sImg.buffer, 'vendor-services', { resource_type: 'image' });
             documents.serviceImages.push({
               url: sImgResult.secure_url,
               publicId: sImgResult.public_id,
               uploadedAt: new Date()
             });
           }
+        }
+        // Handle equipment photo
+        if (req.files.equipmentPhoto && req.files.equipmentPhoto[0]) {
+          const eqResult = await uploadToCloudinary(req.files.equipmentPhoto[0].buffer, 'vendor-documents/equipment', { resource_type: 'auto' });
+          documents.equipmentPhoto = {
+            url: eqResult.secure_url,
+            publicId: eqResult.public_id,
+            uploadedAt: new Date(),
+            name: req.files.equipmentPhoto[0].originalname
+          };
+        }
+        // Handle sample report
+        if (req.files.sampleReport && req.files.sampleReport[0]) {
+          const repResult = await uploadToCloudinary(req.files.sampleReport[0].buffer, 'vendor-documents/sample-reports', { resource_type: 'auto' });
+          documents.sampleReport = {
+            url: repResult.secure_url,
+            publicId: repResult.public_id,
+            uploadedAt: new Date(),
+            name: req.files.sampleReport[0].originalname
+          };
+        }
+        // Handle professional membership
+        if (req.files.professionalMembership && req.files.professionalMembership[0]) {
+          const memResult = await uploadToCloudinary(req.files.professionalMembership[0].buffer, 'vendor-documents/memberships', { resource_type: 'auto' });
+          documents.professionalMembership = {
+            url: memResult.secure_url,
+            publicId: memResult.public_id,
+            uploadedAt: new Date(),
+            name: req.files.professionalMembership[0].originalname
+          };
+        }
+        // Handle registration certificate
+        if (req.files.registrationCertificate && req.files.registrationCertificate[0]) {
+          const regResult = await uploadToCloudinary(req.files.registrationCertificate[0].buffer, 'vendor-documents/registrations', { resource_type: 'auto' });
+          documents.registrationCertificate = {
+            url: regResult.secure_url,
+            publicId: regResult.public_id,
+            uploadedAt: new Date(),
+            name: req.files.registrationCertificate[0].originalname
+          };
         }
       } catch (uploadError) {
         console.error('File upload error:', uploadError);
@@ -683,7 +722,14 @@ const register = async (req, res) => {
       experienceDetails,
       instruments: parsedInstruments,
       servicePrice: servicePrice ? parseFloat(servicePrice) : null,
-      address: preParsedAddress && Object.keys(preParsedAddress).length > 0 && !parsedAddress?.coordinates ? { ...preParsedAddress, ...parsedAddress } : parsedAddress,
+      address: preParsedAddress && Object.keys(preParsedAddress).length > 0
+        ? {
+            ...preParsedAddress,
+            ...(parsedAddress || {}),
+            city: parsedAddress?.city || preParsedAddress.city,
+            state: parsedAddress?.state || preParsedAddress.state,
+          }
+        : parsedAddress,
       cityId: resolvedCityId,
       stateId: resolvedStateId,
       coverAllCityZones: resolvedCoverAllCityZones,
@@ -861,6 +907,58 @@ const register = async (req, res) => {
           url: documents.groundwaterRegDetails.url,
           publicId: documents.groundwaterRegDetails.publicId,
           uploadedAt: documents.groundwaterRegDetails.uploadedAt,
+          status: 'PENDING'
+        })
+      );
+    }
+    if (documents.equipmentPhoto) {
+      documentPromises.push(
+        VendorDocument.create({
+          vendor: vendor._id,
+          documentType: 'EQUIPMENT_PHOTO',
+          url: documents.equipmentPhoto.url,
+          publicId: documents.equipmentPhoto.publicId,
+          uploadedAt: documents.equipmentPhoto.uploadedAt,
+          name: documents.equipmentPhoto.name,
+          status: 'PENDING'
+        })
+      );
+    }
+    if (documents.sampleReport) {
+      documentPromises.push(
+        VendorDocument.create({
+          vendor: vendor._id,
+          documentType: 'SAMPLE_REPORT',
+          url: documents.sampleReport.url,
+          publicId: documents.sampleReport.publicId,
+          uploadedAt: documents.sampleReport.uploadedAt,
+          name: documents.sampleReport.name,
+          status: 'PENDING'
+        })
+      );
+    }
+    if (documents.professionalMembership) {
+      documentPromises.push(
+        VendorDocument.create({
+          vendor: vendor._id,
+          documentType: 'PROFESSIONAL_MEMBERSHIP',
+          url: documents.professionalMembership.url,
+          publicId: documents.professionalMembership.publicId,
+          uploadedAt: documents.professionalMembership.uploadedAt,
+          name: documents.professionalMembership.name,
+          status: 'PENDING'
+        })
+      );
+    }
+    if (documents.registrationCertificate) {
+      documentPromises.push(
+        VendorDocument.create({
+          vendor: vendor._id,
+          documentType: 'REGISTRATION_CERTIFICATE',
+          url: documents.registrationCertificate.url,
+          publicId: documents.registrationCertificate.publicId,
+          uploadedAt: documents.registrationCertificate.uploadedAt,
+          name: documents.registrationCertificate.name,
           status: 'PENDING'
         })
       );
@@ -1180,8 +1278,10 @@ const resetPassword = async (req, res) => {
       });
     }
 
-    const isSmsConfigured = process.env.ENABLE_SMS === 'true' && process.env.ENABLE_OTP !== 'false' && Boolean(process.env.SMS_INDIA_API_KEY);
-    const isFallbackOtpAllowed = (!isSmsConfigured || process.env.ALLOW_DEMO_OTP === 'true' || process.env.NODE_ENV === 'development') && (otp === '123456' || otp === '666666');
+    const isFallbackOtpAllowed =
+      process.env.NODE_ENV !== 'production' &&
+      process.env.ALLOW_DEMO_OTP === 'true' &&
+      (otp === '123456' || otp === '666666');
 
     // Verify OTP if not fallback
     const { isValid, tokenDoc, error } = await verifyOTPToken({
@@ -1395,8 +1495,10 @@ const verifyResetOTP = async (req, res) => {
 
     const vendor = await Vendor.findOne({ $or: searchConditions });
 
-    const isSmsConfigured = process.env.ENABLE_SMS === 'true' && process.env.ENABLE_OTP !== 'false' && Boolean(process.env.SMS_INDIA_API_KEY);
-    const isFallbackOtpAllowed = (!isSmsConfigured || process.env.ALLOW_DEMO_OTP === 'true' || process.env.NODE_ENV === 'development') && (otp === '123456' || otp === '666666');
+    const isFallbackOtpAllowed =
+      process.env.NODE_ENV !== 'production' &&
+      process.env.ALLOW_DEMO_OTP === 'true' &&
+      (otp === '123456' || otp === '666666');
 
     if (!vendor) {
       if (isFallbackOtpAllowed) {

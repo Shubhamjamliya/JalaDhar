@@ -25,7 +25,6 @@ import {
     acceptBooking,
     rejectBooking,
     markBookingAsEnRoute,
-    markBookingAsVisited,
 } from "../../../services/vendorApi";
 import { useNotifications } from "../../../contexts/NotificationContext";
 import { usePullToRefresh } from "../../../hooks/usePullToRefresh";
@@ -47,7 +46,6 @@ export default function VendorStatus() {
     const [showAcceptConfirm, setShowAcceptConfirm] = useState(false);
     const [showRejectInput, setShowRejectInput] = useState(false);
     const [showRejectConfirm, setShowRejectConfirm] = useState(false);
-    const [showVisitConfirm, setShowVisitConfirm] = useState(false);
     const [showEarlyJourneyConfirm, setShowEarlyJourneyConfirm] = useState(false);
     const [rejectionReason, setRejectionReason] = useState("");
     const [showMapPicker, setShowMapPicker] = useState(false);
@@ -94,10 +92,10 @@ export default function VendorStatus() {
         }
     };
 
-    // Store loadBookingDetails in ref for socket listeners
+    // Keep ref updated with latest loadBookingDetails closure for socket listeners
     useEffect(() => {
         loadBookingDetailsRef.current = loadBookingDetails;
-    }, []);
+    });
 
     useEffect(() => {
         loadBookingDetails();
@@ -260,37 +258,6 @@ export default function VendorStatus() {
         } catch (err) {
             toast.dismissToast(loadingToast);
             handleApiError(err, "Failed to update status");
-        } finally {
-            setActionLoading(false);
-        }
-    };
-
-    const handleMarkVisited = () => {
-        setShowVisitConfirm(true);
-    };
-
-    const handleVisitConfirm = async () => {
-        setShowVisitConfirm(false);
-        const loadingToast = toast.showLoading("Marking as visited...");
-        try {
-            setActionLoading(true);
-            // Mark that user performed an action (prevent socket from triggering duplicate update)
-            lastActionTimeRef.current = Date.now();
-
-            const response = await markBookingAsVisited(bookingId);
-
-            if (response.success) {
-                toast.dismissToast(loadingToast);
-                toast.showSuccess("Booking marked as visited successfully!");
-                // Update state immediately via React (not waiting for socket)
-                await loadBookingDetails();
-            } else {
-                toast.dismissToast(loadingToast);
-                toast.showError(response.message || "Failed to mark as visited");
-            }
-        } catch (err) {
-            toast.dismissToast(loadingToast);
-            handleApiError(err, "Failed to mark as visited");
         } finally {
             setActionLoading(false);
         }
@@ -677,7 +644,7 @@ export default function VendorStatus() {
                                         </p>
 
                                         {/* Simplified card content - removed internal actions */}
-                                        {(step.id === "first-payment" || step.id === "second-payment") && (
+                                        {(step.id === "first-payment" || step.id === "upload-report") && (
                                             <div className={`mt-3 p-3 rounded-xl border flex items-center gap-3 ${(step.id === "first-payment" ? booking.payment?.vendorWalletPayments?.siteVisitPayment?.credited : booking.payment?.vendorWalletPayments?.reportUploadPayment?.credited)
                                                     ? "bg-emerald-50 border-emerald-100" : "bg-orange-50 border-orange-100"
                                                 }`}>
@@ -747,14 +714,6 @@ export default function VendorStatus() {
                                         Start Trip (En Route)
                                     </button>
                                     <button
-                                        onClick={handleMarkVisited}
-                                        disabled={actionLoading}
-                                        className="w-full h-14 bg-[#0A84FF] text-white text-base font-black rounded-2xl hover:bg-[#005BBB] transition-all active:scale-95 flex items-center justify-center gap-2 shadow-xl shadow-blue-100"
-                                    >
-                                        <IoConstructOutline className="text-2xl" />
-                                        Mark Site Visited
-                                    </button>
-                                    <button
                                         onClick={handleGetDirections}
                                         className="w-full h-12 bg-white text-emerald-600 text-sm font-bold rounded-2xl border-2 border-emerald-100 hover:bg-emerald-50 transition-all active:scale-95 flex items-center justify-center gap-2"
                                     >
@@ -777,12 +736,11 @@ export default function VendorStatus() {
                                         </div>
                                     </div>
                                     <button
-                                        onClick={handleMarkVisited}
-                                        disabled={actionLoading}
+                                        onClick={() => navigate(`/vendor/bookings/${bookingId}`)}
                                         className="w-full h-14 bg-emerald-600 text-white text-base font-black rounded-2xl hover:bg-emerald-700 transition-all active:scale-95 flex items-center justify-center gap-2 shadow-xl shadow-emerald-200"
                                     >
                                         <IoConstructOutline className="text-2xl" />
-                                        Mark Site Visited
+                                        Verify Start Survey OTP &amp; Begin
                                     </button>
                                     <button
                                         onClick={handleGetDirections}
@@ -1066,19 +1024,6 @@ export default function VendorStatus() {
                 confirmText="Yes, Reject"
                 cancelText="Cancel"
                 confirmColor="danger"
-                isLoading={actionLoading}
-            />
-
-            {/* Mark as Visited Confirmation Modal */}
-            <ConfirmModal
-                isOpen={showVisitConfirm}
-                onClose={() => setShowVisitConfirm(false)}
-                onConfirm={handleVisitConfirm}
-                title="Mark as Visited"
-                message="Have you visited the customer's location? This will mark the booking as visited."
-                confirmText="Yes, Mark as Visited"
-                cancelText="Cancel"
-                confirmColor="primary"
                 isLoading={actionLoading}
             />
 

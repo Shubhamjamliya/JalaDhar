@@ -20,6 +20,8 @@ import {
 } from "react-icons/io5";
 import { createBooking, calculateBookingCharges } from "../../../services/bookingApi";
 import { detectZone } from "../../../services/zoneApi";
+import ZoneAvailabilityAlert from "../../../components/ZoneAvailabilityAlert";
+import { detectZoneForLocation } from "../../../utils/geoZoneUtils";
 import PageContainer from "../../shared/components/PageContainer";
 import { useToast } from "../../../hooks/useToast";
 import { handleApiError } from "../../../utils/toastHelper";
@@ -30,6 +32,7 @@ import { parseAcresGuntas, isAgriCategory } from "../../../utils/landAreaHelper"
 import StateDistrictInput from "../../../components/StateDistrictInput";
 import { getStatesList, getDistrictsList, findStateForDistrict } from "../../../utils/indianStatesDistricts";
 import { formatDateToDDMMYYYY, formatDateToLongString } from "../../../utils/dateFormatter";
+import { isExpertAvailableOnDate, formatWorkingDays } from "../../../utils/availabilityUtils";
 
 // --- Sub-components ---
 
@@ -171,30 +174,40 @@ const TermsAndConditions = ({ purpose, onAccept, onCancel }) => {
     );
 };
 
-const ProjectDetailsForm = ({ data, onSubmit, onBack, category }) => {
-    // Initialize with data or defaults
-    const [formData, setFormData] = useState(data || {
-        village: "",
-        mandal: "",
-        district: "",
-        state: "",
-        alternatePhone: "",
-        purposeExtent: "",
-        areaUnit: "sqft",
-        surveyNumber: "",
-        plotNumber: "",
-        notes: "",
-        existingBorewell: {
-            hasExisting: false,
-            yearOfDrilling: "",
-            depthInFeet: "",
-            gapsAndDepths: "",
-            waterQuantity: "",
-            surroundingBorewellDistance: ""
-        },
-        techniqueUsed: "",
-        techniqueProviderName: "",
-        images: []
+const ProjectDetailsForm = ({ data, pinnedLocation, onSubmit, onBack, category }) => {
+    // Initialize with data or defaults (prefilled from Step 2 Pin Location)
+    const [formData, setFormData] = useState(() => {
+        const defaults = {
+            village: pinnedLocation?.city || "",
+            mandal: "",
+            district: pinnedLocation?.district || "",
+            state: pinnedLocation?.state || "",
+            alternatePhone: "",
+            purposeExtent: "",
+            areaUnit: "sqft",
+            surveyNumber: "",
+            plotNumber: "",
+            notes: "",
+            existingBorewell: {
+                hasExisting: false,
+                yearOfDrilling: "",
+                depthInFeet: "",
+                gapsAndDepths: "",
+                waterQuantity: "",
+                surroundingBorewellDistance: ""
+            },
+            techniqueUsed: "",
+            techniqueProviderName: "",
+            images: []
+        };
+        if (!data) return defaults;
+        return {
+            ...defaults,
+            ...data,
+            village: data.village || defaults.village,
+            district: data.district || defaults.district,
+            state: data.state || defaults.state,
+        };
     });
 
     const [openDropdown, setOpenDropdown] = useState(null);
@@ -534,25 +547,16 @@ const LocationPicker = ({ onLocationSelect, onBack, initialLocation }) => {
 
     const handlePlaceSelect = async (place) => {
         if (place.lat && place.lng) {
-            let zoneInfo = { zoneId: null, zoneName: null, serviceStatus: null };
-            try {
-                const zoneRes = await detectZone(place.lat, place.lng);
-                if (zoneRes?.success && zoneRes.data) {
-                    zoneInfo = {
-                        zoneId: zoneRes.data.zone?._id || null,
-                        zoneName: zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null,
-                        serviceStatus: zoneRes.data.status || null
-                    };
-                }
-            } catch {
-                // Non-blocking
-            }
-            setSelectedLocation({
-                lat: place.lat,
-                lng: place.lng,
-                address: place.formattedAddress,
-                ...zoneInfo
-            });
+            const enriched = await detectZoneForLocation(
+                {
+                    lat: place.lat,
+                    lng: place.lng,
+                    address: place.formattedAddress,
+                },
+                place.addressComponents || place.place?.address_components || [],
+                detectZone
+            );
+            setSelectedLocation(enriched);
         }
     };
 
@@ -566,6 +570,7 @@ const LocationPicker = ({ onLocationSelect, onBack, initialLocation }) => {
         const handleSuccess = async (pos) => {
             const { latitude, longitude } = pos.coords;
             let address = "Current Location";
+            let rawComponents = [];
 
             if (import.meta.env.VITE_GOOGLE_MAPS_API_KEY) {
                 try {
@@ -573,32 +578,23 @@ const LocationPicker = ({ onLocationSelect, onBack, initialLocation }) => {
                     const data = await response.json();
                     if (data.results && data.results[0]) {
                         address = data.results[0].formatted_address;
+                        rawComponents = data.results[0].address_components || [];
                     }
                 } catch (e) {
                     console.error(e);
                 }
             }
 
-            let zoneInfo = { zoneId: null, zoneName: null, serviceStatus: null };
-            try {
-                const zoneRes = await detectZone(latitude, longitude);
-                if (zoneRes?.success && zoneRes.data) {
-                    zoneInfo = {
-                        zoneId: zoneRes.data.zone?._id || null,
-                        zoneName: zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null,
-                        serviceStatus: zoneRes.data.status || null
-                    };
-                }
-            } catch {
-                // Non-blocking
-            }
-
-            setSelectedLocation({
-                lat: latitude,
-                lng: longitude,
-                address: address,
-                ...zoneInfo
-            });
+            const enriched = await detectZoneForLocation(
+                {
+                    lat: latitude,
+                    lng: longitude,
+                    address,
+                },
+                rawComponents,
+                detectZone
+            );
+            setSelectedLocation(enriched);
             setSearching(false);
         };
 
@@ -685,17 +681,47 @@ const LocationPicker = ({ onLocationSelect, onBack, initialLocation }) => {
                     onPlaceSelect={handlePlaceSelect}
                     placeholder="Search village or landmark..."
                     value={selectedLocation?.address || ""}
-                    onChange={(e) => setSelectedLocation(prev => ({ ...prev, address: e.target.value }))}
+                    onChange={(e) => setSelectedLocation(prev => ({
+                        ...(prev || {}),
+                        address: e.target.value,
+                        lat: undefined,
+                        lng: undefined,
+                        zoneId: null,
+                        zoneName: null,
+                        city: "",
+                        state: "",
+                        district: "",
+                        serviceStatus: null,
+                        areaDisabled: false,
+                        unavailableMessage: null,
+                        strictZoneEnforcement: false,
+                    }))}
                     className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-blue-500 shadow-sm transition-all"
                 />
+                {selectedLocation?.lat !== undefined && selectedLocation?.lng !== undefined && (
+                    <div className="mt-2 space-y-1">
+                        <p className="text-xs text-green-600 flex items-center gap-1">
+                            <IoCheckmarkCircle className="text-sm" /> Location captured: {selectedLocation.lat.toFixed(4)}, {selectedLocation.lng.toFixed(4)}
+                        </p>
+                        <ZoneAvailabilityAlert
+                            key={`${selectedLocation.lat},${selectedLocation.lng}`}
+                            location={selectedLocation}
+                        />
+                    </div>
+                )}
             </div>
 
             <div className="pt-4 flex gap-3">
                 <button onClick={onBack} className="px-6 py-3 text-gray-600 font-medium hover:bg-gray-100 rounded-xl transition-colors">Back</button>
                 <button
                     onClick={handleConfirm}
-                    disabled={!selectedLocation}
-                    className="flex-1 py-3 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 shadow-lg shadow-blue-200 transition-colors disabled:opacity-50"
+                    disabled={
+                        !selectedLocation?.lat ||
+                        !selectedLocation?.lng ||
+                        Boolean(selectedLocation?.areaDisabled) ||
+                        (selectedLocation?.serviceStatus === 'OUT_OF_SERVICE' && Boolean(selectedLocation?.strictZoneEnforcement))
+                    }
+                    className="flex-1 py-3 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 shadow-lg shadow-blue-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     Confirm Location
                 </button>
@@ -709,6 +735,7 @@ const ReviewAndBook = ({ surveyData, service, vendor, onConfirm, onBack }) => {
     const [time, setTime] = useState("");
     const [loading, setLoading] = useState(false);
     const [charges, setCharges] = useState(null);
+    const [chargeError, setChargeError] = useState("");
     const [activePolicy, setActivePolicy] = useState(null);
     const toast = useToast();
 
@@ -716,21 +743,37 @@ const ReviewAndBook = ({ surveyData, service, vendor, onConfirm, onBack }) => {
         const fetchCharges = async () => {
             // Use service/vendor from props
             if (!service || !vendor || !surveyData.location) return;
-
+            setChargeError("");
             try {
                 const res = await calculateBookingCharges(
                     service.id || service._id,
                     vendor.id || vendor._id,
                     surveyData.location.lat,
-                    surveyData.location.lng
+                    surveyData.location.lng,
+                    {
+                        zoneId: surveyData.location?.zoneId || undefined,
+                        state: surveyData.details?.state || surveyData.location?.state || undefined,
+                        city: surveyData.location?.city || surveyData.details?.district || undefined,
+                        address: {
+                            city: surveyData.location?.city || surveyData.details?.district || undefined,
+                            state: surveyData.details?.state || surveyData.location?.state || undefined,
+                        }
+                    }
                 );
-                if (res.success) setCharges(res.data);
+                if (res.success && res.data) {
+                    setCharges(res.data);
+                } else {
+                    setCharges(null);
+                    setChargeError(res.message || "Failed to calculate charges");
+                }
             } catch (e) {
                 console.error(e);
+                setCharges(null);
+                setChargeError(e.response?.data?.message || "Failed to verify booking charges");
             }
         };
         fetchCharges();
-    }, []);
+    }, [service, vendor, surveyData.location, surveyData.details]);
 
     const handlePay = async () => {
         if (!date || !time) {
@@ -766,9 +809,18 @@ const ReviewAndBook = ({ surveyData, service, vendor, onConfirm, onBack }) => {
                         value={date || ''}
                         className="w-full p-2.5 border border-gray-200 rounded-xl text-sm focus:border-blue-500 outline-none font-medium text-gray-800"
                         min={new Date().toISOString().split("T")[0]}
-                        onChange={(e) => setDate(e.target.value)}
+                        onChange={(e) => {
+                            const selectedDate = e.target.value;
+                            if (selectedDate && vendor && !isExpertAvailableOnDate(vendor, selectedDate)) {
+                                toast.showError(`Expert operates on ${formatWorkingDays(vendor.workingDays)}. Please select an available date.`);
+                                setDate("");
+                                return;
+                            }
+                            setDate(selectedDate);
+                        }}
                     />
                     <select
+                        value={time}
                         className="w-full p-2.5 border border-gray-200 rounded-xl text-sm focus:border-blue-500 outline-none bg-white font-medium text-gray-800"
                         onChange={(e) => setTime(e.target.value)}
                     >
@@ -797,6 +849,11 @@ const ReviewAndBook = ({ surveyData, service, vendor, onConfirm, onBack }) => {
             </div>
 
             {/* Charges */}
+            {chargeError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
+                    {chargeError}
+                </div>
+            )}
             <div className="bg-gray-50 p-5 rounded-xl space-y-3 text-sm">
                 <div className="flex justify-between text-gray-600">
                     <span>Base Service Fee</span>
@@ -870,6 +927,13 @@ export default function UserRequestService() {
     const location = useLocation();
     const toast = useToast();
     const [step, setStep] = useState(() => {
+        if (sessionStorage.getItem('urs_flowVersion') !== 'v2') {
+            sessionStorage.removeItem('urs_step');
+            sessionStorage.removeItem('urs_formState');
+            sessionStorage.removeItem('urs_showTerms');
+            sessionStorage.setItem('urs_flowVersion', 'v2');
+            return 1;
+        }
         const saved = sessionStorage.getItem('urs_step');
         return saved ? parseInt(saved, 10) : 1;
     });
@@ -934,18 +998,32 @@ export default function UserRequestService() {
         setStep(2);
     };
 
-    const handleDetailsSubmit = (details) => {
-        setFormState(prev => ({ ...prev, details }));
+    // Step 2: Pin Location confirmed -> advance to Step 3 DetailsForm
+    const handleLocationSelect = (loc) => {
+        setFormState(prev => ({
+            ...prev,
+            location: loc,
+            details: prev.details
+                ? {
+                    ...prev.details,
+                    village: loc.city || "",
+                    district: loc.district || loc.city || "",
+                    state: loc.state || "",
+                }
+                : null,
+        }));
         setStep(3);
     };
 
-    const handleLocationSelect = (loc) => {
-        setFormState(prev => ({ ...prev, location: loc }));
+    // Step 3: Details Submitted -> advance to Step 4 ReviewAndBook
+    const handleDetailsSubmit = (details) => {
+        setFormState(prev => ({ ...prev, details }));
         setStep(4);
     };
 
     const handleFinalBooking = async ({ scheduledDate, scheduledTime }) => {
         try {
+            const d = formState.details || {};
             const bookingPayload = {
                 serviceId: service.id || service._id,
                 vendorId: vendor.id || vendor._id,
@@ -953,22 +1031,26 @@ export default function UserRequestService() {
                 scheduledTime,
                 address: {
                     coordinates: { lat: formState.location.lat, lng: formState.location.lng },
-                    street: formState.location.address,
-                    city: formState.details.village,
-                    state: formState.details.state,
+                    street: formState.location.address?.trim() || [d.village, d.district, d.state].filter(Boolean).join(', ') || `${formState.location.lat}, ${formState.location.lng}`,
+                    city: formState.location?.city || d.district || d.village || "Unknown",
+                    district: d.district || formState.location?.district || undefined,
+                    state: d.state || formState.location?.state || d.district,
                     pincode: "000000"
                 },
                 zoneId: formState.location?.zoneId || null,
                 // Flatten details into booking root as per backend expectation
-                village: formState.details.village,
-                mandal: formState.details.mandal,
-                district: formState.details.district,
+                village: d.village,
+                mandal: d.mandal,
+                district: d.district,
+                state: d.state || formState.location?.state,
                 purpose: formState.category,
-                purposeExtent: parseFloat(formState.details.purposeExtent),
-                existingBorewell: formState.details.existingBorewell?.hasExisting ? formState.details.existingBorewell : null,
-                techniqueUsed: formState.details.techniqueUsed,
-                techniqueProviderName: formState.details.techniqueProviderName,
-                notes: formState.details.notes
+                surveyCategory: formState.category,
+                purposeExtent: parseFloat(d.purposeExtent),
+                areaUnit: d.areaUnit || (formState.category && isAgriCategory(formState.category) ? 'Acres' : 'sqft'),
+                existingBorewell: d.existingBorewell?.hasExisting ? d.existingBorewell : null,
+                techniqueUsed: d.techniqueUsed,
+                techniqueProviderName: d.techniqueProviderName,
+                notes: d.notes
             };
 
             const response = await createBooking(bookingPayload);
@@ -1002,7 +1084,7 @@ export default function UserRequestService() {
     if (!service || !vendor) return null;
 
     return (
-        <PageContainer>
+        <PageContainer className="pb-28 md:pb-8">
             {/* Header Steps */}
             <div className="mb-6 flex items-center justify-between">
                 {step > 1 && (
@@ -1019,8 +1101,8 @@ export default function UserRequestService() {
 
             <div className="max-w-md mx-auto min-h-[60vh] flex flex-col">
                 {step === 1 && <PurposeSelection onSelect={handlePurposeSelect} />}
-                {step === 2 && <ProjectDetailsForm data={formState.details} category={formState.category} onSubmit={handleDetailsSubmit} onBack={() => setStep(1)} />}
-                {step === 3 && <LocationPicker initialLocation={formState.location} onLocationSelect={handleLocationSelect} onBack={() => setStep(2)} />}
+                {step === 2 && <LocationPicker initialLocation={formState.location} onLocationSelect={handleLocationSelect} onBack={() => setStep(1)} />}
+                {step === 3 && <ProjectDetailsForm data={formState.details} pinnedLocation={formState.location} category={formState.category} onSubmit={handleDetailsSubmit} onBack={() => setStep(2)} />}
                 {step === 4 && <ReviewAndBook surveyData={formState} service={service} vendor={vendor} onConfirm={handleFinalBooking} onBack={() => setStep(3)} />}
             </div>
 

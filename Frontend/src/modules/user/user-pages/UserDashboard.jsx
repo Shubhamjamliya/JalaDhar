@@ -53,7 +53,7 @@ import { handleApiError } from "../../../utils/toastHelper";
 import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
 import ExpertProfileCard from "../components/ExpertProfileCard";
 import { detectZone } from "../../../services/zoneApi";
-import { saveUserLocation } from "../../../utils/geoZoneUtils";
+import { saveUserLocation, detectZoneForLocation } from "../../../utils/geoZoneUtils";
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 
@@ -71,8 +71,8 @@ export default function UserDashboard() {
     const [requestStatuses, setRequestStatuses] = useState([]);
     const [vendors, setVendors] = useState([]);
     const [visibleVendorCount, setVisibleVendorCount] = useState(5);
-    const [userLocation, setUserLocation] = useState({ lat: null, lng: null, address: null, zoneId: null, zoneName: null, serviceStatus: null });
-    const [detectedZoneInfo, setDetectedZoneInfo] = useState({ zone: null, serviceStatus: null });
+    const [userLocation, setUserLocation] = useState({ lat: null, lng: null, address: null, city: null, state: null, zoneId: null, zoneName: null, serviceStatus: null, areaDisabled: false, unavailableMessage: null });
+    const [detectedZoneInfo, setDetectedZoneInfo] = useState({ zone: null, serviceStatus: null, areaDisabled: false, unavailableMessage: null });
     const [radius, setRadius] = useState(50);
     const [searchAddress, setSearchAddress] = useState("");
     const [gettingLocation, setGettingLocation] = useState(false);
@@ -146,14 +146,25 @@ export default function UserDashboard() {
     }, []);
 
 
-    // Load saved location from localStorage
+    // Load saved location from localStorage (strip cached zone/availability flags so fresh API check decides)
     useEffect(() => {
         const savedLocation = localStorage.getItem("userLocation");
         if (savedLocation) {
             try {
                 const parsed = JSON.parse(savedLocation);
                 if (parsed.lat && parsed.lng) {
-                    setUserLocation(parsed);
+                    setUserLocation({
+                        lat: parsed.lat,
+                        lng: parsed.lng,
+                        address: parsed.address || null,
+                        city: parsed.city || null,
+                        state: parsed.state || null,
+                        zoneId: null,
+                        zoneName: null,
+                        serviceStatus: null,
+                        areaDisabled: false,
+                        unavailableMessage: null,
+                    });
                     setSearchAddress(parsed.address || "");
                 }
             } catch (e) {
@@ -292,6 +303,12 @@ export default function UserDashboard() {
             if (userLocation.zoneId) {
                 params.zoneId = userLocation.zoneId;
             }
+            if (userLocation.city) {
+                params.city = userLocation.city;
+            }
+            if (userLocation.state) {
+                params.state = userLocation.state;
+            }
             // Load vendors with or without location
             const response = await getNearbyVendors(params);
 
@@ -302,7 +319,9 @@ export default function UserDashboard() {
                 const vendorsData = response.data.vendors || [];
                 setDetectedZoneInfo({
                     zone: response.data.zone || null,
-                    serviceStatus: response.data.serviceStatus || null
+                    serviceStatus: response.data.serviceStatus || null,
+                    areaDisabled: Boolean(response.data.areaDisabled),
+                    unavailableMessage: response.data.unavailableMessage || null
                 });
                 // Ensure distance is properly set and log for debugging
                 const vendorsWithDistance = vendorsData.map(vendor => {
@@ -360,6 +379,7 @@ export default function UserDashboard() {
                 };
 
                 // Try to reverse geocode to get address
+                let rawComponents = [];
                 if (GOOGLE_MAPS_API_KEY) {
                     try {
                         const response = await fetch(
@@ -369,26 +389,18 @@ export default function UserDashboard() {
                         if (data.results && data.results.length > 0) {
                             newLocation.address = data.results[0].formatted_address;
                             setSearchAddress(data.results[0].formatted_address);
+                            rawComponents = data.results[0].address_components || [];
                         }
-                    } catch (error) {
+                    } catch {
                         // Reverse geocoding error
                     }
                 }
 
-                try {
-                    const zoneRes = await detectZone(newLocation.lat, newLocation.lng);
-                    if (zoneRes?.success && zoneRes.data) {
-                        newLocation.zoneId = zoneRes.data.zone?._id || null;
-                        newLocation.zoneName = zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null;
-                        newLocation.serviceStatus = zoneRes.data.status || null;
-                    }
-                } catch {
-                    // Non-blocking zone detection
-                }
+                const enrichedLocation = await detectZoneForLocation(newLocation, rawComponents, detectZone);
 
-                setUserLocation(newLocation);
+                setUserLocation(enrichedLocation);
                 setVisibleVendorCount(5);
-                saveUserLocation(newLocation);
+                saveUserLocation(enrichedLocation);
                 setGettingLocation(false);
             },
             (error) => {
@@ -426,21 +438,16 @@ export default function UserDashboard() {
             serviceStatus: null
         };
 
-        try {
-            const zoneRes = await detectZone(newLocation.lat, newLocation.lng);
-            if (zoneRes?.success && zoneRes.data) {
-                newLocation.zoneId = zoneRes.data.zone?._id || null;
-                newLocation.zoneName = zoneRes.data.zone?.displayName || zoneRes.data.zone?.name || null;
-                newLocation.serviceStatus = zoneRes.data.status || null;
-            }
-        } catch {
-            // Non-blocking zone detection
-        }
+        const enrichedLocation = await detectZoneForLocation(
+            newLocation,
+            placeData.addressComponents || placeData.place?.address_components || [],
+            detectZone
+        );
 
-        setUserLocation(newLocation);
-        setSearchAddress(newLocation.address);
+        setUserLocation(enrichedLocation);
+        setSearchAddress(enrichedLocation.address);
         setVisibleVendorCount(5);
-        saveUserLocation(newLocation);
+        saveUserLocation(enrichedLocation);
     };
 
     const clearLocation = () => {
@@ -1008,9 +1015,13 @@ export default function UserDashboard() {
                 </button>
             </div>
 
-            {userLocation.lat && userLocation.lng && (detectedZoneInfo.zone || detectedZoneInfo.serviceStatus === 'OUT_OF_SERVICE') && (
+            {userLocation.lat && userLocation.lng && (detectedZoneInfo.areaDisabled || detectedZoneInfo.zone || detectedZoneInfo.serviceStatus === 'OUT_OF_SERVICE') && (
                 <div className="px-1 mb-3">
-                    {detectedZoneInfo.zone ? (
+                    {detectedZoneInfo.areaDisabled ? (
+                        <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-800 font-semibold">
+                            {detectedZoneInfo.unavailableMessage || "Services in your selected area are currently paused."}
+                        </div>
+                    ) : detectedZoneInfo.zone ? (
                         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
                             <IoCheckmarkCircle className="text-sm" />
                             <span>Service Zone: {detectedZoneInfo.zone.displayName || detectedZoneInfo.zone.name}</span>

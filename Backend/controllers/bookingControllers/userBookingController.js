@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { validationResult } = require('express-validator');
 const Booking = require('../../models/Booking');
 const Service = require('../../models/Service');
 const Vendor = require('../../models/Vendor');
@@ -167,6 +168,15 @@ const getAvailableVendors = async (req, res) => {
  */
 const createBooking = async (req, res) => {
   try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({
+        success: false,
+        message: errors.array()[0]?.msg || 'Validation failed',
+        errors: errors.array()
+      });
+    }
+
     const userId = req.userId;
     const {
       serviceId,
@@ -283,6 +293,17 @@ const createBooking = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: 'Vendor is currently inactive'
+      });
+    }
+
+    if (
+      !vendor.isApproved ||
+      vendor.coverageStatus === 'WAITLISTED_CITY' ||
+      ['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED'].includes(vendor.verificationStatus)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Selected expert is not approved or active for bookings in this area.'
       });
     }
 
@@ -591,7 +612,11 @@ const createBooking = async (req, res) => {
       state: state || undefined,
       purpose: purpose || undefined,
       surveyCategory: surveyCategory || purpose || undefined,
-      purposeExtent: purposeExtent ? normalizeAcresGuntas(purposeExtent).decimalValue : undefined,
+      purposeExtent: purposeExtent
+        ? ((!areaUnit || String(areaUnit).toLowerCase() === 'acres')
+            ? normalizeAcresGuntas(purposeExtent).decimalValue
+            : (parseFloat(purposeExtent) || undefined))
+        : undefined,
       areaUnit: areaUnit || 'Acres',
       existingBorewellInfo: existingBorewellInfo || (existingBorewell?.hasExisting ? `Yes (${[existingBorewell.depthInFeet ? `${existingBorewell.depthInFeet}ft` : null, existingBorewell.yearOfDrilling ? `Year: ${existingBorewell.yearOfDrilling}` : null, existingBorewell.gapsAndDepths ? `Gaps: ${existingBorewell.gapsAndDepths}` : null].filter(Boolean).join(', ')})` : 'None'),
       customerNotes: customerNotes || notes || undefined,
@@ -2109,7 +2134,7 @@ const cancelBooking = async (req, res) => {
  */
 const calculateBookingCharges = async (req, res) => {
   try {
-    const { serviceId, vendorId, userLat, userLng } = req.body;
+    const { serviceId, vendorId, userLat, userLng, address, zoneId } = req.body;
 
     if (!vendorId) {
       return res.status(400).json({
@@ -2423,17 +2448,22 @@ const getAvailableReplacementVendors = async (req, res) => {
 
     // Exclude previously assigned / rejected vendors
     const excludedVendors = [...(booking.rejectedVendors || [])];
-    if (booking.vendor && !excludedVendors.includes(booking.vendor)) {
+    const hasVendorId = (list, target) => {
+      if (!target) return false;
+      const t = (target._id || target).toString();
+      return list.some((id) => id && (id._id || id).toString() === t);
+    };
+    if (booking.vendor && !hasVendorId(excludedVendors, booking.vendor)) {
       excludedVendors.push(booking.vendor);
     }
-    if (booking.cancellationDetails?.cancellingVendor && !excludedVendors.includes(booking.cancellationDetails.cancellingVendor)) {
+    if (booking.cancellationDetails?.cancellingVendor && !hasVendorId(excludedVendors, booking.cancellationDetails.cancellingVendor)) {
       excludedVendors.push(booking.cancellationDetails.cancellingVendor);
     }
 
     // Query active and approved vendors (excluding test accounts)
     const Vendor = require('../../models/Vendor');
     const Zone = require('../../models/Zone');
-    const { buildVendorZoneFilter, isVendorInZone } = require('../../services/zoneService');
+    const { buildVendorZoneFilter, isVendorInZone, getEffectiveActiveZoneById } = require('../../services/zoneService');
 
     const baseFilter = {
       _id: { $nin: excludedVendors },
@@ -2446,7 +2476,7 @@ const getAvailableReplacementVendors = async (req, res) => {
 
     let vendorsList = [];
     if (booking.zoneId) {
-      const bookingZone = await Zone.findById(booking.zoneId).lean();
+      const bookingZone = await getEffectiveActiveZoneById(booking.zoneId);
       if (bookingZone) {
         const zoneCandidates = await Vendor.find({
           ...baseFilter,
@@ -2549,7 +2579,8 @@ const reassignReplacementVendor = async (req, res) => {
     const newVendor = await Vendor.findOne({
       _id: vendorId,
       isApproved: true,
-      isActive: true
+      isActive: true,
+      coverageStatus: { $ne: 'WAITLISTED_CITY' }
     });
 
     if (!newVendor) {
@@ -2560,10 +2591,9 @@ const reassignReplacementVendor = async (req, res) => {
     }
 
     if (booking.zoneId) {
-      const Zone = require('../../models/Zone');
-      const { getZoneEnforcementStatus, isVendorInZone } = require('../../services/zoneService');
+      const { getZoneEnforcementStatus, isVendorInZone, getEffectiveActiveZoneById } = require('../../services/zoneService');
       const [bookingZone, enforcement] = await Promise.all([
-        Zone.findById(booking.zoneId).lean(),
+        getEffectiveActiveZoneById(booking.zoneId),
         getZoneEnforcementStatus()
       ]);
       if (bookingZone && enforcement.strictZoneEnforcement && !isVendorInZone(newVendor, bookingZone)) {
@@ -2578,7 +2608,10 @@ const reassignReplacementVendor = async (req, res) => {
     if (!booking.rejectedVendors) {
       booking.rejectedVendors = [];
     }
-    if (booking.vendor && !booking.rejectedVendors.includes(booking.vendor)) {
+    if (
+      booking.vendor &&
+      !booking.rejectedVendors.some((id) => id && id.toString() === booking.vendor.toString())
+    ) {
       booking.rejectedVendors.push(booking.vendor);
     }
 
@@ -3171,7 +3204,8 @@ const rescheduleBooking = async (req, res) => {
       newVendor = await Vendor.findOne({
         _id: newVendorId,
         isApproved: true,
-        isActive: true
+        isActive: true,
+        coverageStatus: { $ne: 'WAITLISTED_CITY' }
       });
 
       if (!newVendor) {
@@ -3182,10 +3216,9 @@ const rescheduleBooking = async (req, res) => {
       }
 
       if (booking.zoneId) {
-        const Zone = require('../../models/Zone');
-        const { getZoneEnforcementStatus, isVendorInZone } = require('../../services/zoneService');
+        const { getZoneEnforcementStatus, isVendorInZone, getEffectiveActiveZoneById } = require('../../services/zoneService');
         const [bookingZone, enforcement] = await Promise.all([
-          Zone.findById(booking.zoneId).lean(),
+          getEffectiveActiveZoneById(booking.zoneId),
           getZoneEnforcementStatus()
         ]);
         if (bookingZone && enforcement.strictZoneEnforcement && !isVendorInZone(newVendor, bookingZone)) {
@@ -3212,7 +3245,7 @@ const rescheduleBooking = async (req, res) => {
       if (!booking.rejectedVendors) {
         booking.rejectedVendors = [];
       }
-      if (!booking.rejectedVendors.includes(previousVendorId)) {
+      if (!booking.rejectedVendors.some((id) => id && id.toString() === previousVendorId.toString())) {
         booking.rejectedVendors.push(previousVendorId);
       }
 

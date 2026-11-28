@@ -161,7 +161,7 @@ const sendNotification = async (notificationData, io = null) => {
             type: notification.type,
             relatedEntityType: notification.relatedEntity?.entityType || '',
             relatedEntityId: notification.relatedEntity?.entityId?.toString() || '',
-            link: notification.metadata?.link || '/'
+            link: notification.actionUrl || notification.metadata?.link || '/'
           }
         });
       }
@@ -193,7 +193,8 @@ const getUserNotifications = async (recipientId, recipientModel, options = {}) =
     const {
       page = 1,
       limit = 20,
-      isRead = null // null = all, true = read only, false = unread only
+      isRead = null, // null = all, true = read only, false = unread only
+      type = null // optional notification type or comma-separated list
     } = options;
 
     const query = {
@@ -203,6 +204,17 @@ const getUserNotifications = async (recipientId, recipientModel, options = {}) =
 
     if (isRead !== null) {
       query.isRead = isRead;
+    }
+
+    if (type) {
+      const typeList = Array.isArray(type)
+        ? type.filter(Boolean)
+        : String(type).split(',').map((t) => t.trim()).filter(Boolean);
+      if (typeList.length === 1) {
+        query.type = typeList[0];
+      } else if (typeList.length > 1) {
+        query.type = { $in: typeList };
+      }
     }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);

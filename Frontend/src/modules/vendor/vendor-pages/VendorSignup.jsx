@@ -112,17 +112,6 @@ export default function VendorSignup() {
     const initialData = location.state?.registrationData || location.state?.initialData || location.state;
     const savedDraft = getSavedDraft();
 
-    // Helper to determine initial education values
-    const STANDARD_EDUCATION_OPTIONS = ["MSc in Geophysics", "MSc in Geology", "MSc in Earth Sciences"];
-    const getInitialEducation = () => {
-        if (!initialData?.education) return "";
-        return STANDARD_EDUCATION_OPTIONS.includes(initialData.education) ? initialData.education : "Other";
-    };
-    const getInitialCustomEducation = () => {
-        if (!initialData?.education) return "";
-        return STANDARD_EDUCATION_OPTIONS.includes(initialData.education) ? "" : initialData.education;
-    };
-
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [registrationStep, setRegistrationStep] = useState(1); // 1: form, 2: OTP
@@ -358,20 +347,25 @@ export default function VendorSignup() {
                 languages: formData.languages,
                 password: formData.password,
                 confirmPassword: formData.confirmPassword,
-                aadhaarNo: formData.aadhaarNo,
+                isGstRegistered: formData.isGstRegistered,
+                gstNumber: formData.gstNumber,
                 panNo: formData.panNo,
                 education: formData.education,
-                customEducation: formData.customEducation,
+                specialization: formData.specialization,
                 institution: formData.institution,
+                graduationYear: formData.graduationYear,
                 experience: formData.experience,
+                surveysCompleted: formData.surveysCompleted,
                 experienceDetails: formData.experienceDetails,
                 machineType: formData.machineType,
                 servicePrice: formData.servicePrice,
                 bankName: formData.bankName,
                 accountHolderName: formData.accountHolderName,
                 accountNumber: formData.accountNumber,
+                confirmAccountNumber: formData.confirmAccountNumber,
                 ifscCode: formData.ifscCode,
                 branchName: formData.branchName,
+                declarations: formData.declarations,
                 address: formData.address,
                 selectedPlace: formData.selectedPlace,
                 cityId: formData.cityId,
@@ -1063,12 +1057,6 @@ export default function VendorSignup() {
 
         if (!formData.servicePrice || parseFloat(formData.servicePrice) <= 0) {
             toast.showError("Please enter a valid Service Charge");
-            setLoading(false);
-            return;
-        }
-
-        if (formData.education === 'Other' && !formData.customEducation?.trim()) {
-            toast.showError("Please specify your qualification");
             setLoading(false);
             return;
         }
@@ -2009,37 +1997,37 @@ export default function VendorSignup() {
                                                                     </option>
                                                                 ))}
                                                             </select>
-
-                                                            <label className="mt-2.5 flex items-start gap-2.5 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 cursor-pointer">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={Boolean(formData.waitlistCity)}
-                                                                    onChange={(e) => {
-                                                                        const checked = e.target.checked;
-                                                                        setFormData(prev => ({
-                                                                            ...prev,
-                                                                            waitlistCity: checked,
-                                                                            requestedCity: checked ? (prev.district || "") : "",
-                                                                            cityId: checked ? "" : prev.cityId,
-                                                                            zoneId: checked ? "" : prev.zoneId,
-                                                                            additionalZoneIds: checked ? [] : prev.additionalZoneIds
-                                                                        }));
-                                                                    }}
-                                                                    disabled={loading}
-                                                                    className="mt-0.5 rounded border-amber-300 text-amber-600 focus:ring-amber-500"
-                                                                />
-                                                                <div className="text-xs">
-                                                                    <p className="font-bold text-amber-900">
-                                                                        My city isn&apos;t listed yet — Apply for Expansion Waitlist
-                                                                    </p>
-                                                                    <p className="text-[11px] text-amber-800/80">
-                                                                        Submit your profile for Admin review. We&apos;ll notify and activate you as soon as JalaDhar launches in{" "}
-                                                                        {formData.district || formData.state || "your city"}.
-                                                                    </p>
-                                                                </div>
-                                                            </label>
                                                         </div>
                                                     )}
+
+                                                    <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 cursor-pointer">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={Boolean(formData.waitlistCity)}
+                                                            onChange={(e) => {
+                                                                const checked = e.target.checked;
+                                                                setFormData(prev => ({
+                                                                    ...prev,
+                                                                    waitlistCity: checked,
+                                                                    requestedCity: checked ? (prev.district || "") : "",
+                                                                    cityId: checked ? "" : prev.cityId,
+                                                                    zoneId: checked ? "" : prev.zoneId,
+                                                                    additionalZoneIds: checked ? [] : prev.additionalZoneIds
+                                                                }));
+                                                            }}
+                                                            disabled={loading}
+                                                            className="mt-0.5 rounded border-amber-300 text-amber-600 focus:ring-amber-500"
+                                                        />
+                                                        <div className="text-xs">
+                                                            <p className="font-bold text-amber-900">
+                                                                My city isn&apos;t listed yet — Apply for Expansion Waitlist
+                                                            </p>
+                                                            <p className="text-[11px] text-amber-800/80">
+                                                                Submit your profile for Admin review. We&apos;ll notify and activate you as soon as JalaDhar launches in{" "}
+                                                                {formData.district || formData.state || "your city"}.
+                                                            </p>
+                                                        </div>
+                                                    </label>
 
                                                     {!formData.waitlistCity && formData.cityId && zonesForCity.length > 1 && (
                                                         <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-blue-50/70 border border-blue-100 cursor-pointer">

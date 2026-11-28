@@ -225,7 +225,7 @@ const updateInquiryStatus = async (req, res) => {
       inquiry.status = status;
       if (status === 'CONTACTED' || status === 'RESOLVED') {
         inquiry.respondedAt = new Date();
-        inquiry.respondedBy = req.admin?._id || null;
+        inquiry.respondedBy = req.userId || null;
       }
     }
 

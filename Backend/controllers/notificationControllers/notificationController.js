@@ -19,7 +19,7 @@ const getNotifications = async (req, res) => {
   try {
     const userId = req.userId;
     const userRole = req.userRole; // USER, VENDOR, EXPERT, ADMIN, etc.
-    const { page = 1, limit = 20, isRead } = req.query;
+    const { page = 1, limit = 20, isRead, type } = req.query;
 
     // Map role to model name
     const recipientModel = getRecipientModel(userRole);
@@ -27,7 +27,8 @@ const getNotifications = async (req, res) => {
     const result = await getUserNotifications(userId, recipientModel, {
       page: parseInt(page),
       limit: parseInt(limit),
-      isRead: isRead === 'true' ? true : isRead === 'false' ? false : null
+      isRead: isRead === 'true' ? true : isRead === 'false' ? false : null,
+      type: type || null
     });
 
     res.json({

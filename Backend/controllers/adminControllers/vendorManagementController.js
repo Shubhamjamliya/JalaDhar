@@ -275,12 +275,44 @@ const getVendorDetails = async (req, res) => {
           name: doc.name || doc.certificateName,
           status: doc.status
         });
+      } else if (doc.documentType === 'EQUIPMENT_PHOTO') {
+        formattedDocuments.equipmentPhoto = {
+          url: doc.url,
+          publicId: doc.publicId,
+          uploadedAt: doc.uploadedAt,
+          name: doc.name,
+          status: doc.status
+        };
+      } else if (doc.documentType === 'SAMPLE_REPORT') {
+        formattedDocuments.sampleReport = {
+          url: doc.url,
+          publicId: doc.publicId,
+          uploadedAt: doc.uploadedAt,
+          name: doc.name,
+          status: doc.status
+        };
+      } else if (doc.documentType === 'PROFESSIONAL_MEMBERSHIP') {
+        formattedDocuments.professionalMembership = {
+          url: doc.url,
+          publicId: doc.publicId,
+          uploadedAt: doc.uploadedAt,
+          name: doc.name,
+          status: doc.status
+        };
+      } else if (doc.documentType === 'REGISTRATION_CERTIFICATE') {
+        formattedDocuments.registrationCertificate = {
+          url: doc.url,
+          publicId: doc.publicId,
+          uploadedAt: doc.uploadedAt,
+          name: doc.name,
+          status: doc.status
+        };
       }
     });
 
     // Check embedded documents on vendor model (for legacy / signup fallback)
     if (vendor.documents && typeof vendor.documents === 'object') {
-      ['profilePicture', 'aadharCard', 'panCard', 'cancelledCheque', 'groundwaterRegDetails', 'certificates', 'trainingCertificates'].forEach(k => {
+      ['profilePicture', 'aadharCard', 'panCard', 'cancelledCheque', 'groundwaterRegDetails', 'certificates', 'trainingCertificates', 'equipmentPhoto', 'sampleReport', 'professionalMembership', 'registrationCertificate'].forEach(k => {
         if (!formattedDocuments[k] && vendor.documents[k]) {
           formattedDocuments[k] = vendor.documents[k];
         }
@@ -495,6 +527,7 @@ const rejectVendor = async (req, res) => {
 
     // Reject vendor
     vendor.isApproved = false;
+    vendor.verificationStatus = 'REJECTED';
     vendor.rejectionReason = rejectionReason.trim();
     vendor.approvedBy = null;
     vendor.approvedAt = null;
@@ -767,15 +800,23 @@ const updateVendorZones = async (req, res) => {
     if (cityId !== undefined) {
       if (!cityId) {
         vendor.cityId = null;
+        vendor.zoneId = null;
+        vendor.additionalZoneIds = [];
+        vendor.coverageStatus = vendor.requestedCity ? 'WAITLISTED_CITY' : 'UNASSIGNED';
       } else {
         const cityDoc = await City.findById(cityId).lean();
         if (!cityDoc) {
           return res.status(404).json({ success: false, message: 'City not found' });
         }
+        const cityChanged = vendor.cityId?.toString() !== cityDoc._id.toString();
         vendor.cityId = cityDoc._id;
         vendor.stateId = cityDoc.stateId || vendor.stateId || null;
         vendor.coverageStatus = 'ACTIVE_CITY';
         vendor.requestedCity = null;
+        if (cityChanged) {
+          if (zoneId === undefined) vendor.zoneId = null;
+          if (!Array.isArray(additionalZoneIds)) vendor.additionalZoneIds = [];
+        }
       }
     }
 
@@ -791,6 +832,18 @@ const updateVendorZones = async (req, res) => {
         if (!primaryZone) {
           return res.status(404).json({ success: false, message: 'Primary zone not found' });
         }
+        if (vendor.cityId && primaryZone.cityId && primaryZone.cityId.toString() !== vendor.cityId.toString()) {
+          return res.status(400).json({
+            success: false,
+            message: 'Primary zone must belong to the expert\'s selected operating city'
+          });
+        }
+        if (!vendor.cityId && primaryZone.cityId) {
+          vendor.cityId = primaryZone.cityId;
+          vendor.stateId = primaryZone.stateId || vendor.stateId || null;
+          vendor.coverageStatus = 'ACTIVE_CITY';
+          vendor.requestedCity = null;
+        }
         vendor.zoneId = primaryZone._id;
       }
     }
@@ -798,7 +851,11 @@ const updateVendorZones = async (req, res) => {
     if (Array.isArray(additionalZoneIds)) {
       const uniqueIds = Array.from(new Set(additionalZoneIds.filter(Boolean).map(String)))
         .filter((id) => !vendor.zoneId || id !== vendor.zoneId.toString());
-      if (uniqueIds.length > 0) {
+      if (uniqueIds.length > 0 && vendor.cityId) {
+        const zoneQuery = { _id: { $in: uniqueIds }, cityId: vendor.cityId };
+        const validZones = await Zone.find(zoneQuery).select('_id').lean();
+        vendor.additionalZoneIds = validZones.map((z) => z._id);
+      } else if (uniqueIds.length > 0 && !vendor.cityId) {
         const validZones = await Zone.find({ _id: { $in: uniqueIds } }).select('_id').lean();
         vendor.additionalZoneIds = validZones.map((z) => z._id);
       } else {

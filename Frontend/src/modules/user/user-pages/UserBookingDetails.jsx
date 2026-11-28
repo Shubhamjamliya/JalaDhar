@@ -56,6 +56,7 @@ export default function UserBookingDetails() {
     const [cancelling, setCancelling] = useState(false);
     const [showWorkProof, setShowWorkProof] = useState(false);
     const [showRatingModal, setShowRatingModal] = useState(false);
+    const hasAutoPromptedRatingRef = useRef(false);
     const [ratingData, setRatingData] = useState({
         accuracy: 0,
         professionalism: 0,
@@ -121,6 +122,7 @@ export default function UserBookingDetails() {
 
     // Load data on mount and when location/bookingId changes
     useEffect(() => {
+        hasAutoPromptedRatingRef.current = false;
         loadBookingDetails();
     }, [bookingId, location.pathname]);
 
@@ -174,9 +176,37 @@ export default function UserBookingDetails() {
                 const isRateAction = searchParams.get('action') === 'rate';
 
                 if (isCompleted) {
-                    try {
-                        const ratingResponse = await getBookingRating(bookingId);
-                        if (ratingResponse.success && !ratingResponse.data?.rating) {
+                    if (!hasAutoPromptedRatingRef.current && !showRatingModal) {
+                        hasAutoPromptedRatingRef.current = true;
+                        try {
+                            const ratingResponse = await getBookingRating(bookingId);
+                            if (ratingResponse.success && !ratingResponse.data?.rating) {
+                                setRatingData({
+                                    accuracy: 0,
+                                    professionalism: 0,
+                                    behavior: 0,
+                                    visitTiming: 0,
+                                    review: ""
+                                });
+                                if (isRateAction) {
+                                    setShowRatingModal(true);
+                                } else {
+                                    setTimeout(() => setShowRatingModal(true), 1500);
+                                }
+                            } else if (ratingResponse.success && ratingResponse.data?.rating) {
+                                const existingRating = ratingResponse.data.rating;
+                                setRatingData({
+                                    accuracy: existingRating.ratings?.accuracy || 0,
+                                    professionalism: existingRating.ratings?.professionalism || 0,
+                                    behavior: existingRating.ratings?.behavior || 0,
+                                    visitTiming: existingRating.ratings?.visitTiming || 0,
+                                    review: existingRating.review || ""
+                                });
+                                if (isRateAction) {
+                                    setShowRatingModal(true);
+                                }
+                            }
+                        } catch (e) {
                             setRatingData({
                                 accuracy: 0,
                                 professionalism: 0,
@@ -189,34 +219,9 @@ export default function UserBookingDetails() {
                             } else {
                                 setTimeout(() => setShowRatingModal(true), 1500);
                             }
-                        } else if (ratingResponse.success && ratingResponse.data?.rating) {
-                            const existingRating = ratingResponse.data.rating;
-                            setRatingData({
-                                accuracy: existingRating.ratings?.accuracy || 0,
-                                professionalism: existingRating.ratings?.professionalism || 0,
-                                behavior: existingRating.ratings?.behavior || 0,
-                                visitTiming: existingRating.ratings?.visitTiming || 0,
-                                review: existingRating.review || ""
-                            });
-                            if (isRateAction) {
-                                setShowRatingModal(true);
-                            }
-                        }
-                    } catch (e) {
-                        setRatingData({
-                            accuracy: 0,
-                            professionalism: 0,
-                            behavior: 0,
-                            visitTiming: 0,
-                            review: ""
-                        });
-                        if (isRateAction) {
-                            setShowRatingModal(true);
-                        } else {
-                            setTimeout(() => setShowRatingModal(true), 1500);
                         }
                     }
-                } else if (isRateAction) {
+                } else if (isRateAction && showLoading) {
                     toast.showInfo("Rating will be available once the groundwater survey is completed.");
                 }
             } else {
@@ -563,9 +568,14 @@ export default function UserBookingDetails() {
         let category = booking.purpose || '';
         let extent = '';
         if (booking.purposeExtent) {
-            extent = category === 'Agriculture'
-                ? formatAcresGuntasDisplay(booking.purposeExtent)
-                : `${booking.purposeExtent} Sq. Ft.`;
+            const unitLower = String(booking.areaUnit || (category === 'Agriculture' ? 'acres' : 'sqft')).toLowerCase();
+            if (unitLower === 'acres' || category === 'Agriculture') {
+                extent = formatAcresGuntasDisplay(booking.purposeExtent);
+            } else if (unitLower === 'sqyd') {
+                extent = `${booking.purposeExtent} Sq. Yd.`;
+            } else {
+                extent = `${booking.purposeExtent} Sq. Ft.`;
+            }
         } else {
             extent = booking.extent || '';
         }

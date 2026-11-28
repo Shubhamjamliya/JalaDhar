@@ -105,12 +105,12 @@ export default function AdminPendingVendors() {
         }
     };
 
-    const handleRejectConfirm = async () => {
+    const handleRejectConfirm = async (reason = rejectionReason) => {
         setShowRejectInput(false);
         const loadingToast = toast.showLoading("Rejecting...");
         try {
             setActionLoading(selectedVendorId);
-            const response = await rejectVendor(selectedVendorId, rejectionReason);
+            const response = await rejectVendor(selectedVendorId, reason);
             if (response.success) {
                 toast.dismissToast(loadingToast);
                 toast.showSuccess("Expert application rejected");
@@ -316,7 +316,7 @@ export default function AdminPendingVendors() {
                 onClose={() => setShowRejectInput(false)}
                 onSubmit={(reason) => {
                     setRejectionReason(reason);
-                    handleRejectConfirm();
+                    handleRejectConfirm(reason);
                 }}
                 title="Reject Expert Application"
                 message="Please provide a clear reason for rejecting this application. This will be sent to the applicant."

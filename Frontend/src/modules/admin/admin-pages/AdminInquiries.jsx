@@ -75,7 +75,7 @@ export default function AdminInquiries() {
       }
     } catch (err) {
       console.error('Failed to load inquiries:', err);
-      toast?.error?.(err.response?.data?.message || 'Failed to load inquiries');
+      toast.showError(err.response?.data?.message || 'Failed to load inquiries');
     } finally {
       setLoading(false);
     }
@@ -95,11 +95,11 @@ export default function AdminInquiries() {
           prev.map(inq => inq._id === inquiryId ? { ...inq, status: newStatus, respondedAt: new Date() } : inq)
         );
         fetchStats();
-        toast?.success?.(`Inquiry status marked as ${newStatus}`);
+        toast.showSuccess(`Inquiry status marked as ${newStatus}`);
       }
     } catch (err) {
       console.error('Failed to update status:', err);
-      toast?.error?.(err.response?.data?.message || 'Failed to update status');
+      toast.showError(err.response?.data?.message || 'Failed to update status');
     } finally {
       setUpdatingId(null);
     }
@@ -115,11 +115,11 @@ export default function AdminInquiries() {
       if (res?.success) {
         setInquiries(prev => prev.filter(inq => inq._id !== inquiryId));
         fetchStats();
-        toast?.success?.('Inquiry deleted successfully');
+        toast.showSuccess('Inquiry deleted successfully');
       }
     } catch (err) {
       console.error('Failed to delete inquiry:', err);
-      toast?.error?.(err.response?.data?.message || 'Failed to delete inquiry');
+      toast.showError(err.response?.data?.message || 'Failed to delete inquiry');
     } finally {
       setDeletingId(null);
     }

@@ -723,7 +723,11 @@ export default function AdminVendorDetails() {
                                     <p><span className="font-semibold text-gray-500">Travel Rate:</span> <span className="font-bold text-gray-700">Platform Standard</span></p>
                                 </div>
 
-                                {(allCities.length > 0 || allZones.length > 0) && (
+                                {(allCities.length > 0 || allZones.length > 0) && (() => {
+                                    const filteredCityZones = selectedCityId
+                                        ? allZones.filter((z) => (z.cityId?._id || z.cityId) === selectedCityId)
+                                        : [];
+                                    return (
                                     <div className="pt-2 border-t border-gray-100 space-y-2.5">
                                         {allCities.length > 0 && (
                                             <div>
@@ -732,7 +736,17 @@ export default function AdminVendorDetails() {
                                                 </label>
                                                 <select
                                                     value={selectedCityId}
-                                                    onChange={(e) => setSelectedCityId(e.target.value)}
+                                                    onChange={(e) => {
+                                                        const nextCityId = e.target.value;
+                                                        setSelectedCityId(nextCityId);
+                                                        const validIds = new Set(
+                                                            allZones
+                                                                .filter((z) => (z.cityId?._id || z.cityId) === nextCityId)
+                                                                .map((z) => z._id)
+                                                        );
+                                                        setSelectedPrimaryZone((prev) => (validIds.has(prev) ? prev : ""));
+                                                        setSelectedAdditionalZones((prev) => prev.filter((id) => validIds.has(id)));
+                                                    }}
                                                     className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs bg-white"
                                                 >
                                                     <option value="">-- No City Assigned --</option>
@@ -757,7 +771,7 @@ export default function AdminVendorDetails() {
                                             </label>
                                         )}
 
-                                        {allZones.length > 0 && (
+                                        {filteredCityZones.length > 0 && (
                                             <div>
                                                 <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
                                                     Primary Zone
@@ -772,7 +786,7 @@ export default function AdminVendorDetails() {
                                                     className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs bg-white"
                                                 >
                                                     <option value="">-- Select Primary Zone --</option>
-                                                    {allZones.map(z => (
+                                                    {filteredCityZones.map(z => (
                                                         <option key={z._id} value={z._id}>
                                                             {z.displayName || z.name} {!z.isActive ? '(Inactive)' : z.pausedReason ? `(Paused: ${z.pausedReason})` : ''}
                                                         </option>
@@ -781,13 +795,13 @@ export default function AdminVendorDetails() {
                                             </div>
                                         )}
 
-                                        {allZones.some(z => z._id !== selectedPrimaryZone) && (
+                                        {filteredCityZones.some(z => z._id !== selectedPrimaryZone) && (
                                             <div>
                                                 <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
                                                     Additional Zones (Neighboring Coverage)
                                                 </label>
                                                 <div className="max-h-32 overflow-y-auto rounded-lg border border-gray-200 p-2 space-y-1 bg-gray-50/50">
-                                                    {allZones
+                                                    {filteredCityZones
                                                         .filter(z => z._id !== selectedPrimaryZone)
                                                         .map(z => {
                                                             const checked = selectedAdditionalZones.includes(z._id);
@@ -845,7 +859,8 @@ export default function AdminVendorDetails() {
                                             {savingZones ? "Saving..." : "Save Coverage Assignment"}
                                         </button>
                                     </div>
-                                )}
+                                    );
+                                })()}
                             </div>
                         </div>
                     </div>
@@ -1030,6 +1045,46 @@ export default function AdminVendorDetails() {
                                     </div>
                                 ) : <p className="text-xs text-gray-500 italic">No training certificates</p>}
                             </div>
+
+                            {/* Additional Uploaded Equipment & Compliance Documents */}
+                            {(vendor.documents?.equipmentPhoto || vendor.documents?.sampleReport || vendor.documents?.professionalMembership || vendor.documents?.registrationCertificate) && (
+                                <div className="pt-3 border-t border-gray-100 space-y-3">
+                                    <p className="text-sm font-semibold">Additional Compliance & Equipment Docs</p>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        {[
+                                            { label: "Equipment Photo", doc: vendor.documents?.equipmentPhoto },
+                                            { label: "Sample Report", doc: vendor.documents?.sampleReport },
+                                            { label: "Professional Membership", doc: vendor.documents?.professionalMembership },
+                                            { label: "Registration Certificate", doc: vendor.documents?.registrationCertificate }
+                                        ]
+                                            .filter((item) => item.doc?.url)
+                                            .map((item) => {
+                                                const isPdf = item.doc.url.toLowerCase().includes('.pdf');
+                                                return (
+                                                    <a key={item.label} href={item.doc.url} target="_blank" rel="noopener noreferrer" className="block group">
+                                                        <div className="relative rounded-lg overflow-hidden border border-gray-200 bg-gray-50">
+                                                            {isPdf ? (
+                                                                <div className="w-full h-24 flex flex-col items-center justify-center text-xs font-semibold text-blue-700 p-2 text-center">
+                                                                    <IoDocumentTextOutline className="text-2xl mb-1" />
+                                                                    Open PDF
+                                                                </div>
+                                                            ) : (
+                                                                <img
+                                                                    src={item.doc.url}
+                                                                    alt={item.label}
+                                                                    className="w-full h-24 object-cover"
+                                                                />
+                                                            )}
+                                                            <div className="bg-black/65 px-2 py-1">
+                                                                <p className="text-[10px] text-white truncate text-center">{item.label}</p>
+                                                            </div>
+                                                        </div>
+                                                    </a>
+                                                );
+                                            })}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>

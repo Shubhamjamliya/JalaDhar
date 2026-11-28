@@ -9,7 +9,19 @@ const vendorDocumentSchema = new mongoose.Schema({
   },
   documentType: {
     type: String,
-    enum: ['AADHAR', 'PAN', 'CERTIFICATE', 'CHEQUE', 'PROFILE_PICTURE', 'GROUNDWATER_REG', 'TRAINING_CERTIFICATE'],
+    enum: [
+      'AADHAR',
+      'PAN',
+      'CERTIFICATE',
+      'CHEQUE',
+      'PROFILE_PICTURE',
+      'GROUNDWATER_REG',
+      'TRAINING_CERTIFICATE',
+      'EQUIPMENT_PHOTO',
+      'SAMPLE_REPORT',
+      'PROFESSIONAL_MEMBERSHIP',
+      'REGISTRATION_CERTIFICATE'
+    ],
     required: [true, 'Document type is required'],
     index: true
   },

@@ -241,3 +241,61 @@ export function saveUserLocation(locationObj) {
     // Ignore storage errors
   }
 }
+
+/**
+ * Extract city/state from address_components, query detectZoneFn, and return
+ * an enriched location object with zone and area-availability metadata.
+ */
+export async function detectZoneForLocation(baseLocation, addressComponents, detectZoneFn) {
+  const comps = Array.isArray(addressComponents)
+    ? extractAddressComponents(addressComponents)
+    : (addressComponents || {});
+  const city = comps.city || comps.district || baseLocation?.city || null;
+  const district = comps.district || baseLocation?.district || null;
+  const state = comps.state || baseLocation?.state || null;
+
+  const enriched = {
+    ...baseLocation,
+    city,
+    district,
+    state,
+    zoneId: baseLocation?.zoneId ?? null,
+    zoneName: baseLocation?.zoneName ?? null,
+    serviceStatus: baseLocation?.serviceStatus ?? null,
+    areaDisabled: false,
+    disabledScope: null,
+    unavailableMessage: null,
+    strictZoneEnforcement: false,
+    activeStates: [],
+  };
+
+  if (typeof detectZoneFn === 'function' && isValidLatLng(enriched.lat, enriched.lng)) {
+    try {
+      const zoneRes = await detectZoneFn(enriched.lat, enriched.lng, {
+        city: city || '',
+        state: state || '',
+      });
+      if (zoneRes?.success && zoneRes.data) {
+        const z = zoneRes.data.zone;
+        enriched.zoneId = z?._id || null;
+        enriched.zoneName = z?.displayName || z?.name || null;
+        if (!enriched.district && (z?.district || z?.city)) {
+          enriched.district = z.district || z.city;
+        }
+        if (!enriched.state && z?.state) {
+          enriched.state = z.state;
+        }
+        enriched.serviceStatus = zoneRes.data.status || null;
+        enriched.areaDisabled = Boolean(zoneRes.data.areaDisabled);
+        enriched.disabledScope = zoneRes.data.disabledScope || null;
+        enriched.unavailableMessage = zoneRes.data.unavailableMessage || null;
+        enriched.strictZoneEnforcement = Boolean(zoneRes.data.strictZoneEnforcement);
+        enriched.activeStates = zoneRes.data.activeStates || [];
+      }
+    } catch {
+      // Non-blocking zone detection
+    }
+  }
+
+  return enriched;
+}

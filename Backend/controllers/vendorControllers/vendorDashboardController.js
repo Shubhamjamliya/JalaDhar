@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Booking = require('../../models/Booking');
 const Vendor = require('../../models/Vendor');
 const Service = require('../../models/Service');
@@ -11,6 +12,9 @@ const { sanitizeBookingForVendor } = require('../bookingControllers/vendorBookin
 const getDashboardStats = async (req, res) => {
   try {
     const vendorId = req.userId;
+    const vendorObjectId = mongoose.Types.ObjectId.isValid(vendorId)
+      ? new mongoose.Types.ObjectId(vendorId)
+      : vendorId;
 
     // Get today's date range
     const today = new Date();
@@ -47,7 +51,7 @@ const getDashboardStats = async (req, res) => {
       Booking.aggregate([
         {
           $match: {
-            vendor: vendorId,
+            vendor: vendorObjectId,
             status: BOOKING_STATUS.COMPLETED,
             'payment.status': 'SUCCESS'
           }
@@ -55,22 +59,22 @@ const getDashboardStats = async (req, res) => {
         {
           $group: {
             _id: null,
-            total: { $sum: '$payment.amount' }
+            total: { $sum: { $ifNull: ['$payment.vendorWalletPayments.totalVendorPayment', '$payment.totalAmount'] } }
           }
         }
       ]),
       Booking.aggregate([
         {
           $match: {
-            vendor: vendorId,
-            status: { $in: [BOOKING_STATUS.ACCEPTED, BOOKING_STATUS.VISITED, BOOKING_STATUS.COMPLETED] },
-            'payment.status': 'PENDING'
+            vendor: vendorObjectId,
+            status: { $in: [BOOKING_STATUS.ACCEPTED, BOOKING_STATUS.EN_ROUTE, BOOKING_STATUS.VISITED, BOOKING_STATUS.COMPLETED] },
+            'payment.status': { $in: ['PENDING', 'PARTIAL'] }
           }
         },
         {
           $group: {
             _id: null,
-            total: { $sum: '$payment.amount' }
+            total: { $sum: { $ifNull: ['$payment.vendorWalletPayments.totalVendorPayment', '$payment.totalAmount'] } }
           }
         }
       ]),
@@ -102,7 +106,7 @@ const getDashboardStats = async (req, res) => {
       .populate('service', 'name machineType price')
       .sort({ createdAt: -1 })
       .limit(10)
-      .select('status scheduledDate scheduledTime address user service');
+      .select('status scheduledDate scheduledTime payment address user service');
 
     res.json({
       success: true,

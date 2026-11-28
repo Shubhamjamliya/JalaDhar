@@ -134,12 +134,44 @@ const getProfile = async (req, res) => {
           uploadedAt: doc.uploadedAt,
           name: doc.name || doc.certificateName
         });
+      } else if (doc.documentType === 'EQUIPMENT_PHOTO') {
+        formattedDocuments.equipmentPhoto = {
+          url: doc.url,
+          publicId: doc.publicId,
+          uploadedAt: doc.uploadedAt,
+          name: doc.name,
+          status: doc.status
+        };
+      } else if (doc.documentType === 'SAMPLE_REPORT') {
+        formattedDocuments.sampleReport = {
+          url: doc.url,
+          publicId: doc.publicId,
+          uploadedAt: doc.uploadedAt,
+          name: doc.name,
+          status: doc.status
+        };
+      } else if (doc.documentType === 'PROFESSIONAL_MEMBERSHIP') {
+        formattedDocuments.professionalMembership = {
+          url: doc.url,
+          publicId: doc.publicId,
+          uploadedAt: doc.uploadedAt,
+          name: doc.name,
+          status: doc.status
+        };
+      } else if (doc.documentType === 'REGISTRATION_CERTIFICATE') {
+        formattedDocuments.registrationCertificate = {
+          url: doc.url,
+          publicId: doc.publicId,
+          uploadedAt: doc.uploadedAt,
+          name: doc.name,
+          status: doc.status
+        };
       }
     });
 
     // Check embedded documents on vendor model (for legacy / signup fallback)
     if (vendor.documents && typeof vendor.documents === 'object') {
-      ['profilePicture', 'aadharCard', 'panCard', 'cancelledCheque', 'groundwaterRegDetails', 'certificates', 'trainingCertificates'].forEach(k => {
+      ['profilePicture', 'aadharCard', 'panCard', 'cancelledCheque', 'groundwaterRegDetails', 'certificates', 'trainingCertificates', 'equipmentPhoto', 'sampleReport', 'professionalMembership', 'registrationCertificate'].forEach(k => {
         if (!formattedDocuments[k] && vendor.documents[k]) {
           formattedDocuments[k] = vendor.documents[k];
         }
@@ -344,19 +376,29 @@ const updateProfile = async (req, res) => {
       req.body.additionalZoneIds !== undefined
     ) {
       const { extractLatLng } = require('../../utils/geoZoneUtils');
-      const { isPointInZone, detectZoneForPoint, getZoneEnforcementStatus, getEffectiveActiveZoneById } = require('../../services/zoneService');
+      const {
+        isPointInZone,
+        detectZoneForPoint,
+        getZoneEnforcementStatus,
+        getEffectiveActiveZoneById,
+        checkAreaAvailability,
+        validateActiveCityAndState
+      } = require('../../services/zoneService');
       const coords = extractLatLng(vendor.address?.coordinates);
       const enforcement = await getZoneEnforcementStatus();
+      let cityChanged = false;
 
       if (req.body.cityId !== undefined) {
         if (!req.body.cityId) {
+          cityChanged = Boolean(vendor.cityId);
           vendor.cityId = null;
-        } else if (mongoose.Types.ObjectId.isValid(req.body.cityId)) {
-          const City = require('../../models/City');
-          const cityDoc = await City.findOne({ _id: req.body.cityId, isActive: true }).lean();
-          if (!cityDoc) {
-            return res.status(400).json({ success: false, message: 'Selected operating city is inactive or not found' });
+        } else {
+          const cityCheck = await validateActiveCityAndState(req.body.cityId);
+          if (!cityCheck.valid) {
+            return res.status(400).json({ success: false, message: cityCheck.message });
           }
+          const { cityDoc } = cityCheck;
+          cityChanged = String(vendor.cityId || '') !== String(cityDoc._id);
           vendor.cityId = cityDoc._id;
           vendor.stateId = cityDoc.stateId || vendor.stateId || null;
           if (!vendor.address) vendor.address = {};
@@ -365,11 +407,34 @@ const updateProfile = async (req, res) => {
         }
       }
 
-      if (req.body.coverAllCityZones !== undefined) {
-        vendor.coverAllCityZones = Boolean(req.body.coverAllCityZones);
+      if (cityChanged && !req.body.zoneId) {
+        vendor.zoneId = null;
       }
 
-      if (req.body.zoneId) {
+      if (!vendor.cityId) {
+        const areaCheck = await checkAreaAvailability({
+          state: vendor.state || vendor.address?.state || '',
+          city: vendor.address?.city || vendor.district || '',
+          lat: coords?.lat,
+          lng: coords?.lng
+        });
+        if (areaCheck.blocked) {
+          return res.status(400).json({
+            success: false,
+            areaDisabled: true,
+            disabledScope: areaCheck.scope,
+            message: areaCheck.unavailableMessage
+          });
+        }
+      }
+
+      if (req.body.coverAllCityZones !== undefined) {
+        vendor.coverAllCityZones = req.body.coverAllCityZones === true || req.body.coverAllCityZones === 'true';
+      }
+
+      if (req.body.zoneId === null || req.body.zoneId === '') {
+        vendor.zoneId = null;
+      } else if (req.body.zoneId) {
         if (!coords) {
           return res.status(400).json({
             success: false,
@@ -389,12 +454,24 @@ const updateProfile = async (req, res) => {
             message: `Your address coordinates lie outside the "${zoneCheck.zone.displayName || zoneCheck.zone.name}" service zone`
           });
         }
+        if (
+          vendor.cityId &&
+          zoneCheck.zone.cityId &&
+          String(vendor.cityId) !== String(zoneCheck.zone.cityId)
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'Selected service zone does not belong to your selected operating city'
+          });
+        }
         vendor.zoneId = zoneCheck.zone._id;
+        if (!vendor.cityId && zoneCheck.zone.cityId) vendor.cityId = zoneCheck.zone.cityId;
+        if (!vendor.stateId && zoneCheck.zone.stateId) vendor.stateId = zoneCheck.zone.stateId;
       } else if (req.body.address !== undefined && coords && enforcement.hasActiveZones) {
         const detection = await detectZoneForPoint(coords.lat, coords.lng);
         if (detection.zone) {
           vendor.zoneId = detection.zone._id;
-        } else if (enforcement.strictZoneEnforcement) {
+        } else if (enforcement.strictZoneEnforcement && !vendor.cityId) {
           return res.status(400).json({
             success: false,
             message: 'Updated business coordinates lie outside all active service zones'
@@ -402,8 +479,33 @@ const updateProfile = async (req, res) => {
         }
       }
 
+      if (vendor.cityId && vendor.coverAllCityZones === false && !vendor.zoneId) {
+        const Zone = require('../../models/Zone');
+        const cityZoneCount = await Zone.countDocuments({ cityId: vendor.cityId, isActive: true });
+        if (cityZoneCount > 1) {
+          return res.status(400).json({
+            success: false,
+            message: 'Please select a primary service zone or enable serving all active zones in this city'
+          });
+        }
+      }
+
+      if (vendor.cityId || vendor.zoneId) {
+        vendor.coverageStatus = 'ACTIVE_CITY';
+      } else if (vendor.coverageStatus !== 'WAITLISTED_CITY') {
+        vendor.coverageStatus = 'UNASSIGNED';
+      }
+
       if (req.body.additionalZoneIds !== undefined) {
-        const rawExtra = Array.isArray(req.body.additionalZoneIds) ? req.body.additionalZoneIds : [];
+        let rawExtra = req.body.additionalZoneIds;
+        if (typeof rawExtra === 'string') {
+          try {
+            rawExtra = JSON.parse(rawExtra);
+          } catch (e) {
+            rawExtra = rawExtra.split(',').map((s) => s.trim()).filter(Boolean);
+          }
+        }
+        rawExtra = Array.isArray(rawExtra) ? rawExtra : [];
         const primaryStr = vendor.zoneId ? vendor.zoneId.toString() : null;
         const validExtras = [];
         for (const zId of rawExtra) {
@@ -414,6 +516,85 @@ const updateProfile = async (req, res) => {
           }
         }
         vendor.additionalZoneIds = validExtras;
+      }
+    }
+
+    // Parse and validate bankDetails BEFORE saving vendor to avoid partial profile saves on invalid bank input
+    let parsedBankDetailsData = null;
+    if (req.body.bankDetails !== undefined || req.body['bankDetails[accountHolderName]'] !== undefined || req.body.accountNumber !== undefined) {
+      if (typeof req.body.bankDetails === 'string') {
+        try {
+          parsedBankDetailsData = JSON.parse(req.body.bankDetails);
+        } catch (e) {
+          parsedBankDetailsData = null;
+        }
+      } else if (typeof req.body.bankDetails === 'object') {
+        parsedBankDetailsData = req.body.bankDetails;
+      }
+
+      if (!parsedBankDetailsData) {
+        const holder = req.body['bankDetails[accountHolderName]'] || req.body['bankDetails.accountHolderName'] || req.body.accountHolderName;
+        const num = req.body['bankDetails[accountNumber]'] || req.body['bankDetails.accountNumber'] || req.body.accountNumber;
+        const ifsc = req.body['bankDetails[ifscCode]'] || req.body['bankDetails.ifscCode'] || req.body.ifscCode;
+        const bank = req.body['bankDetails[bankName]'] || req.body['bankDetails.bankName'] || req.body.bankName;
+        const branch = req.body['bankDetails[branchName]'] || req.body['bankDetails.branchName'] || req.body.branchName;
+        if (holder && num && ifsc && bank) {
+          parsedBankDetailsData = {
+            accountHolderName: holder,
+            accountNumber: num,
+            ifscCode: ifsc,
+            bankName: bank,
+            branchName: branch || null
+          };
+        }
+      }
+
+      if (parsedBankDetailsData && parsedBankDetailsData.accountNumber) {
+        const accCheck = validateAccountNumber(parsedBankDetailsData.accountNumber);
+        if (!accCheck.isValid) {
+          return res.status(400).json({ success: false, message: accCheck.message });
+        }
+        const ifscCheck = validateIFSC(parsedBankDetailsData.ifscCode);
+        if (!ifscCheck.isValid) {
+          return res.status(400).json({ success: false, message: ifscCheck.message });
+        }
+        parsedBankDetailsData.accountNumber = accCheck.sanitized;
+        parsedBankDetailsData.ifscCode = ifscCheck.sanitized;
+      }
+    }
+
+    let parsedAdditionalAccounts = undefined;
+    if (req.body.additionalAccounts !== undefined) {
+      let rawAdditional = req.body.additionalAccounts;
+      if (typeof rawAdditional === 'string') {
+        try {
+          rawAdditional = JSON.parse(rawAdditional);
+        } catch {
+          rawAdditional = [];
+        }
+      }
+      if (Array.isArray(rawAdditional)) {
+        parsedAdditionalAccounts = [];
+        for (const acc of rawAdditional) {
+          if (!acc?.accountNumber) continue;
+          const accCheck = validateAccountNumber(acc.accountNumber);
+          if (!accCheck.isValid) {
+            return res.status(400).json({ success: false, message: accCheck.message });
+          }
+          const ifscCheck = validateIFSC(acc.ifscCode);
+          if (!ifscCheck.isValid) {
+            return res.status(400).json({ success: false, message: ifscCheck.message });
+          }
+          parsedAdditionalAccounts.push({
+            id: acc.id || String(Date.now()),
+            accountHolderName: acc.accountHolderName || '',
+            accountNumber: accCheck.sanitized,
+            ifscCode: ifscCheck.sanitized,
+            bankName: acc.bankName || '',
+            branchName: acc.branchName || null,
+            isVerified: Boolean(acc.isVerified)
+          });
+        }
       }
     }
 
@@ -442,85 +623,55 @@ const updateProfile = async (req, res) => {
       console.warn('Could not sync Service collection with vendor profile:', syncErr.message);
     }
 
-    // Handle bank details update separately
-    if (req.body.bankDetails !== undefined || req.body['bankDetails[accountHolderName]'] !== undefined || req.body.accountNumber !== undefined) {
-      let bankDetailsData = null;
-      if (typeof req.body.bankDetails === 'string') {
-        try {
-          bankDetailsData = JSON.parse(req.body.bankDetails);
-        } catch (e) {
-          bankDetailsData = null;
-        }
-      } else if (typeof req.body.bankDetails === 'object') {
-        bankDetailsData = req.body.bankDetails;
-      }
+    // Persist validated bank details + optional additional accounts
+    let savedBankDetails = null;
+    if ((parsedBankDetailsData && parsedBankDetailsData.accountNumber) || parsedAdditionalAccounts !== undefined) {
+      let bankDetails = await VendorBankDetails.findOne({ vendor: vendorId });
 
-      if (!bankDetailsData) {
-        const holder = req.body['bankDetails[accountHolderName]'] || req.body['bankDetails.accountHolderName'] || req.body.accountHolderName;
-        const num = req.body['bankDetails[accountNumber]'] || req.body['bankDetails.accountNumber'] || req.body.accountNumber;
-        const ifsc = req.body['bankDetails[ifscCode]'] || req.body['bankDetails.ifscCode'] || req.body.ifscCode;
-        const bank = req.body['bankDetails[bankName]'] || req.body['bankDetails.bankName'] || req.body.bankName;
-        const branch = req.body['bankDetails[branchName]'] || req.body['bankDetails.branchName'] || req.body.branchName;
-        if (holder && num && ifsc && bank) {
-          bankDetailsData = {
-            accountHolderName: holder,
-            accountNumber: num,
-            ifscCode: ifsc,
-            bankName: bank,
-            branchName: branch || null
-          };
-        }
-      }
-
-      if (bankDetailsData && bankDetailsData.accountNumber) {
-        const accCheck = validateAccountNumber(bankDetailsData.accountNumber);
-        if (!accCheck.isValid) {
-          return res.status(400).json({ success: false, message: accCheck.message });
-        }
-        const ifscCheck = validateIFSC(bankDetailsData.ifscCode);
-        if (!ifscCheck.isValid) {
-          return res.status(400).json({ success: false, message: ifscCheck.message });
-        }
-        bankDetailsData.accountNumber = accCheck.sanitized;
-        bankDetailsData.ifscCode = ifscCheck.sanitized;
-
-        // Find existing bank details or create new
-        let bankDetails = await VendorBankDetails.findOne({ vendor: vendorId });
-
-        if (bankDetails) {
-          // Store previous account number for audit
+      if (bankDetails) {
+        if (parsedBankDetailsData && parsedBankDetailsData.accountNumber) {
           bankDetails.previousAccountNumber = bankDetails.accountNumber;
-          bankDetails.accountHolderName = bankDetailsData.accountHolderName;
-          bankDetails.accountNumber = bankDetailsData.accountNumber;
-          bankDetails.ifscCode = bankDetailsData.ifscCode ? bankDetailsData.ifscCode.toUpperCase() : bankDetails.ifscCode;
-          bankDetails.bankName = bankDetailsData.bankName;
-          bankDetails.branchName = bankDetailsData.branchName || null;
-          bankDetails.isActive = true;
-          bankDetails.updatedBy = vendorId;
-          await bankDetails.save();
-        } else {
-          // Create new bank details
-          bankDetails = await VendorBankDetails.create({
-            vendor: vendorId,
-            accountHolderName: bankDetailsData.accountHolderName,
-            accountNumber: bankDetailsData.accountNumber,
-            ifscCode: bankDetailsData.ifscCode ? bankDetailsData.ifscCode.toUpperCase() : '',
-            bankName: bankDetailsData.bankName,
-            branchName: bankDetailsData.branchName || null,
-            isActive: true,
-            isVerified: false,
-            updatedBy: vendorId
-          });
+          bankDetails.accountHolderName = parsedBankDetailsData.accountHolderName;
+          bankDetails.accountNumber = parsedBankDetailsData.accountNumber;
+          bankDetails.ifscCode = parsedBankDetailsData.ifscCode ? parsedBankDetailsData.ifscCode.toUpperCase() : bankDetails.ifscCode;
+          bankDetails.bankName = parsedBankDetailsData.bankName;
+          bankDetails.branchName = parsedBankDetailsData.branchName || null;
         }
-        vendor.bankDetails = bankDetails;
+        if (parsedAdditionalAccounts !== undefined) {
+          bankDetails.additionalAccounts = parsedAdditionalAccounts;
+        }
+        bankDetails.isActive = true;
+        bankDetails.updatedBy = vendorId;
+        await bankDetails.save();
+      } else if (parsedBankDetailsData && parsedBankDetailsData.accountNumber) {
+        bankDetails = await VendorBankDetails.create({
+          vendor: vendorId,
+          accountHolderName: parsedBankDetailsData.accountHolderName,
+          accountNumber: parsedBankDetailsData.accountNumber,
+          ifscCode: parsedBankDetailsData.ifscCode ? parsedBankDetailsData.ifscCode.toUpperCase() : '',
+          bankName: parsedBankDetailsData.bankName,
+          branchName: parsedBankDetailsData.branchName || null,
+          additionalAccounts: parsedAdditionalAccounts || [],
+          isActive: true,
+          isVerified: false,
+          updatedBy: vendorId
+        });
       }
+      if (bankDetails) {
+        savedBankDetails = bankDetails.toObject ? bankDetails.toObject() : bankDetails;
+      }
+    }
+
+    const vendorResponse = vendor.toObject();
+    if (savedBankDetails) {
+      vendorResponse.bankDetails = savedBankDetails;
     }
 
     res.json({
       success: true,
       message: 'Profile updated successfully',
       data: {
-        vendor
+        vendor: vendorResponse
       }
     });
   } catch (error) {
@@ -581,6 +732,9 @@ const uploadProfilePicture = async (req, res) => {
       status: existingProfilePic?.status || 'PENDING', // Keep previous status if exists
       version: existingProfilePic ? existingProfilePic.version + 1 : 1
     });
+
+    vendor.profilePicture = profilePictureDoc.url;
+    await vendor.save();
 
     res.json({
       success: true,
@@ -847,10 +1001,119 @@ const toggleOnlineStatus = async (req, res) => {
   }
 };
 
+/**
+ * Upload or replace a KYC document (used when MORE_DOCS_NEEDED or updating docs)
+ * POST /api/vendors/documents
+ */
+const uploadKycDocument = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select a document file to upload'
+      });
+    }
+
+    const rawType = String(req.body.documentType || '').trim().toUpperCase();
+    const allowedTypes = [
+      'AADHAR',
+      'PAN',
+      'CERTIFICATE',
+      'CHEQUE',
+      'GROUNDWATER_REG',
+      'TRAINING_CERTIFICATE',
+      'EQUIPMENT_PHOTO',
+      'SAMPLE_REPORT',
+      'PROFESSIONAL_MEMBERSHIP',
+      'REGISTRATION_CERTIFICATE'
+    ];
+    if (!allowedTypes.includes(rawType)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid document type specified'
+      });
+    }
+
+    const vendor = await Vendor.findById(req.userId);
+    if (!vendor) {
+      return res.status(404).json({
+        success: false,
+        message: 'Vendor not found'
+      });
+    }
+
+    const folderMap = {
+      AADHAR: 'vendor-documents/aadhar',
+      PAN: 'vendor-documents/pan',
+      CHEQUE: 'vendor-documents/cheque',
+      CERTIFICATE: 'vendor-documents/certificates',
+      GROUNDWATER_REG: 'vendor-documents/groundwater',
+      TRAINING_CERTIFICATE: 'vendor-documents/training',
+      EQUIPMENT_PHOTO: 'vendor-documents/equipment',
+      SAMPLE_REPORT: 'vendor-documents/sample-reports',
+      PROFESSIONAL_MEMBERSHIP: 'vendor-documents/memberships',
+      REGISTRATION_CERTIFICATE: 'vendor-documents/registrations'
+    };
+
+    const existingDoc = await VendorDocument.findOne({
+      vendor: req.userId,
+      documentType: rawType,
+      isActive: true
+    });
+
+    if (existingDoc && existingDoc.publicId && rawType !== 'CERTIFICATE' && rawType !== 'TRAINING_CERTIFICATE' && rawType !== 'AADHAR') {
+      try {
+        const resType = existingDoc.url?.toLowerCase().includes('.pdf') ? 'raw' : 'image';
+        await deleteFromCloudinary(existingDoc.publicId, { resource_type: resType });
+      } catch (delErr) {
+        console.warn('Could not delete previous KYC document from Cloudinary:', delErr.message);
+      }
+      existingDoc.isActive = false;
+      await existingDoc.save();
+    }
+
+    const result = await uploadToCloudinary(
+      req.file.buffer,
+      folderMap[rawType] || 'vendor-documents',
+      { resource_type: 'auto' }
+    );
+
+    const newDoc = await VendorDocument.create({
+      vendor: req.userId,
+      documentType: rawType,
+      url: result.secure_url,
+      publicId: result.public_id,
+      name: req.body.name || req.file.originalname,
+      uploadedAt: new Date(),
+      status: 'PENDING',
+      version: existingDoc ? existingDoc.version + 1 : 1
+    });
+
+    if (vendor.verificationStatus === 'MORE_DOCS_NEEDED') {
+      vendor.verificationStatus = 'APPLICATION_SUBMITTED';
+      await vendor.save();
+    }
+
+    res.json({
+      success: true,
+      message: 'Document uploaded successfully and submitted for verification',
+      data: { document: newDoc }
+    });
+  } catch (error) {
+    console.error('Upload KYC document error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to upload document',
+      error: error.message
+    });
+  }
+};
+
 module.exports = {
   getProfile,
   updateProfile,
   uploadProfilePicture,
+  uploadKycDocument,
   uploadGalleryImages,
   deleteGalleryImage,
   getPaymentStatus,

@@ -42,6 +42,7 @@ const notificationSchema = new mongoose.Schema({
       // Payment
       'PAYMENT_ADVANCE_SUCCESS',
       'PAYMENT_REMAINING_SUCCESS',
+      'FINAL_PAYMENT_DUE',
       'PAYMENT_FAILED',
       'PAYMENT_REFUNDED',
       'PAYMENT_RECEIVED',
@@ -112,6 +113,10 @@ const notificationSchema = new mongoose.Schema({
   },
   readAt: {
     type: Date,
+    default: null
+  },
+  actionUrl: {
+    type: String,
     default: null
   },
   metadata: {

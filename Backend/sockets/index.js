@@ -99,42 +99,62 @@ const initializeSocket = (server) => {
     socket.join(`${socket.userModel.toLowerCase()}_${socket.userId}`);
     console.log(`[Socket] User ${socket.userId} joined rooms: ${room}, ${socket.userId}, ${socket.userModel}_${socket.userId}`);
 
-    // Handle joining booking tracking room
-    socket.on('join_booking_tracking', (bookingId) => {
-      socket.join(`booking_${bookingId}`);
-      console.log(`[Socket] Socket ${socket.id} joined tracking room: booking_${bookingId}`);
+    // Handle joining booking tracking room (verify caller is participant or admin)
+    socket.on('join_booking_tracking', async (bookingId) => {
+      if (!bookingId || !socket.userId) return;
+      try {
+        const roleUpper = String(socket.userRole || '').toUpperCase();
+        const isAdminSocket = roleUpper === 'ADMIN' || roleUpper.endsWith('_ADMIN');
+        if (!isAdminSocket) {
+          const booking = await Booking.findById(bookingId).select('user vendor').lean();
+          if (!booking) return;
+          const uid = socket.userId.toString();
+          if (booking.user?.toString() !== uid && booking.vendor?.toString() !== uid) {
+            return;
+          }
+        }
+        socket.join(`booking_${bookingId}`);
+        console.log(`[Socket] Socket ${socket.id} joined tracking room: booking_${bookingId}`);
+      } catch (err) {
+        console.error('[Socket] join_booking_tracking auth check error:', err.message);
+      }
     });
 
-    // Handle live vendor/expert GPS location updates
-    socket.on('vendor_location_update', (data) => {
-      if (!data?.bookingId || !data?.lat || !data?.lng) return;
-      const lat = Number(data.lat);
-      const lng = Number(data.lng);
-      const speed = Number(data.speed) || 0;
-      const heading = Number(data.heading) || 0;
-      const now = new Date();
-
-      console.log(`[Socket] 📍 Live location for booking ${data.bookingId}: ${lat}, ${lng} (speed: ${speed}km/h)`);
-
-      const payload = {
-        bookingId: data.bookingId,
-        lat,
-        lng,
-        speed,
-        heading,
-        updatedAt: now,
-      };
-
-      // 1. Broadcast to the booking tracking room
-      socket.to(`booking_${data.bookingId}`).emit('expert_location_updated', payload);
-
-      // 2. Also notify the specific user if userId provided
-      if (data.userId) {
-        socket.to(`User_${data.userId}`).to(`user:${data.userId}`).emit('expert_location_updated', payload);
-      }
-
-      // 3. Persist to Booking in MongoDB (Enterprise State Hydration)
+    // Handle live vendor/expert GPS location updates (only assigned vendor may emit)
+    socket.on('vendor_location_update', async (data) => {
+      if (!data?.bookingId || !data?.lat || !data?.lng || !socket.userId) return;
       try {
+        const booking = await Booking.findById(data.bookingId).select('vendor user').lean();
+        if (!booking || booking.vendor?.toString() !== socket.userId.toString()) {
+          return;
+        }
+        const lat = Number(data.lat);
+        const lng = Number(data.lng);
+        const speed = Number(data.speed) || 0;
+        const heading = Number(data.heading) || 0;
+        const now = new Date();
+
+        console.log(`[Socket] 📍 Live location for booking ${data.bookingId}: ${lat}, ${lng} (speed: ${speed}km/h)`);
+
+        const payload = {
+          bookingId: data.bookingId,
+          lat,
+          lng,
+          speed,
+          heading,
+          updatedAt: now,
+        };
+
+        // 1. Broadcast to the booking tracking room
+        socket.to(`booking_${data.bookingId}`).emit('expert_location_updated', payload);
+
+        // 2. Also notify the booking's customer
+        const bookingUserId = booking.user?.toString() || data.userId;
+        if (bookingUserId) {
+          socket.to(`User_${bookingUserId}`).to(`user:${bookingUserId}`).emit('expert_location_updated', payload);
+        }
+
+        // 3. Persist to Booking in MongoDB (Enterprise State Hydration)
         Booking.findByIdAndUpdate(data.bookingId, {
           $set: {
             vendorLocation: {
@@ -158,8 +178,8 @@ const initializeSocket = (server) => {
             },
           }).exec().catch((vErr) => console.error('[Socket] Failed to update Vendor lastKnownLocation:', vErr.message));
         }
-      } catch (persistErr) {
-        console.error('[Socket] Error in location persistence:', persistErr.message);
+      } catch (err) {
+        console.error('[Socket] Error in location persistence:', err.message);
       }
     });
 
