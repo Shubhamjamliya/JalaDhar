@@ -64,10 +64,13 @@ export default function VendorLogin() {
         []
     );
 
-    const districtOptions = useMemo(
-        () => getDistrictsList(selectedState).map((d) => ({ label: d, value: d })),
-        [selectedState]
-    );
+    const districtOptions = useMemo(() => {
+        const list = getDistrictsList(selectedState);
+        if (selectedDistrict && !list.some((d) => d.toLowerCase() === selectedDistrict.toLowerCase())) {
+            return [{ label: selectedDistrict, value: selectedDistrict }, ...list.map((d) => ({ label: d, value: d }))];
+        }
+        return list.map((d) => ({ label: d, value: d }));
+    }, [selectedState, selectedDistrict]);
 
     const handlePhoneChange = (e) => {
         const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
@@ -206,7 +209,9 @@ export default function VendorLogin() {
                     }
                     if (detectedDistrict) {
                         const cleanDist = detectedDistrict.replace(/\s+district$/i, "").trim();
-                        setSelectedDistrict(cleanDist);
+                        const stateToCheck = detectedState ? (getStatesList().find((s) => s.toLowerCase() === detectedState.toLowerCase()) || selectedState) : selectedState;
+                        const matchedDist = getDistrictsList(stateToCheck).find((d) => d.toLowerCase() === cleanDist.toLowerCase());
+                        setSelectedDistrict(matchedDist || cleanDist);
                     }
                     if (addrLabel) setFormattedAddress(addrLabel);
 

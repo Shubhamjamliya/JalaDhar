@@ -288,10 +288,13 @@ export default function VendorCompleteProfile() {
         () => getStatesList().map((s) => ({ value: s, label: s })),
         []
     );
-    const districtOptions = useMemo(
-        () => getDistrictsList(form.state).map((d) => ({ value: d, label: d })),
-        [form.state]
-    );
+    const districtOptions = useMemo(() => {
+        const list = getDistrictsList(form.state);
+        if (form.district && !list.some((d) => d.toLowerCase() === form.district.toLowerCase())) {
+            return [{ value: form.district, label: form.district }, ...list.map((d) => ({ value: d, label: d }))];
+        }
+        return list.map((d) => ({ value: d, label: d }));
+    }, [form.state, form.district]);
     const cityOptions = useMemo(
         () => activeCities.map((c) => ({ value: String(c._id), label: `${c.name}${c.stateName ? `, ${c.stateName}` : ""}` })),
         [activeCities]

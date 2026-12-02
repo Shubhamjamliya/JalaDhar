@@ -47,7 +47,7 @@ const ACTION_URL_PRESETS = {
     USER: [
         { value: "/user/dashboard", label: "Farmer: Home Dashboard" },
         { value: "/user/request-service", label: "Farmer: Book a Groundwater Survey" },
-        { value: "/user/bookings", label: "Farmer: My Bookings" },
+        { value: "/user/my-bookings", label: "Farmer: My Bookings" },
         { value: "/user/profile", label: "Farmer: Profile" }
     ],
     BOTH: [

@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Vendor = require('../../models/Vendor');
 const VendorBankDetails = require('../../models/VendorBankDetails');
 const VendorDocument = require('../../models/VendorDocument');
+const City = require('../../models/City');
 const { validationResult } = require('express-validator');
 const { validateAccountNumber, validateIFSC } = require('../../utils/bankValidator');
 const { computeVendorProfileCompletion, getVendorCompletionSummary } = require('../../services/vendorOnboardingService');
@@ -239,7 +240,10 @@ const getProfile = async (req, res) => {
     }
 
     vendor.expertId = vendor.expertId || (vendor._id ? `EXP-${vendor._id.toString().slice(-6).toUpperCase()}` : null);
-    const profileCompletion = computeVendorProfileCompletion(vendor, bankDetails, documents);
+    const activeCitiesCount = await City.countDocuments({ isActive: true });
+    const profileCompletion = computeVendorProfileCompletion(vendor, bankDetails, documents, {
+      hasActiveCities: activeCitiesCount > 0
+    });
     vendor.profileCompletion = profileCompletion;
 
     res.json({

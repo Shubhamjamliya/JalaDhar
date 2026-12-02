@@ -89,14 +89,15 @@ const getAllVendors = async (req, res) => {
 
     // Live completed survey count + batch bank/document lookup for profileCompletion
     const vendorIds = vendors.map(v => v._id);
-    const [completedCounts, bankDetailsList, documentsList, incompleteCount] = await Promise.all([
+    const [completedCounts, bankDetailsList, documentsList, incompleteCount, activeCitiesCount] = await Promise.all([
       Booking.aggregate([
         { $match: { vendor: { $in: vendorIds }, status: 'COMPLETED' } },
         { $group: { _id: '$vendor', count: { $sum: 1 } } }
       ]),
       VendorBankDetails.find({ vendor: { $in: vendorIds }, isActive: { $ne: false } }).lean(),
       VendorDocument.find({ vendor: { $in: vendorIds }, isActive: { $ne: false } }).lean(),
-      Vendor.countDocuments({ verificationStatus: 'INCOMPLETE' })
+      Vendor.countDocuments({ verificationStatus: 'INCOMPLETE' }),
+      require('../../models/City').countDocuments({ isActive: true })
     ]);
 
     const completedMap = {};
@@ -124,7 +125,8 @@ const getAllVendors = async (req, res) => {
       doc.profileCompletion = computeVendorProfileCompletion(
         doc,
         bankMap[idStr] || null,
-        docsMap[idStr] || []
+        docsMap[idStr] || [],
+        { hasActiveCities: activeCitiesCount > 0 }
       );
       return doc;
     });

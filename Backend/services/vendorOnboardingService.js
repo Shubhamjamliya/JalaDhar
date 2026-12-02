@@ -1,6 +1,7 @@
 const Vendor = require('../models/Vendor');
 const VendorBankDetails = require('../models/VendorBankDetails');
 const VendorDocument = require('../models/VendorDocument');
+const City = require('../models/City');
 
 const hasText = (val) => Boolean(val && String(val).trim().length > 0);
 
@@ -8,7 +9,8 @@ const hasText = (val) => Boolean(val && String(val).trim().length > 0);
  * Pure computation of a vendor's onboarding/profile completion state.
  * Works identically for auth responses, profile updates, submit validation, and admin lead summaries.
  */
-function computeVendorProfileCompletion(vendor, bankDetails = null, documents = []) {
+function computeVendorProfileCompletion(vendor, bankDetails = null, documents = [], options = {}) {
+  const { hasActiveCities = true } = options;
   if (!vendor) {
     return {
       percentage: 0,
@@ -109,12 +111,14 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
   const addressMissing = [];
   if (!hasText(vendor.state)) addressMissing.push('State');
   if (!hasText(vendor.district) && !hasText(vendor.address?.city)) addressMissing.push('District / City');
-  const hasCoverageSelection = Boolean(
-    vendor.cityId ||
-    vendor.zoneId ||
-    vendor.coverageStatus === 'WAITLISTED_CITY' ||
-    hasText(vendor.requestedCity)
-  );
+  const hasCoverageSelection = !hasActiveCities
+    ? (hasText(vendor.state) && (hasText(vendor.district) || hasText(vendor.address?.city)))
+    : Boolean(
+        vendor.cityId ||
+        vendor.zoneId ||
+        vendor.coverageStatus === 'WAITLISTED_CITY' ||
+        hasText(vendor.requestedCity)
+      );
   if (!hasCoverageSelection) addressMissing.push('Operating City / Service Zone');
   if (!hasText(vendor.serviceRadius)) addressMissing.push('Service Radius');
   if (!hasText(vendor.willingToTravel)) {
@@ -153,14 +157,17 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
  * Loads vendor, bank details, and active documents from DB and computes profileCompletion.
  */
 async function getVendorCompletionSummary(vendorId) {
-  const [vendor, bankDetails, documents] = await Promise.all([
+  const [vendor, bankDetails, documents, activeCitiesCount] = await Promise.all([
     Vendor.findById(vendorId).lean(),
     VendorBankDetails.findOne({ vendor: vendorId, isActive: { $ne: false } }).lean(),
-    VendorDocument.find({ vendor: vendorId, isActive: { $ne: false } }).lean()
+    VendorDocument.find({ vendor: vendorId, isActive: { $ne: false } }).lean(),
+    City.countDocuments({ isActive: true })
   ]);
 
   if (!vendor) return null;
-  return computeVendorProfileCompletion(vendor, bankDetails, documents);
+  return computeVendorProfileCompletion(vendor, bankDetails, documents, {
+    hasActiveCities: activeCitiesCount > 0
+  });
 }
 
 module.exports = {
