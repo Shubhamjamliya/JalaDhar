@@ -1325,8 +1325,7 @@ export default function VendorSignup() {
                                             { value: "Hydrogeologist", label: "Hydrogeologist" },
                                             { value: "Geophysicist", label: "Geophysicist" },
                                             { value: "Earth Scientist", label: "Earth Scientist" },
-                                            { value: "Groundwater Professional", label: "Groundwater Professional" },
-                                            { value: "Devinor", label: "Devinor" }
+                                            { value: "Groundwater Professional", label: "Groundwater Professional" }
                                         ]}
                                         value={formData.designation}
                                         onChange={handleInputChange}

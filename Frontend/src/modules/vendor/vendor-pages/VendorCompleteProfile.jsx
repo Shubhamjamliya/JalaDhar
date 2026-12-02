@@ -54,8 +54,7 @@ const DESIGNATION_OPTIONS = [
     "Hydrogeologist",
     "Geophysicist",
     "Earth Scientist",
-    "Groundwater Professional",
-    "Devinor"
+    "Groundwater Professional"
 ].map((d) => ({ value: d, label: d }));
 
 const SERVICE_RADIUS_OPTIONS = [
@@ -157,7 +156,7 @@ export default function VendorCompleteProfile() {
         experience: "",
         experienceDetails: "",
         surveysCompleted: "",
-        equipment: "",
+        equipment: [""],
         customMachine: "",
         servicePrice: "",
         isGstRegistered: "",
@@ -216,7 +215,9 @@ export default function VendorCompleteProfile() {
             experience: v?.experience !== undefined && v?.experience !== null ? String(v.experience) : "",
             experienceDetails: v?.experienceDetails || "",
             surveysCompleted: v?.surveysCompleted !== undefined && v?.surveysCompleted !== null ? String(v.surveysCompleted) : "",
-            equipment: v?.machineType || "",
+            equipment: v?.machineType
+                ? v.machineType.split(",").map((item) => item.trim()).filter(Boolean)
+                : [""],
             servicePrice: v?.servicePrice !== undefined && v?.servicePrice !== null ? String(v.servicePrice) : "",
             isGstRegistered: v?.isGstRegistered || "",
             gstNumber: v?.gstNumber || "",
@@ -420,14 +421,15 @@ export default function VendorCompleteProfile() {
                 experienceDetails: form.experienceDetails.trim()
             };
         } else if (activeTab === "training") {
-            if (!form.equipment.trim()) { toast.showError("Enter the survey equipment you use"); return false; }
+            const equipmentList = form.equipment.map((item) => item.trim()).filter(Boolean);
+            if (equipmentList.length === 0) { toast.showError("Enter the survey equipment you use"); return false; }
             if (!form.servicePrice || Number(form.servicePrice) <= 0) {
                 toast.showError("Please enter a valid Survey Base Fee");
                 return false;
             }
 
             payload = {
-                machineType: form.equipment.trim(),
+                machineType: equipmentList.join(", "),
                 servicePrice: Number(form.servicePrice),
                 surveysCompleted: form.surveysCompleted ? Number(form.surveysCompleted) : 0
             };
@@ -885,13 +887,41 @@ export default function VendorCompleteProfile() {
 
                         <div>
                             <label className="block text-xs font-bold text-slate-600 mb-2">Survey Equipment Used *</label>
-                            <input
-                                type="text"
-                                placeholder="Type your equipment, separated by commas"
-                                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
-                                value={form.equipment}
-                                onChange={(e) => setForm((p) => ({ ...p, equipment: e.target.value }))}
-                            />
+                            <div className="space-y-2">
+                                {form.equipment.map((item, index) => (
+                                    <div key={index} className="flex gap-2">
+                                        <input
+                                            type="text"
+                                            placeholder={`Equipment ${index + 1}`}
+                                            className="flex-1 min-w-0 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                            value={item}
+                                            onChange={(e) =>
+                                                setForm((p) => ({
+                                                    ...p,
+                                                    equipment: p.equipment.map((x, i) => (i === index ? e.target.value : x))
+                                                }))
+                                            }
+                                        />
+                                        {form.equipment.length > 1 && (
+                                            <button
+                                                type="button"
+                                                aria-label={`Remove equipment ${index + 1}`}
+                                                onClick={() => setForm((p) => ({ ...p, equipment: p.equipment.filter((_, i) => i !== index) }))}
+                                                className="px-3 rounded-xl border border-slate-200 text-slate-500 text-sm font-bold cursor-pointer"
+                                            >
+                                                ✕
+                                            </button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setForm((p) => ({ ...p, equipment: [...p.equipment, ""] }))}
+                                className="mt-2 px-3.5 py-2 rounded-xl border border-[#0A84FF] text-[#0A84FF] text-xs font-extrabold cursor-pointer"
+                            >
+                                + Add More
+                            </button>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

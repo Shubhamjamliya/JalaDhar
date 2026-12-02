@@ -1394,7 +1394,7 @@ export default function VendorProfile() {
                                     onChange={(val) => setProfileData({ ...profileData, designation: val })}
                                     icon={IoBriefcaseOutline}
                                     type="select"
-                                    options={['Hydrogeologist', 'Geophysicist', 'Earth Scientist', 'Groundwater Professional', 'Devinor']}
+                                    options={['Hydrogeologist', 'Geophysicist', 'Earth Scientist', 'Groundwater Professional']}
                                 />
                                 <InfoField
                                     label="Gender"
@@ -2746,7 +2746,7 @@ export default function VendorProfile() {
                                             const gwDoc = vendor?.documents?.groundwaterRegDetails || (vendor?.documentsList || []).find(d => d.documentType === 'GROUNDWATER_REG') || null;
                                             const certs = vendor?.documents?.certificates || (vendor?.documentsList || []).filter(d => d.documentType === 'CERTIFICATE') || [];
                                             const trainings = vendor?.documents?.trainingCertificates || (vendor?.documentsList || []).filter(d => d.documentType === 'TRAINING_CERTIFICATE') || [];
-                                            return [aadharDoc, panDoc, chequeDoc, gwDoc, ...certs, ...trainings].filter(Boolean).length || 3;
+                                            return [aadharDoc, panDoc, chequeDoc, gwDoc, ...certs, ...trainings].filter(Boolean).length;
                                         })()} Files Attached
                                     </span>
                                 </div>
@@ -2820,6 +2820,7 @@ export default function VendorProfile() {
                                     return (
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                             <DocumentCard
+                                                verified={Boolean(vendor?.isApproved)}
                                                 title="Aadhar Card"
                                                 category="Mandatory KYC"
                                                 doc={{ ...(aadharDoc || {}), url: aadharUrl }}
@@ -2837,6 +2838,7 @@ export default function VendorProfile() {
                                                 }}
                                             />
                                             <DocumentCard
+                                                verified={Boolean(vendor?.isApproved)}
                                                 title="PAN Card"
                                                 category="Mandatory KYC"
                                                 doc={{ ...(panDoc || {}), url: panUrl }}
@@ -2854,6 +2856,7 @@ export default function VendorProfile() {
                                                 }}
                                             />
                                             <DocumentCard
+                                                verified={Boolean(vendor?.isApproved)}
                                                 title="Cancelled Cheque / Passbook"
                                                 category="Financial Proof"
                                                 doc={{ ...(chequeDoc || {}), url: chequeUrl }}
@@ -2872,6 +2875,7 @@ export default function VendorProfile() {
                                             />
                                             {(gwDoc || gwUrl) && (
                                                 <DocumentCard
+                                                verified={Boolean(vendor?.isApproved)}
                                                     title="Groundwater Reg. Certificate"
                                                     category="Official License"
                                                     doc={{ ...(gwDoc || {}), url: gwUrl }}
@@ -2893,6 +2897,7 @@ export default function VendorProfile() {
                                                 const certUrl = resolveDocUrl(cert, cert?.url);
                                                 return (
                                                     <DocumentCard
+                                                verified={Boolean(vendor?.isApproved)}
                                                         key={`cert-${idx}`}
                                                         title={cert.name || `Academic Degree Certificate`}
                                                         category="Academic Credential"
@@ -2914,6 +2919,7 @@ export default function VendorProfile() {
                                                 const trainUrl = resolveDocUrl(cert, cert?.url);
                                                 return (
                                                     <DocumentCard
+                                                verified={Boolean(vendor?.isApproved)}
                                                         key={`train-${idx}`}
                                                         title={cert.name || `Training Certificate #${idx + 1}`}
                                                         category="Specialized Training"
@@ -2933,6 +2939,7 @@ export default function VendorProfile() {
                                             })}
                                             {complianceDocs.map((item) => (
                                                 <DocumentCard
+                                                verified={Boolean(vendor?.isApproved)}
                                                     key={item.key}
                                                     title={item.label}
                                                     category={item.category}
@@ -4029,23 +4036,32 @@ function InfoBlock({ label, value }) {
     );
 }
 
-function DocumentCard({ title, category, doc, onPreview, onReupload, uploading }) {
+function DocumentCard({ title, category, doc, onPreview, onReupload, uploading, verified }) {
     const fileInputRef = useRef(null);
+    const hasFile = Boolean(doc?.url);
+    const status = doc?.status === 'REJECTED'
+        ? { label: 'Re-upload Needed', style: 'text-rose-700 bg-rose-50 border-rose-200/60' }
+        : !hasFile
+        ? { label: 'Not Uploaded', style: 'text-slate-600 bg-slate-100 border-slate-200' }
+        : verified
+        ? { label: 'Verified', style: 'text-emerald-700 bg-emerald-50 border-emerald-200/60' }
+        : { label: 'Uploaded', style: 'text-blue-700 bg-blue-50 border-blue-200/60' };
+    const uploadLabel = hasFile ? 'Re-upload' : 'Upload';
     const dateStr = doc?.uploadedAt
         ? `Uploaded ${new Date(doc.uploadedAt).toLocaleDateString()}`
-        : (doc?.url ? "Verified document on file" : "Not uploaded yet");
+        : (hasFile ? "Document on file" : "No file yet");
 
     return (
         <div
-            onClick={onPreview}
-            className="flex items-center p-3.5 bg-slate-50/90 hover:bg-blue-50/30 hover:border-blue-300 rounded-2xl border border-slate-200/80 gap-3 group transition-all shadow-2xs hover:shadow-xs cursor-pointer"
+            onClick={hasFile ? onPreview : undefined}
+            className="flex flex-wrap items-center p-3.5 bg-slate-50/90 hover:bg-blue-50/30 hover:border-blue-300 rounded-2xl border border-slate-200/80 gap-3 group transition-all shadow-2xs hover:shadow-xs cursor-pointer"
         >
             <div className="h-11 w-11 rounded-xl bg-blue-100 text-blue-600 group-hover:bg-blue-600 group-hover:text-white flex items-center justify-center shrink-0 text-xl transition-colors shadow-2xs">
                 <IoDocumentTextOutline />
             </div>
             <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                    <p className="text-xs font-extrabold text-slate-800 group-hover:text-blue-600 transition-colors truncate">
+                    <p className="text-xs font-extrabold text-slate-800 group-hover:text-blue-600 transition-colors break-words">
                         {title}
                     </p>
                     {category && (
@@ -4058,16 +4074,12 @@ function DocumentCard({ title, category, doc, onPreview, onReupload, uploading }
                     <span className="text-[10px] text-slate-400 truncate">
                         {dateStr}
                     </span>
-                    <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded border flex items-center gap-0.5 shrink-0 ${
-                        doc?.status === 'REJECTED'
-                            ? 'text-rose-700 bg-rose-50 border-rose-200/60'
-                            : 'text-emerald-700 bg-emerald-50 border-emerald-200/60'
-                    }`}>
-                        <IoCheckmarkCircle className="text-[10px]" /> {doc?.status === 'REJECTED' ? 'Re-upload Needed' : 'Verified'}
+                    <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded border flex items-center gap-0.5 shrink-0 ${status.style}`}>
+                        {hasFile && <IoCheckmarkCircle className="text-[10px]" />} {status.label}
                     </span>
                 </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center justify-end gap-1.5 w-full">
                 {onReupload && (
                     <>
                         <input
@@ -4089,13 +4101,14 @@ function DocumentCard({ title, category, doc, onPreview, onReupload, uploading }
                                 fileInputRef.current?.click();
                             }}
                             className="px-2.5 py-1 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-xl transition flex items-center gap-1 shadow-2xs cursor-pointer disabled:opacity-50"
-                            title="Re-upload Document"
+                            title={`${uploadLabel} Document`}
                         >
-                            <IoCloudUploadOutline className="text-sm" /> {uploading ? "..." : "Re-upload"}
+                            <IoCloudUploadOutline className="text-sm" /> {uploading ? "..." : uploadLabel}
                         </button>
                     </>
                 )}
-                <button
+                {hasFile && (
+                    <button
                     type="button"
                     onClick={(e) => {
                         e.stopPropagation();
@@ -4106,6 +4119,7 @@ function DocumentCard({ title, category, doc, onPreview, onReupload, uploading }
                 >
                     <IoEyeOutline className="text-sm" /> View
                 </button>
+                )}
             </div>
         </div>
     );
