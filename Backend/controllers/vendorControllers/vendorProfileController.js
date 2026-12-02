@@ -5,7 +5,7 @@ const VendorDocument = require('../../models/VendorDocument');
 const City = require('../../models/City');
 const { validationResult } = require('express-validator');
 const { validateAccountNumber, validateIFSC } = require('../../utils/bankValidator');
-const { computeVendorProfileCompletion, getVendorCompletionSummary } = require('../../services/vendorOnboardingService');
+const { computeVendorProfileCompletion, getVendorCompletionSummary, getOptionalExpertFields } = require('../../services/vendorOnboardingService');
 const { VENDOR_VERIFICATION_STATUS } = require('../../utils/constants');
 const cloudinary = require('cloudinary').v2;
 const { Readable } = require('stream');
@@ -242,7 +242,8 @@ const getProfile = async (req, res) => {
     vendor.expertId = vendor.expertId || (vendor._id ? `EXP-${vendor._id.toString().slice(-6).toUpperCase()}` : null);
     const activeCitiesCount = await City.countDocuments({ isActive: true });
     const profileCompletion = computeVendorProfileCompletion(vendor, bankDetails, documents, {
-      hasActiveCities: activeCitiesCount > 0
+      hasActiveCities: activeCitiesCount > 0,
+      optionalFields: await getOptionalExpertFields()
     });
     vendor.profileCompletion = profileCompletion;
 

@@ -39,15 +39,6 @@ const TABS = [
     { id: "address", label: "Service Area", Icon: IoLocationOutline }
 ];
 
-const MACHINE_OPTIONS = [
-    "Resistivity Meter",
-    "PQWT",
-    "ADMT",
-    "3D Locator",
-    "Dowsing Rods",
-    "Other"
-];
-
 const GENDER_OPTIONS = [
     { value: "Male", label: "Male" },
     { value: "Female", label: "Female" },
@@ -131,7 +122,7 @@ export default function VendorCompleteProfile() {
     const [localTab, setLocalTab] = useState(
         TABS.some((t) => t.id === initialStepParam) ? initialStepParam : "basic"
     );
-    const activeTab = TABS.some((t) => t.id === initialStepParam) ? initialStepParam : localTab;
+    const requestedTab = TABS.some((t) => t.id === initialStepParam) ? initialStepParam : localTab;
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -140,6 +131,13 @@ export default function VendorCompleteProfile() {
 
     const [vendorData, setVendorData] = useState(null);
     const [completion, setCompletion] = useState(null);
+
+    // Steps open one at a time: nothing beyond the first incomplete step is shown
+    const firstIncomplete = TABS.findIndex((t) => !completion?.steps?.[t.id]);
+    const unlockedTabs = firstIncomplete === -1 ? TABS : TABS.slice(0, firstIncomplete + 1);
+    const activeTab = unlockedTabs.some((t) => t.id === requestedTab)
+        ? requestedTab
+        : unlockedTabs[unlockedTabs.length - 1].id;
     const [activeCities, setActiveCities] = useState([]);
     const [activeZones, setActiveZones] = useState([]);
 
@@ -159,7 +157,7 @@ export default function VendorCompleteProfile() {
         experience: "",
         experienceDetails: "",
         surveysCompleted: "",
-        selectedMachines: [],
+        equipment: "",
         customMachine: "",
         servicePrice: "",
         isGstRegistered: "",
@@ -201,13 +199,6 @@ export default function VendorCompleteProfile() {
         setCompletion(comp || v?.profileCompletion || null);
 
         const bank = v?.bankDetails || {};
-        const machines = v?.machineType
-            ? String(v.machineType)
-                  .split(",")
-                  .map((m) => m.trim())
-                  .filter(Boolean)
-            : [];
-
         setForm((prev) => ({
             ...prev,
             name: v?.name || "",
@@ -225,7 +216,7 @@ export default function VendorCompleteProfile() {
             experience: v?.experience !== undefined && v?.experience !== null ? String(v.experience) : "",
             experienceDetails: v?.experienceDetails || "",
             surveysCompleted: v?.surveysCompleted !== undefined && v?.surveysCompleted !== null ? String(v.surveysCompleted) : "",
-            selectedMachines: machines,
+            equipment: v?.machineType || "",
             servicePrice: v?.servicePrice !== undefined && v?.servicePrice !== null ? String(v.servicePrice) : "",
             isGstRegistered: v?.isGstRegistered || "",
             gstNumber: v?.gstNumber || "",
@@ -381,19 +372,23 @@ export default function VendorCompleteProfile() {
         }
     };
 
+    // Admin-configurable: fields listed here are optional
+    const isRequired = (key) => !(completion?.optionalFields || []).includes(key);
+    const mark = (key) => (isRequired(key) ? " *" : " (Optional)");
+
     const saveCurrentStep = async (nextTabId = null) => {
         let payload = {};
 
         if (activeTab === "basic") {
             if (!form.name.trim()) { toast.showError("Full Name is required"); return false; }
-            if (!form.email.trim() || !/^\S+@\S+\.\S+$/.test(form.email.trim())) {
+            if (form.email.trim() ? !/^\S+@\S+\.\S+$/.test(form.email.trim()) : isRequired("email")) {
                 toast.showError("Please enter a valid Email Address");
                 return false;
             }
-            if (!form.gender) { toast.showError("Gender is required"); return false; }
-            if (!form.dob) { toast.showError("Date of Birth is required"); return false; }
-            if (!form.bloodGroup) { toast.showError("Blood Group is required"); return false; }
-            if (!form.designation) { toast.showError("Designation is required"); return false; }
+            if (isRequired("gender") && !form.gender) { toast.showError("Gender is required"); return false; }
+            if (isRequired("dob") && !form.dob) { toast.showError("Date of Birth is required"); return false; }
+            if (isRequired("bloodGroup") && !form.bloodGroup) { toast.showError("Blood Group is required"); return false; }
+            if (isRequired("designation") && !form.designation) { toast.showError("Designation is required"); return false; }
 
             payload = {
                 name: form.name.trim(),
@@ -425,14 +420,14 @@ export default function VendorCompleteProfile() {
                 experienceDetails: form.experienceDetails.trim()
             };
         } else if (activeTab === "training") {
-            if (form.selectedMachines.length === 0) { toast.showError("Select at least one survey equipment"); return false; }
+            if (!form.equipment.trim()) { toast.showError("Enter the survey equipment you use"); return false; }
             if (!form.servicePrice || Number(form.servicePrice) <= 0) {
                 toast.showError("Please enter a valid Survey Base Fee");
                 return false;
             }
 
             payload = {
-                machineType: form.selectedMachines.join(", "),
+                machineType: form.equipment.trim(),
                 servicePrice: Number(form.servicePrice),
                 surveysCompleted: form.surveysCompleted ? Number(form.surveysCompleted) : 0
             };
@@ -537,7 +532,10 @@ export default function VendorCompleteProfile() {
                 if (res.data?.profileCompletion) {
                     setCompletion(res.data.profileCompletion);
                 }
-                if (nextTabId) {
+                const stillNeeded = res.data?.profileCompletion?.stepMissing?.[activeTab] || [];
+                if (nextTabId && stillNeeded.length > 0) {
+                    toast.showError(`Saved. To continue, add: ${stillNeeded.join(", ")}`);
+                } else if (nextTabId) {
                     switchTab(nextTabId);
                     window.scrollTo({ top: 0, behavior: "smooth" });
                 }
@@ -637,7 +635,7 @@ export default function VendorCompleteProfile() {
                             Complete Your Expert Registration
                         </h1>
                         <p className="text-xs text-slate-500 mt-0.5">
-                            Each section saves automatically. Complete all 5 steps to submit for verification.
+                            Tap "Save &amp; Next" to save each step. Step {TABS.findIndex((t) => t.id === activeTab) + 1} of {TABS.length}.
                         </p>
                     </div>
                     <div className="text-left sm:text-right shrink-0">
@@ -656,7 +654,7 @@ export default function VendorCompleteProfile() {
 
                 {/* Tab Bar */}
                 <div className="mt-4 grid grid-cols-5 gap-1.5 sm:gap-2">
-                    {TABS.map((tab) => {
+                    {unlockedTabs.map((tab) => {
                         const TabIcon = tab.Icon;
                         const { id, label } = tab;
                         const isActive = activeTab === id;
@@ -683,6 +681,13 @@ export default function VendorCompleteProfile() {
                 </div>
             </div>
 
+            {completion?.stepMissing?.[activeTab]?.length > 0 && (
+                <div className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                    <span className="font-extrabold">Needed for this step: </span>
+                    {completion.stepMissing[activeTab].join(", ")}
+                </div>
+            )}
+
             {/* Active Tab Card */}
             <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-6 shadow-2xs space-y-5">
                 {activeTab === "basic" && (
@@ -708,7 +713,7 @@ export default function VendorCompleteProfile() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">Email Address *</label>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Email Address{mark("email")}</label>
                                 <input
                                     type="email"
                                     placeholder="expert@example.com"
@@ -718,7 +723,7 @@ export default function VendorCompleteProfile() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">Gender *</label>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Gender{mark("gender")}</label>
                                 <CustomDropdown
                                     options={GENDER_OPTIONS}
                                     value={form.gender}
@@ -727,7 +732,7 @@ export default function VendorCompleteProfile() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">Date of Birth *</label>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Date of Birth{mark("dob")}</label>
                                 <input
                                     type="date"
                                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
@@ -736,7 +741,7 @@ export default function VendorCompleteProfile() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">Blood Group *</label>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Blood Group{mark("bloodGroup")}</label>
                                 <CustomDropdown
                                     options={BLOOD_GROUP_OPTIONS}
                                     value={form.bloodGroup}
@@ -745,7 +750,7 @@ export default function VendorCompleteProfile() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">Designation *</label>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Designation{mark("designation")}</label>
                                 <CustomDropdown
                                     options={DESIGNATION_OPTIONS}
                                     value={form.designation}
@@ -880,32 +885,13 @@ export default function VendorCompleteProfile() {
 
                         <div>
                             <label className="block text-xs font-bold text-slate-600 mb-2">Survey Equipment Used *</label>
-                            <div className="flex flex-wrap gap-2">
-                                {MACHINE_OPTIONS.map((m) => {
-                                    const active = form.selectedMachines.includes(m);
-                                    return (
-                                        <button
-                                            key={m}
-                                            type="button"
-                                            onClick={() => {
-                                                setForm((p) => ({
-                                                    ...p,
-                                                    selectedMachines: active
-                                                        ? p.selectedMachines.filter((x) => x !== m)
-                                                        : [...p.selectedMachines, m]
-                                                }));
-                                            }}
-                                            className={`px-3 py-1.5 rounded-full border text-xs font-bold transition-all cursor-pointer ${
-                                                active
-                                                    ? "bg-[#0A84FF] text-white border-[#0A84FF]"
-                                                    : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300"
-                                            }`}
-                                        >
-                                            {m}
-                                        </button>
-                                    );
-                                })}
-                            </div>
+                            <input
+                                type="text"
+                                placeholder="Type your equipment, separated by commas"
+                                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                value={form.equipment}
+                                onChange={(e) => setForm((p) => ({ ...p, equipment: e.target.value }))}
+                            />
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -934,7 +920,7 @@ export default function VendorCompleteProfile() {
 
                         <FileUploadRow
                             label="Equipment Photo"
-                            required
+                            required={isRequired("equipmentPhoto")}
                             accept="image/*"
                             existingUrl={equipDoc?.url}
                             existingLabel="Equipment Photo Uploaded"
@@ -947,9 +933,10 @@ export default function VendorCompleteProfile() {
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                 <div>
                                     <p className="text-xs font-bold text-slate-800">
-                                        Field Survey Photos ({gallery.length}/3 minimum) <span className="text-rose-500">*</span>
+                                        Field Survey Photos ({gallery.length}{isRequired("surveyPhotos") ? "/3 minimum" : " uploaded, optional"}){" "}
+                                        {isRequired("surveyPhotos") && <span className="text-rose-500">*</span>}
                                     </p>
-                                    <p className="text-[11px] text-slate-500">Upload at least 3 photos of your previous site surveys.</p>
+                                    <p className="text-[11px] text-slate-500">{isRequired("surveyPhotos") ? "Upload at least 3 photos" : "You can add photos"} of your previous site surveys.</p>
                                 </div>
                                 <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-[#0A84FF] text-xs font-bold text-slate-700 cursor-pointer shrink-0">
                                     <IoCloudUploadOutline className="text-base" />

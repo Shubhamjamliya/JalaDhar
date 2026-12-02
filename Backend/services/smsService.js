@@ -31,7 +31,7 @@ const sendSMS = async ({ phone, text, templateId = null, entityId = null }) => {
 
   console.log('📱 [SMS India Service] Dispatch Request:', {
     phone: mobileNumber,
-    text,
+    text: isEnabled ? text.replace(/\d{6}/g, '******') : text,
     senderId,
     entityId: dltEntityId,
     templateId: dltTemplateId,
@@ -66,7 +66,12 @@ const sendSMS = async ({ phone, text, templateId = null, entityId = null }) => {
       DltTemplateId: dltTemplateId
     };
 
-    const response = await axios.get(apiBaseUrl, { params: payload });
+    // Retry once if the secure connection itself failed, so the SMS was never sent
+    const send = () => axios.get(apiBaseUrl, { params: payload, timeout: 10000 });
+    const response = await send().catch((err) => {
+      if (['EPROTO', 'ECONNREFUSED'].includes(err.code)) return send();
+      throw err;
+    });
 
     const isSuccess = response.data?.ErrorCode === '000' || 
                       (typeof response.data === 'string' && response.data.toLowerCase().includes('success'));

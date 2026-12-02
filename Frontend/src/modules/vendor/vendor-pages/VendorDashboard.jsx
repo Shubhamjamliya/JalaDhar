@@ -511,7 +511,7 @@ export default function VendorDashboard() {
                                     <p className="text-xs text-slate-600 mt-0.5">
                                         {effectiveStatus === 'MORE_DOCS_NEEDED' && (vendorProfileData?.rejectionReason || vendor?.rejectionReason)
                                             ? `Admin Note: ${vendorProfileData?.rejectionReason || vendor?.rejectionReason}`
-                                            : 'Save one section at a time — your progress is automatically saved.'}
+                                            : 'One step at a time. Tap Save & Next to keep your progress.'}
                                     </p>
                                 </div>
                                 <button
@@ -531,26 +531,22 @@ export default function VendorDashboard() {
                                 />
                             </div>
 
-                            {/* 5 Step Chips */}
-                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                                {checklist.map((item) => (
+                            {/* Only the current step is shown; later steps open one by one */}
+                            {(() => {
+                                const index = checklist.findIndex((item) => !item.done);
+                                if (index === -1) return null;
+                                const current = checklist[index];
+                                return (
                                     <button
-                                        key={item.id}
                                         type="button"
-                                        onClick={() => navigate(`/vendor/complete-profile?step=${item.id}`)}
-                                        className={`flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border text-left text-xs font-bold transition-all cursor-pointer ${
-                                            item.done
-                                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100/70'
-                                                : 'bg-white border-amber-200/80 text-slate-700 hover:border-[#0A84FF]'
-                                        }`}
+                                        onClick={() => navigate(`/vendor/complete-profile?step=${current.id}`)}
+                                        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border bg-white border-amber-200/80 text-left text-xs font-bold text-slate-700 hover:border-[#0A84FF] cursor-pointer"
                                     >
-                                        <span className="truncate">{item.label}</span>
-                                        <span className={`text-[11px] font-black shrink-0 ${item.done ? 'text-emerald-600' : 'text-amber-600'}`}>
-                                            {item.done ? '✓' : '→'}
-                                        </span>
+                                        <span>Step {index + 1} of {checklist.length}: {current.label}</span>
+                                        <span className="font-black text-amber-600">→</span>
                                     </button>
-                                ))}
-                            </div>
+                                );
+                            })()}
                         </section>
                     );
                 }

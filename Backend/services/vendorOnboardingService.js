@@ -2,15 +2,25 @@ const Vendor = require('../models/Vendor');
 const VendorBankDetails = require('../models/VendorBankDetails');
 const VendorDocument = require('../models/VendorDocument');
 const City = require('../models/City');
+const { getSetting } = require('./settingsService');
 
 const hasText = (val) => Boolean(val && String(val).trim().length > 0);
+
+// Fields an admin may switch to optional. Everything else is always compulsory.
+const CONFIGURABLE_FIELDS = ['email', 'gender', 'dob', 'bloodGroup', 'designation', 'equipmentPhoto', 'surveyPhotos'];
+
+async function getOptionalExpertFields() {
+  const value = await getSetting('EXPERT_OPTIONAL_FIELDS', []);
+  return Array.isArray(value) ? value.filter((key) => CONFIGURABLE_FIELDS.includes(key)) : [];
+}
 
 /**
  * Pure computation of a vendor's onboarding/profile completion state.
  * Works identically for auth responses, profile updates, submit validation, and admin lead summaries.
  */
 function computeVendorProfileCompletion(vendor, bankDetails = null, documents = [], options = {}) {
-  const { hasActiveCities = true } = options;
+  const { hasActiveCities = true, optionalFields = [] } = options;
+  const isRequired = (key) => !optionalFields.includes(key);
   if (!vendor) {
     return {
       percentage: 0,
@@ -48,12 +58,12 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
   // 1. Basic Info
   const basicMissing = [];
   if (!hasText(vendor.name)) basicMissing.push('Full Name');
-  if (!hasText(vendor.email)) basicMissing.push('Email Address');
+  if (isRequired('email') && !hasText(vendor.email)) basicMissing.push('Email Address');
   if (!hasText(vendor.phone)) basicMissing.push('Mobile Number');
-  if (!hasText(vendor.gender)) basicMissing.push('Gender');
-  if (!hasText(vendor.dob)) basicMissing.push('Date of Birth');
-  if (!hasText(vendor.bloodGroup)) basicMissing.push('Blood Group');
-  if (!hasText(vendor.designation)) basicMissing.push('Designation');
+  if (isRequired('gender') && !hasText(vendor.gender)) basicMissing.push('Gender');
+  if (isRequired('dob') && !hasText(vendor.dob)) basicMissing.push('Date of Birth');
+  if (isRequired('bloodGroup') && !hasText(vendor.bloodGroup)) basicMissing.push('Blood Group');
+  if (isRequired('designation') && !hasText(vendor.designation)) basicMissing.push('Designation');
   const basicComplete = basicMissing.length === 0;
   missingFields.push(...basicMissing);
 
@@ -77,9 +87,9 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
   if (vendor.servicePrice === undefined || vendor.servicePrice === null || Number(vendor.servicePrice) <= 0) {
     trainingMissing.push('Survey Base Fee');
   }
-  if (!docTypes.has('EQUIPMENT_PHOTO')) trainingMissing.push('Equipment Photo');
+  if (isRequired('equipmentPhoto') && !docTypes.has('EQUIPMENT_PHOTO')) trainingMissing.push('Equipment Photo');
   const galleryCount = Array.isArray(vendor.gallery) ? vendor.gallery.length : 0;
-  if (galleryCount < 3) trainingMissing.push(`Survey Photos (${galleryCount}/3 uploaded)`);
+  if (isRequired('surveyPhotos') && galleryCount < 3) trainingMissing.push(`Survey Photos (${galleryCount}/3 uploaded)`);
   const trainingComplete = trainingMissing.length === 0;
   missingFields.push(...trainingMissing);
 
@@ -148,6 +158,14 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
     totalSteps: stepOrder.length,
     steps,
     missingFields,
+    stepMissing: {
+      basic: basicMissing,
+      qualification: qualMissing,
+      training: trainingMissing,
+      kyc: kycMissing,
+      address: addressMissing
+    },
+    optionalFields,
     nextStep: firstIncomplete || 'submit',
     canSubmitForReview: completedStepsCount === stepOrder.length
   };
@@ -157,20 +175,23 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
  * Loads vendor, bank details, and active documents from DB and computes profileCompletion.
  */
 async function getVendorCompletionSummary(vendorId) {
-  const [vendor, bankDetails, documents, activeCitiesCount] = await Promise.all([
+  const [vendor, bankDetails, documents, activeCitiesCount, optionalFields] = await Promise.all([
     Vendor.findById(vendorId).lean(),
     VendorBankDetails.findOne({ vendor: vendorId, isActive: { $ne: false } }).lean(),
     VendorDocument.find({ vendor: vendorId, isActive: { $ne: false } }).lean(),
-    City.countDocuments({ isActive: true })
+    City.countDocuments({ isActive: true }),
+    getOptionalExpertFields()
   ]);
 
   if (!vendor) return null;
   return computeVendorProfileCompletion(vendor, bankDetails, documents, {
-    hasActiveCities: activeCitiesCount > 0
+    hasActiveCities: activeCitiesCount > 0,
+    optionalFields
   });
 }
 
 module.exports = {
   computeVendorProfileCompletion,
-  getVendorCompletionSummary
+  getVendorCompletionSummary,
+  getOptionalExpertFields
 };

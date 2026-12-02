@@ -46,6 +46,7 @@ import {
 } from "../../../services/adminApi";
 import { INDIAN_LANGUAGES_PRESETS } from "../../../utils/indianLanguages";
 import ErrorMessage from "../../shared/components/ErrorMessage";
+import ExpertRequiredFieldsSettings from "../admin-component/ExpertRequiredFieldsSettings";
 import { useToast } from "../../../hooks/useToast";
 
 const BUILT_IN_TEMPLATE_KEYS = [
@@ -1485,6 +1486,8 @@ export default function AdminSettings({ defaultTab = "general" }) {
                     <div className="w-full">
                         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 ring-1 ring-black/[0.04]">
                             <ErrorMessage message={error} />
+
+                            {activeTab === "general" && <ExpertRequiredFieldsSettings />}
 
                             {activeTab === "general" && (
                                 <div>

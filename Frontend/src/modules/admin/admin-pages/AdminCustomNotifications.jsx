@@ -91,6 +91,7 @@ export default function AdminCustomNotifications() {
 
     const preTargetVendorId = searchParams.get("vendorId") || "";
     const preTargetVendorName = searchParams.get("vendorName") || "";
+    const preMissing = searchParams.get("missing") || "";
 
     const [targetRole, setTargetRole] = useState("VENDOR");
     const [vendorStatus, setVendorStatus] = useState(preTargetVendorId ? "INCOMPLETE" : "INCOMPLETE");
@@ -106,7 +107,9 @@ export default function AdminCustomNotifications() {
     );
     const [body, setBody] = useState(
         preTargetVendorId
-            ? "Hi {{name}}, please complete your remaining profile & KYC steps in the app so we can verify your account and start sending survey bookings."
+            ? preMissing
+                ? `Hi {{name}}, please add these to complete your profile: ${preMissing}.`
+                : "Hi {{name}}, please complete your remaining profile & KYC steps in the app so we can verify your account and start sending survey bookings."
             : ""
     );
     const [actionUrl, setActionUrl] = useState("/vendor/complete-profile");

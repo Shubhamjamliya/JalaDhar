@@ -13,6 +13,7 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import { NotificationProvider } from "./contexts/NotificationContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import VendorProtectedRoute from "./components/VendorProtectedRoute";
+import VendorApprovalGate from "./components/VendorApprovalGate";
 import AdminProtectedRoute from "./components/AdminProtectedRoute";
 import LoadingSpinner from "./modules/shared/components/LoadingSpinner";
 import ErrorBoundary from "./modules/shared/components/ErrorBoundary";
@@ -897,7 +898,9 @@ function App() {
                                                                 path="/bookings"
                                                                 element={
                                                                     <Suspense fallback={<LoadingSpinner />}>
-                                                                        <VendorRequests />
+                                                                        <VendorApprovalGate section="Bookings">
+                                                                            <VendorRequests />
+                                                                        </VendorApprovalGate>
                                                                     </Suspense>
                                                                 }
                                                             />
@@ -905,7 +908,9 @@ function App() {
                                                                 path="/status"
                                                                 element={
                                                                     <Suspense fallback={<LoadingSpinner />}>
-                                                                        <VendorAllBookingsStatus />
+                                                                        <VendorApprovalGate section="Reports">
+                                                                            <VendorAllBookingsStatus />
+                                                                        </VendorApprovalGate>
                                                                     </Suspense>
                                                                 }
                                                             />
@@ -913,7 +918,9 @@ function App() {
                                                                 path="/wallet"
                                                                 element={
                                                                     <Suspense fallback={<LoadingSpinner />}>
-                                                                        <VendorWallet />
+                                                                        <VendorApprovalGate section="Wallet">
+                                                                            <VendorWallet />
+                                                                        </VendorApprovalGate>
                                                                     </Suspense>
                                                                 }
                                                             />
@@ -937,7 +944,9 @@ function App() {
                                                                 path="/requests"
                                                                 element={
                                                                     <Suspense fallback={<LoadingSpinner />}>
-                                                                        <VendorRequests />
+                                                                        <VendorApprovalGate section="Bookings">
+                                                                            <VendorRequests />
+                                                                        </VendorApprovalGate>
                                                                     </Suspense>
                                                                 }
                                                             />

@@ -371,6 +371,8 @@ export default function VendorLogin() {
                                     placeholder="••••••"
                                     type="tel"
                                     inputMode="numeric"
+                                    name="otp"
+                                    autoComplete="one-time-code"
                                     value={otp}
                                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
                                     maxLength={6}

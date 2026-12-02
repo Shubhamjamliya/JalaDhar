@@ -6,7 +6,7 @@ const Booking = require('../../models/Booking');
 const { validationResult } = require('express-validator');
 const { sendVendorApprovalEmail, sendVendorRejectionEmail } = require('../../services/emailService');
 const { logAdminActivity } = require('../../services/auditLogger');
-const { computeVendorProfileCompletion } = require('../../services/vendorOnboardingService');
+const { computeVendorProfileCompletion, getOptionalExpertFields } = require('../../services/vendorOnboardingService');
 
 /**
  * Get all vendors with filters
@@ -117,6 +117,7 @@ const getAllVendors = async (req, res) => {
       docsMap[key].push(d);
     });
 
+    const optionalFields = await getOptionalExpertFields();
     const vendorsWithCounts = vendors.map(v => {
       const doc = v.toObject();
       const idStr = v._id.toString();
@@ -126,7 +127,7 @@ const getAllVendors = async (req, res) => {
         doc,
         bankMap[idStr] || null,
         docsMap[idStr] || [],
-        { hasActiveCities: activeCitiesCount > 0 }
+        { hasActiveCities: activeCitiesCount > 0, optionalFields }
       );
       return doc;
     });

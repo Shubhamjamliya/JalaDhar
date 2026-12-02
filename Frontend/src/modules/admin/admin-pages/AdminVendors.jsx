@@ -227,7 +227,7 @@ export default function AdminVendors() {
                     { id: 'all', label: 'All Experts', isApproved: '', isActive: '', verificationStatus: '' },
                     { id: 'incomplete', label: `Incomplete Leads (${incompleteCount})`, isApproved: '', isActive: '', verificationStatus: 'INCOMPLETE' },
                     { id: 'approved', label: 'Approved', isApproved: 'true', isActive: '', verificationStatus: '' },
-                    { id: 'pending', label: 'Pending KYC', isApproved: 'false', isActive: '', verificationStatus: 'APPLICATION_SUBMITTED,PENDING,MORE_DOCS_NEEDED' },
+                    { id: 'pending', label: 'Waiting for Approval', isApproved: 'false', isActive: '', verificationStatus: 'APPLICATION_SUBMITTED,PENDING,MORE_DOCS_NEEDED' },
                     { id: 'active', label: 'Active', isApproved: '', isActive: 'true', verificationStatus: '' },
                     { id: 'inactive', label: 'Suspended / Inactive', isApproved: '', isActive: 'false', verificationStatus: '' },
                 ].map((tab) => {
@@ -293,6 +293,8 @@ export default function AdminVendors() {
                                                     ? `INCOMPLETE (${vendor.profileCompletion?.percentage ?? 0}%)`
                                                     : vendor.isApproved
                                                     ? 'VERIFIED'
+                                                    : vendor.verificationStatus === 'VERIFIED_PENDING_AGREEMENT'
+                                                    ? 'AWAITING AGREEMENT'
                                                     : 'PENDING'}
                                             </span>
                                             <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider ${vendor.isActive ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}`}>
@@ -328,6 +330,15 @@ export default function AdminVendors() {
                                             </div>
                                         )}
 
+                                        {vendor.verificationStatus === 'INCOMPLETE' && vendor.profileCompletion?.missingFields?.length > 0 && (
+                                            <details className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                                                <summary className="font-bold cursor-pointer">
+                                                    Missing {vendor.profileCompletion.missingFields.length} item(s)
+                                                </summary>
+                                                <p className="mt-1">{vendor.profileCompletion.missingFields.join(', ')}</p>
+                                            </details>
+                                        )}
+
                                         <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
                                             <span className="text-gray-500 font-medium">Completed Surveys:</span>
                                             <span className="font-extrabold text-blue-600 bg-blue-50 border border-blue-100/80 px-2.5 py-0.5 rounded-full">
@@ -346,14 +357,14 @@ export default function AdminVendors() {
                                     </button>
                                     {vendor.verificationStatus === 'INCOMPLETE' ? (
                                         <button
-                                            onClick={() => navigate(`/admin/notifications/broadcast?vendorId=${vendor._id}&vendorName=${encodeURIComponent(vendor.name || '')}`)}
+                                            onClick={() => navigate(`/admin/notifications/broadcast?vendorId=${vendor._id}&vendorName=${encodeURIComponent(vendor.name || '')}&missing=${encodeURIComponent((vendor.profileCompletion?.missingFields || []).join(', '))}`)}
                                             className="px-3 h-10 bg-amber-50 text-amber-800 rounded-xl border border-amber-200 hover:bg-amber-100 transition-all flex items-center justify-center gap-1 text-xs font-bold cursor-pointer"
                                             title="Send Push & In-App completion reminder"
                                         >
                                             <IoNotificationsOutline className="text-sm" />
                                             <span>Remind</span>
                                         </button>
-                                    ) : (!vendor.isApproved && !vendor.rejectionReason && (
+                                    ) : (!vendor.isApproved && !vendor.rejectionReason && vendor.verificationStatus !== 'VERIFIED_PENDING_AGREEMENT' && (
                                         <button
                                             onClick={() => { setSelectedVendorId(vendor._id); setShowApproveConfirm(true); }}
                                             className="w-10 h-10 bg-green-600 text-white rounded-xl shadow-lg shadow-green-600/20 hover:bg-green-700 transition-all flex items-center justify-center"

@@ -305,6 +305,8 @@ export default function AdminVendorDetails() {
                                         ? "Approved"
                                         : vendor.verificationStatus === 'INCOMPLETE'
                                         ? "Profile Incomplete"
+                                        : vendor.verificationStatus === 'VERIFIED_PENDING_AGREEMENT'
+                                        ? "Awaiting Expert Agreement"
                                         : "Pending Approval"}
                                 </span>
                                 <span
@@ -369,12 +371,12 @@ export default function AdminVendorDetails() {
                     <div className="flex flex-wrap gap-2 pt-4 border-t border-gray-100">
                         {vendor.verificationStatus === 'INCOMPLETE' ? (
                             <button
-                                onClick={() => navigate(`/admin/notifications/broadcast?vendorId=${vendor._id}&vendorName=${encodeURIComponent(vendor.name || '')}`)}
+                                onClick={() => navigate(`/admin/notifications/broadcast?vendorId=${vendor._id}&vendorName=${encodeURIComponent(vendor.name || '')}&missing=${encodeURIComponent((vendor.profileCompletion?.missingFields || []).join(', '))}`)}
                                 className="px-4 py-2 bg-amber-500 text-white text-sm font-semibold rounded-[8px] hover:bg-amber-600 transition-colors flex items-center gap-2 cursor-pointer"
                             >
                                 Send Completion Reminder
                             </button>
-                        ) : !vendor.isApproved && (
+                        ) : !vendor.isApproved && vendor.verificationStatus !== 'VERIFIED_PENDING_AGREEMENT' && (
                             canApproveVendors ? (
                                 <>
                                     <button

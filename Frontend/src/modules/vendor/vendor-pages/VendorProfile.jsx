@@ -797,7 +797,7 @@ export default function VendorProfile() {
                     ? selectedMachines.join(', ')
                     : (profileData.machineType || null),
                 instruments: profileData.instruments?.length > 0
-                    ? profileData.instruments.map(inst => typeof inst === 'object' ? inst : { name: inst, category: inst })
+                    ? profileData.instruments.map(inst => typeof inst === 'object' ? inst : { name: inst, category: MACHINE_OPTIONS.includes(inst) ? inst : 'Other' })
                     : [],
                 educationalQualifications: profileData.education ? [{
                     degree: profileData.education,
@@ -2077,36 +2077,11 @@ export default function VendorProfile() {
                                 {isEditing ? (
                                     <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-3">
                                         <p className="text-xs text-slate-600 font-medium">
-                                            Click any instrument to toggle or add custom equipment below:
+                                            Type your equipment name and tap Add:
                                         </p>
                                         <div className="flex flex-wrap gap-2">
-                                            {MACHINE_OPTIONS.map((machine) => {
-                                                const isSelected = profileData.instruments?.includes(machine);
-                                                return (
-                                                    <button
-                                                        key={machine}
-                                                        type="button"
-                                                        onClick={() => {
-                                                            const current = profileData.instruments || [];
-                                                            const updated = isSelected
-                                                                ? current.filter(m => m !== machine)
-                                                                : [...current, machine];
-                                                            setProfileData({ ...profileData, instruments: updated });
-                                                        }}
-                                                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer border ${
-                                                            isSelected
-                                                                ? 'bg-[#0A84FF] text-white border-[#0A84FF] shadow-sm'
-                                                                : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-                                                        }`}
-                                                    >
-                                                        <IoConstructOutline className={isSelected ? "text-white" : "text-slate-400"} />
-                                                        <span>{machine}</span>
-                                                        {isSelected && <IoCheckmarkOutline className="text-sm font-black" />}
-                                                    </button>
-                                                );
-                                            })}
                                             {/* Custom machines added by vendor */}
-                                            {profileData.instruments?.filter(m => !MACHINE_OPTIONS.includes(m)).map((cust) => (
+                                            {profileData.instruments?.map((cust) => (
                                                 <span
                                                     key={cust}
                                                     className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#0A84FF] text-white border border-[#0A84FF] flex items-center gap-2 shadow-sm"
@@ -2130,7 +2105,7 @@ export default function VendorProfile() {
                                                 type="text"
                                                 value={profileCustomMachine}
                                                 onChange={(e) => setProfileCustomMachine(e.target.value)}
-                                                placeholder="Add another equipment/machine name..."
+                                                placeholder="Equipment/machine name..."
                                                 onKeyDown={(e) => {
                                                     if (e.key === 'Enter') {
                                                         e.preventDefault();
@@ -3116,48 +3091,17 @@ export default function VendorProfile() {
                                         </label>
 
                                         {/* Dropdown Trigger */}
-                                        <div
-                                            onClick={() => !loading && setIsMachineDropdownOpen(!isMachineDropdownOpen)}
-                                            className={`w-full min-h-[46px] rounded-xl border-gray-200 bg-[#F3F7FA] p-2 text-sm font-medium text-[#3A3A3A] transition focus:border-[#0A84FF] focus:outline-none focus:ring-0 focus:shadow-[0_0_0_3px_rgba(10,132,255,0.25)] flex items-center justify-between cursor-pointer border hover:border-gray-300 ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
-                                        >
-                                            <div className="flex flex-wrap gap-2">
-                                                {selectedMachines.length > 0 ? (
-                                                    selectedMachines.map(machine => (
-                                                        <span key={machine} className="bg-white border border-gray-200 text-[#0A84FF] px-2 py-1 rounded-md text-xs flex items-center gap-1">
-                                                            {machine}
-                                                            <IoCloseOutline
-                                                                className="cursor-pointer hover:text-red-500"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    if (!loading) handleMachineToggle(machine);
-                                                                }}
-                                                            />
-                                                        </span>
-                                                    ))
-                                                ) : (
-                                                    <span className="text-gray-400 px-1">Select Machines</span>
-                                                )}
-                                            </div>
-                                            <span className="material-symbols-outlined text-xl text-gray-500 px-1">expand_more</span>
+                                        <div className="flex flex-wrap gap-2">
+                                            {selectedMachines.map(machine => (
+                                                <span key={machine} className="bg-white border border-gray-200 text-[#0A84FF] px-2 py-1 rounded-md text-xs flex items-center gap-1">
+                                                    {machine}
+                                                    <IoCloseOutline
+                                                        className="cursor-pointer hover:text-red-500"
+                                                        onClick={() => { if (!loading) handleMachineToggle(machine); }}
+                                                    />
+                                                </span>
+                                            ))}
                                         </div>
-
-                                        {/* Dropdown Menu */}
-                                        {isMachineDropdownOpen && (
-                                            <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-60 overflow-y-auto p-2">
-                                                {MACHINE_OPTIONS.map((option) => (
-                                                    <div
-                                                        key={option}
-                                                        onClick={() => handleMachineToggle(option)}
-                                                        className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded-lg cursor-pointer transition-colors"
-                                                    >
-                                                        <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${selectedMachines.includes(option) ? 'bg-[#0A84FF] border-[#0A84FF]' : 'border-gray-300'}`}>
-                                                            {selectedMachines.includes(option) && <IoCheckmarkOutline className="text-white text-sm" />}
-                                                        </div>
-                                                        <span className="text-sm text-[#3A3A3A] font-medium">{option}</span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
 
                                         {/* Add Custom Machine Input */}
                                         <div className="mt-3 flex gap-2">
@@ -3165,7 +3109,7 @@ export default function VendorProfile() {
                                                 type="text"
                                                 value={customMachine}
                                                 onChange={(e) => setCustomMachine(e.target.value)}
-                                                placeholder="Add other machine type..."
+                                                placeholder="Type machine name and tap Add"
                                                 onKeyDown={(e) => {
                                                     if (e.key === 'Enter') {
                                                         e.preventDefault();

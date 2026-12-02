@@ -1730,11 +1730,19 @@ const sendLoginOTP = async (req, res) => {
 
     // Dispatch login OTP via SMS (and Email if existing vendor has email)
     if (targetPhone) {
-      sendSMSOTP({
+      const smsResult = await sendSMSOTP({
         phone: targetPhone,
         otp,
         type: vendor ? 'login' : 'verification'
-      }).catch(err => console.error('Vendor login SMS OTP error:', err));
+      });
+      // Without an email fallback, do not report success for an SMS that failed
+      if (!smsResult.success && !vendor?.email) {
+        await Token.deleteOne({ _id: tokenDoc._id }); // allow an immediate retry
+        return res.status(502).json({
+          success: false,
+          message: 'Could not send the OTP SMS. Please try again.'
+        });
+      }
     }
     if (vendor?.email) {
       sendOTPEmail({
