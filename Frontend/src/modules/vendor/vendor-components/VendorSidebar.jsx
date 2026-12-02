@@ -155,6 +155,7 @@ export default function VendorSidebar({ isOpen, onClose }) {
                 { label: "Expert Agreement", to: "/vendor/agreement", icon: IoDocumentTextOutline },
                 { label: "Privacy Policy", to: "/vendor/privacy", icon: IoShieldCheckmarkOutline },
                 { label: "Terms & Conditions", to: "/vendor/terms", icon: IoDocumentTextOutline },
+                { label: "WALTA Act Disclaimer", to: "/vendor/walta-act", icon: IoDocumentTextOutline },
                 { label: "Insurance Details", to: "/vendor/insurance", icon: IoDocumentTextOutline }
             ]
         },

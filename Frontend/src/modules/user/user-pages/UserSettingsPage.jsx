@@ -230,6 +230,13 @@ export default function UserSettingsPage() {
                             <IoChevronForwardOutline className="text-gray-400" />
                         </Link>
                         <Link
+                            to="/walta-act"
+                            className="p-4 bg-gray-50/80 hover:bg-gray-100 rounded-2xl border border-gray-100 flex items-center justify-between cursor-pointer transition-colors"
+                        >
+                            <span className="text-xs font-bold text-gray-800">WALTA Act Disclaimer</span>
+                            <IoChevronForwardOutline className="text-gray-400" />
+                        </Link>
+                        <Link
                             to="/user/privacy-policy"
                             className="p-4 bg-gray-50/80 hover:bg-gray-100 rounded-2xl border border-gray-100 flex items-center justify-between cursor-pointer transition-colors"
                         >

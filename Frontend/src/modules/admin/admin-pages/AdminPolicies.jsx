@@ -20,6 +20,7 @@ import ErrorMessage from "../../shared/components/ErrorMessage";
 import { useToast } from "../../../hooks/useToast";
 import ReactQuill from "react-quill-new";
 import "react-quill-new/dist/quill.snow.css";
+import { WALTA_DEFAULT } from "../../../utils/waltaDefault";
 
 const modules = {
   toolbar: [
@@ -33,6 +34,7 @@ const modules = {
 const formats = ["header","bold","italic","underline","strike","list","bullet","link","color","background"];
 
 const DEFAULT_POLICIES = {
+  walta_policy: WALTA_DEFAULT,
   terms_company_name: "",
   terms_company_address: "",
   terms_contact_email: "",
@@ -335,7 +337,7 @@ export default function AdminPolicies({ defaultTab = "hub" }) {
   const patch = useCallback((key, value) => {
     setPolicySettings((prev) => ({ ...prev, [key]: value }));
     const sk = [
-      "general_terms", "terms_of_service", "terms_company_name", "terms_company_address",
+      "general_terms", "terms_of_service", "walta_policy", "terms_company_name", "terms_company_address",
       "terms_contact_email", "terms_platform_scope", "terms_effective_date", "terms_preamble"
     ].includes(key) ? "legal"
       : [
@@ -365,6 +367,7 @@ export default function AdminPolicies({ defaultTab = "hub" }) {
           { key: "terms_preamble", value: policySettings.terms_preamble || "" },
           { key: "general_terms", value: policySettings.general_terms || "" },
           { key: "terms_of_service", value: policySettings.terms_of_service || "" },
+          { key: "walta_policy", value: policySettings.walta_policy || "" },
         ],
         privacy: [
           { key: "privacy_company_name", value: policySettings.privacy_company_name || "" },
@@ -544,6 +547,8 @@ export default function AdminPolicies({ defaultTab = "hub" }) {
               <PolicyBlock label="General Terms & Conditions (Login / Registration)" description="Terms accepted by users during login and registration." value={policySettings.general_terms} onChange={(v) => patch("general_terms", v)} placeholder="Write general terms and conditions here…" />
               <div className="border-t border-dashed border-slate-200" />
               <PolicyBlock label="Terms of Service" description="General legal terms shown during survey flow and booking confirmation." value={policySettings.terms_of_service} onChange={(v) => patch("terms_of_service", v)} placeholder="Write your terms of service here…" />
+              <div className="border-t border-dashed border-slate-200" />
+              <PolicyBlock label="WALTA Act Disclaimer" description="Groundwater regulations disclaimer shown to users and experts." value={policySettings.walta_policy} onChange={(v) => patch("walta_policy", v)} placeholder="Write the WALTA Act disclaimer here…" />
             </SectionCard>
           )}
 

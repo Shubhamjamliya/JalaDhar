@@ -92,6 +92,7 @@ const VendorUploadReport = lazy(() => import("./modules/vendor/vendor-pages/Vend
 const VendorReviews = lazy(() => import("./modules/vendor/vendor-pages/VendorReviews"));
 const VendorAbout = lazy(() => import("./modules/vendor/vendor-pages/VendorAbout"));
 const VendorSettings = lazy(() => import("./modules/vendor/vendor-pages/VendorSettings"));
+const WaltaPage = lazy(() => import("./modules/shared/pages/WaltaPage"));
 const VendorPolicyPage = lazy(() => import("./modules/vendor/vendor-pages/VendorPolicyPage"));
 const VendorHelpSupport = lazy(() => import("./modules/vendor/vendor-pages/VendorHelpSupport"));
 const VendorSupportChatPage = lazy(() => import("./modules/vendor/vendor-pages/VendorSupportChatPage"));
@@ -282,6 +283,14 @@ function App() {
                                         element={
                                             <Suspense fallback={<LoadingSpinner />}>
                                                 <PrivacyPage />
+                                            </Suspense>
+                                        }
+                                    />
+                                    <Route
+                                        path="/walta-act"
+                                        element={
+                                            <Suspense fallback={<LoadingSpinner />}>
+                                                <WaltaPage />
                                             </Suspense>
                                         }
                                     />
@@ -1076,6 +1085,14 @@ function App() {
                                                                 element={
                                                                     <Suspense fallback={<LoadingSpinner />}>
                                                                         <VendorSupportChatPage />
+                                                                    </Suspense>
+                                                                }
+                                                            />
+                                                            <Route
+                                                                path="/walta-act"
+                                                                element={
+                                                                    <Suspense fallback={<LoadingSpinner />}>
+                                                                        <WaltaPage />
                                                                     </Suspense>
                                                                 }
                                                             />
