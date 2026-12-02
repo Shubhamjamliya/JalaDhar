@@ -219,6 +219,7 @@ app.use('/api/admin/landing', landingRoutes.adminRouter);        // Admin: PATCH
 app.use('/api/admin/ratings', require('./routes/admin-routes/rating.routes'));
 app.use('/api/admin/disputes', require('./routes/admin-routes/dispute.routes'));
 app.use('/api/admin/audit-logs', require('./routes/admin-routes/adminAudit.routes'));
+app.use('/api/admin/notifications', require('./routes/admin-routes/adminNotification.routes'));
 
 // Contact inquiries routes
 const contactRoutes = require('./routes/contact.routes');

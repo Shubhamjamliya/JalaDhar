@@ -51,6 +51,9 @@ export const NOTIFICATION_TYPE_META = {
   WITHDRAWAL_APPROVED:        { label: 'Withdrawal Approved',color: 'text-blue-600 bg-blue-50 border-blue-200' },
   WITHDRAWAL_REJECTED:        { label: 'Withdrawal Rejected',color: 'text-rose-600 bg-rose-50 border-rose-200' },
   WITHDRAWAL_PROCESSED:       { label: 'Withdrawal Settled',color: 'text-emerald-600 bg-emerald-50 border-emerald-200' },
+  ADMIN_ANNOUNCEMENT:         { label: 'Announcement',      color: 'text-blue-700 bg-blue-50 border-blue-200' },
+  ONBOARDING_REMINDER:        { label: 'Profile Reminder',  color: 'text-amber-700 bg-amber-50 border-amber-200' },
+  CUSTOM_BROADCAST:           { label: 'Update',            color: 'text-indigo-700 bg-indigo-50 border-indigo-200' },
 };
 
 /**

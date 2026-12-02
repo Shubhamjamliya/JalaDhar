@@ -10,11 +10,19 @@ const vendorSchema = new mongoose.Schema({
   },
   email: {
     type: String,
-    required: [true, 'Email is required'],
+    required: false,
     unique: true,
+    sparse: true,
     lowercase: true,
     trim: true,
-    match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email']
+    set: v => (v && String(v).trim() !== '' ? String(v).trim().toLowerCase() : undefined),
+    validate: {
+      validator: function (v) {
+        if (v === undefined || v === null || v === '') return true;
+        return /^\S+@\S+\.\S+$/.test(v);
+      },
+      message: 'Please provide a valid email'
+    }
   },
   phone: {
     type: String,
@@ -91,7 +99,7 @@ const vendorSchema = new mongoose.Schema({
   },
   password: {
     type: String,
-    required: [true, 'Password is required'],
+    required: false,
     minlength: [6, 'Password must be at least 6 characters'],
     select: false
   },
@@ -162,8 +170,20 @@ const vendorSchema = new mongoose.Schema({
   },
   verificationStatus: {
     type: String,
-    enum: ['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'ACTIVATED', 'APPROVED', 'REJECTED'],
+    enum: ['INCOMPLETE', 'APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'ACTIVATED', 'APPROVED', 'REJECTED'],
     default: 'APPLICATION_SUBMITTED'
+  },
+  onboardingCompletedAt: {
+    type: Date,
+    default: null
+  },
+  lastOnboardingReminderAt: {
+    type: Date,
+    default: null
+  },
+  onboardingReminderCount: {
+    type: Number,
+    default: 0
   },
   expertAgreementAcceptedVersion: {
     type: String,
@@ -535,13 +555,14 @@ vendorSchema.pre('save', async function (next) {
   if (!this.expertId && this._id) {
     this.expertId = `EXP-${this._id.toString().slice(-6).toUpperCase()}`;
   }
-  if (!this.isModified('password')) return next();
+  if (!this.isModified('password') || !this.password) return next();
   this.password = await bcrypt.hash(this.password, 12);
   next();
 });
 
 // Compare password method
 vendorSchema.methods.comparePassword = async function (candidatePassword) {
+  if (!this.password || !candidatePassword) return false;
   return await bcrypt.compare(candidatePassword, this.password);
 };
 

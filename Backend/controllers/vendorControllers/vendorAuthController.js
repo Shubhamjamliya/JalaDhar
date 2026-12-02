@@ -9,7 +9,8 @@ const { createOTPToken, verifyOTPToken, markTokenAsUsed } = require('../../servi
 const { sendOTPEmail, sendWelcomeEmail } = require('../../services/emailService');
 const { sendSMSOTP } = require('../../services/smsService');
 const { geocodeAddress } = require('../../services/geocodingService');
-const { TOKEN_TYPES } = require('../../utils/constants');
+const { TOKEN_TYPES, VENDOR_VERIFICATION_STATUS } = require('../../utils/constants');
+const { getVendorCompletionSummary } = require('../../services/vendorOnboardingService');
 const { validationResult } = require('express-validator');
 const cloudinary = require('cloudinary').v2;
 const { Readable } = require('stream');
@@ -1090,8 +1091,10 @@ const login = async (req, res) => {
     const { accessToken, refreshToken } = generateTokenPair({
       userId: vendor._id,
       role: vendor.role,
-      email: vendor.email
+      email: vendor.email || null
     });
+
+    const profileCompletion = await getVendorCompletionSummary(vendor._id);
 
     // Set cookies
     res.cookie('accessToken', accessToken, {
@@ -1114,13 +1117,19 @@ const login = async (req, res) => {
       data: {
         vendor: {
           id: vendor._id,
+          expertId: vendor.expertId || null,
           name: vendor.name,
-          email: vendor.email,
+          email: vendor.email || null,
           phone: vendor.phone,
+          state: vendor.state || null,
+          district: vendor.district || null,
           experience: vendor.experience,
           zoneId: vendor.zoneId || null,
           isEmailVerified: vendor.isEmailVerified,
-          isApproved: vendor.isApproved
+          isApproved: vendor.isApproved,
+          isOnline: vendor.isOnline,
+          verificationStatus: vendor.verificationStatus,
+          profileCompletion
         },
         tokens: {
           accessToken,
@@ -1622,10 +1631,362 @@ const refreshToken = async (req, res) => {
   }
 };
 
+/**
+ * Send OTP for Expert Authentication via Mobile Number (Unified Login & Progressive Signup)
+ */
+const sendLoginOTP = async (req, res) => {
+  try {
+    const { phone, email, identifier } = req.body;
+    const rawIdentifier = (phone || email || identifier || '').toString().trim();
+
+    if (!rawIdentifier) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mobile number or email is required'
+      });
+    }
+
+    const cleanInput = rawIdentifier.toLowerCase();
+    const digits = rawIdentifier.replace(/\D/g, '');
+    const last10 = digits.length >= 10 ? digits.slice(-10) : '';
+    const phoneRegex = last10 ? new RegExp(last10 + '$') : null;
+
+    const searchOr = [
+      { phone: rawIdentifier },
+      { email: cleanInput }
+    ];
+    if (phoneRegex) {
+      searchOr.push({ phone: phoneRegex });
+    }
+
+    const vendor = await Vendor.findOne({ $or: searchOr });
+
+    if (vendor && vendor.isActive === false) {
+      return res.status(401).json({
+        success: false,
+        message: 'Your account has been deactivated. Please contact support.'
+      });
+    }
+
+    const vendorDigits = vendor?.phone ? vendor.phone.replace(/\D/g, '') : '';
+    const targetPhone = vendor
+      ? (vendorDigits.length >= 10 ? vendorDigits.slice(-10) : vendor.phone)
+      : last10;
+
+    if (!vendor && (!last10 || last10.length !== 10)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid 10-digit mobile number'
+      });
+    }
+
+    // 60-second cooldown protection matching User OTP flow
+    const existingToken = await Token.findOne({
+      phone: targetPhone,
+      userModel: 'Vendor',
+      type: TOKEN_TYPES.PHONE_VERIFICATION,
+      isUsed: false,
+      expiresAt: { $gt: new Date() }
+    }).sort({ createdAt: -1 });
+
+    const COOLDOWN_SECONDS = 60;
+    if (existingToken && (Date.now() - new Date(existingToken.createdAt).getTime() < COOLDOWN_SECONDS * 1000)) {
+      const remainingSeconds = Math.ceil((COOLDOWN_SECONDS * 1000 - (Date.now() - new Date(existingToken.createdAt).getTime())) / 1000);
+      return res.json({
+        success: true,
+        reused: true,
+        isNewVendor: !vendor,
+        message: `OTP already sent to mobile number. Please wait ${remainingSeconds}s before requesting again.`,
+        data: {
+          token: existingToken.token,
+          phone: targetPhone,
+          cooldownRemaining: remainingSeconds,
+          ...(process.env.NODE_ENV !== 'production' && { devOtp: existingToken.otp })
+        }
+      });
+    }
+
+    await Token.deleteMany({
+      phone: targetPhone,
+      userModel: 'Vendor',
+      type: TOKEN_TYPES.PHONE_VERIFICATION,
+      isUsed: false
+    });
+
+    const otp = generateOTP(6);
+    const token = generateToken(32);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    const tokenDoc = await Token.create({
+      userId: vendor ? vendor._id : null,
+      userModel: 'Vendor',
+      token,
+      type: TOKEN_TYPES.PHONE_VERIFICATION,
+      otp,
+      phone: targetPhone,
+      email: vendor?.email || null,
+      expiresAt
+    });
+
+    // Dispatch login OTP via SMS (and Email if existing vendor has email)
+    if (targetPhone) {
+      sendSMSOTP({
+        phone: targetPhone,
+        otp,
+        type: vendor ? 'login' : 'verification'
+      }).catch(err => console.error('Vendor login SMS OTP error:', err));
+    }
+    if (vendor?.email) {
+      sendOTPEmail({
+        email: vendor.email,
+        name: vendor.name,
+        otp,
+        type: 'login'
+      }).catch(err => console.error('Vendor login Email OTP error:', err));
+    }
+
+    return res.json({
+      success: true,
+      isNewVendor: !vendor,
+      message: 'OTP sent to your mobile number successfully',
+      data: {
+        token: tokenDoc.token,
+        phone: targetPhone,
+        ...(process.env.NODE_ENV !== 'production' && { devOtp: otp })
+      }
+    });
+  } catch (error) {
+    console.error('Vendor sendLoginOTP error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to send login OTP',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * Verify Expert Login OTP; for new experts collect Name & Quick Location and create INCOMPLETE profile
+ */
+const verifyLoginOTP = async (req, res) => {
+  try {
+    const {
+      token,
+      otp,
+      name,
+      state,
+      district,
+      city,
+      coordinates,
+      formattedAddress
+    } = req.body;
+
+    if (!token || !otp) {
+      return res.status(400).json({
+        success: false,
+        message: 'OTP and verification token are required'
+      });
+    }
+
+    const tokenDoc = await Token.findOne({
+      token,
+      userModel: 'Vendor',
+      type: TOKEN_TYPES.PHONE_VERIFICATION,
+      isUsed: false,
+      expiresAt: { $gt: new Date() }
+    });
+
+    if (!tokenDoc) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid or expired OTP token'
+      });
+    }
+
+    if ((tokenDoc.attempts || 0) >= 5) {
+      await Token.deleteOne({ _id: tokenDoc._id });
+      return res.status(400).json({
+        success: false,
+        message: 'Max OTP attempts exceeded. Please request a new OTP.'
+      });
+    }
+
+    const isFallbackOtpAllowed =
+      process.env.NODE_ENV !== 'production' &&
+      process.env.ALLOW_DEMO_OTP === 'true' &&
+      (otp === '123456' || otp === '666666');
+
+    if (tokenDoc.otp !== otp && !isFallbackOtpAllowed) {
+      tokenDoc.attempts = (tokenDoc.attempts || 0) + 1;
+      await tokenDoc.save();
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid OTP. Please try again.'
+      });
+    }
+
+    // Locate existing vendor by tokenDoc.userId or 10-digit phone
+    let vendor = null;
+    if (tokenDoc.userId) {
+      vendor = await Vendor.findById(tokenDoc.userId);
+    }
+    if (!vendor && tokenDoc.phone) {
+      const cleanPhone = tokenDoc.phone.replace(/\D/g, '').slice(-10);
+      vendor = await Vendor.findOne({ phone: new RegExp(cleanPhone + '$') });
+    }
+
+    let isNewVendor = false;
+
+    if (!vendor) {
+      const cleanName = name ? String(name).trim() : '';
+      const cleanState = state ? String(state).trim() : '';
+      const cleanDistrict = (district || city) ? String(district || city).trim() : '';
+
+      if (!cleanName || !cleanState || !cleanDistrict) {
+        return res.json({
+          success: true,
+          isNewVendor: true,
+          requiresProfileBasics: true,
+          message: 'OTP verified. Please enter your name and location to continue.',
+          data: {
+            token: tokenDoc.token,
+            phone: tokenDoc.phone
+          }
+        });
+      }
+
+      const claimedToken = await Token.findOneAndUpdate(
+        { _id: tokenDoc._id, isUsed: false },
+        { $set: { isUsed: true } },
+        { new: true }
+      );
+      if (!claimedToken) {
+        return res.status(400).json({
+          success: false,
+          message: 'OTP token already used. Please request a new OTP.'
+        });
+      }
+
+      const cleanPhone = tokenDoc.phone.replace(/\D/g, '').slice(-10);
+      vendor = await Vendor.findOne({ phone: new RegExp(cleanPhone + '$') });
+      if (!vendor) {
+        const { extractLatLng } = require('../../utils/geoZoneUtils');
+        const coords = extractLatLng(coordinates);
+
+        vendor = await Vendor.create({
+          name: cleanName,
+          phone: cleanPhone,
+          state: cleanState,
+          district: cleanDistrict,
+          address: {
+            city: cleanDistrict,
+            district: cleanDistrict,
+            state: cleanState,
+            ...(coords ? { coordinates: coords } : {}),
+            ...(formattedAddress ? { geoLocation: { formattedAddress, geocodedAt: new Date() } } : {})
+          },
+          coverageStatus: 'UNASSIGNED',
+          verificationStatus: VENDOR_VERIFICATION_STATUS.INCOMPLETE,
+          isApproved: false,
+          isOnline: false,
+          isEmailVerified: false
+        });
+
+        isNewVendor = true;
+      }
+    } else {
+      if (vendor.isActive === false) {
+        return res.status(401).json({
+          success: false,
+          message: 'Your account has been deactivated. Please contact support.'
+        });
+      }
+
+      const claimedToken = await Token.findOneAndUpdate(
+        { _id: tokenDoc._id, isUsed: false },
+        { $set: { isUsed: true } },
+        { new: true }
+      );
+      if (!claimedToken) {
+        return res.status(400).json({
+          success: false,
+          message: 'OTP token already used. Please request a new OTP.'
+        });
+      }
+    }
+
+    if (vendor.isActive === false) {
+      return res.status(401).json({
+        success: false,
+        message: 'Your account has been deactivated. Please contact support.'
+      });
+    }
+
+    const { accessToken, refreshToken } = generateTokenPair({
+      userId: vendor._id,
+      role: vendor.role,
+      email: vendor.email || null
+    });
+
+    const profileCompletion = await getVendorCompletionSummary(vendor._id);
+
+    res.cookie('accessToken', accessToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 7 * 24 * 60 * 60 * 1000
+    });
+
+    res.cookie('refreshToken', refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 30 * 24 * 60 * 60 * 1000
+    });
+
+    return res.json({
+      success: true,
+      isNewVendor,
+      message: isNewVendor ? 'Account created! Complete your profile to start receiving bookings.' : 'Login successful',
+      data: {
+        vendor: {
+          id: vendor._id,
+          expertId: vendor.expertId || null,
+          name: vendor.name,
+          email: vendor.email || null,
+          phone: vendor.phone,
+          state: vendor.state || null,
+          district: vendor.district || null,
+          experience: vendor.experience,
+          zoneId: vendor.zoneId || null,
+          isEmailVerified: vendor.isEmailVerified,
+          isApproved: vendor.isApproved,
+          isOnline: vendor.isOnline,
+          verificationStatus: vendor.verificationStatus,
+          profileCompletion
+        },
+        tokens: {
+          accessToken,
+          refreshToken
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Vendor verifyLoginOTP error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'OTP verification failed',
+      error: error.message
+    });
+  }
+};
+
 module.exports = {
   sendRegistrationOTP,
   register,
   login,
+  sendLoginOTP,
+  verifyLoginOTP,
   refreshToken,
   forgotPassword,
   verifyResetOTP,

@@ -296,10 +296,16 @@ export default function AdminVendorDetails() {
                                 <span
                                     className={`px-3 py-1 rounded-[6px] text-sm font-semibold ${vendor.isApproved
                                         ? "bg-green-100 text-green-700"
+                                        : vendor.verificationStatus === 'INCOMPLETE'
+                                        ? "bg-amber-100 text-amber-800"
                                         : "bg-yellow-100 text-yellow-700"
                                         }`}
                                 >
-                                    {vendor.isApproved ? "Approved" : "Pending Approval"}
+                                    {vendor.isApproved
+                                        ? "Approved"
+                                        : vendor.verificationStatus === 'INCOMPLETE'
+                                        ? "Profile Incomplete"
+                                        : "Pending Approval"}
                                 </span>
                                 <span
                                     className={`px-3 py-1 rounded-[6px] text-sm font-semibold ${vendor.isActive
@@ -343,7 +349,7 @@ export default function AdminVendorDetails() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div className="flex items-center gap-2 text-sm text-[#4A4A4A]">
                             <IoMailOutline className="text-base" />
-                            <span>{vendor.email}</span>
+                            <span>{vendor.email || "Email not added yet"}</span>
                         </div>
                         <div className="flex items-center gap-2 text-sm text-[#4A4A4A]">
                             <IoCallOutline className="text-base" />
@@ -361,7 +367,14 @@ export default function AdminVendorDetails() {
 
                     {/* Actions */}
                     <div className="flex flex-wrap gap-2 pt-4 border-t border-gray-100">
-                        {!vendor.isApproved && (
+                        {vendor.verificationStatus === 'INCOMPLETE' ? (
+                            <button
+                                onClick={() => navigate(`/admin/notifications/broadcast?vendorId=${vendor._id}&vendorName=${encodeURIComponent(vendor.name || '')}`)}
+                                className="px-4 py-2 bg-amber-500 text-white text-sm font-semibold rounded-[8px] hover:bg-amber-600 transition-colors flex items-center gap-2 cursor-pointer"
+                            >
+                                Send Completion Reminder
+                            </button>
+                        ) : !vendor.isApproved && (
                             canApproveVendors ? (
                                 <>
                                     <button

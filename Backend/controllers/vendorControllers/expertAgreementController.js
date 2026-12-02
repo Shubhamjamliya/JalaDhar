@@ -50,7 +50,7 @@ const getExpertAgreementStatus = async (req, res) => {
       ? agreementSetting.value
       : DEFAULT_EXPERT_AGREEMENT;
 
-    let requiresAcceptance = true;
+    let requiresAcceptance = false;
     let vendorStatus = 'APPLICATION_SUBMITTED';
     let expertId = null;
 
@@ -60,10 +60,8 @@ const getExpertAgreementStatus = async (req, res) => {
         vendorStatus = vendor.verificationStatus || (vendor.isApproved ? 'ACTIVATED' : 'PENDING');
         expertId = vendor.expertId || null;
 
-        // Requires acceptance if Admin approved documents (VERIFIED_PENDING_AGREEMENT) or if agreement version changed
-        if (vendorStatus === 'ACTIVATED' && vendor.expertAgreementAcceptedVersion === activeVersion) {
-          requiresAcceptance = false;
-        } else if (vendorStatus === 'VERIFIED_PENDING_AGREEMENT' || vendor.isApproved) {
+        // Requires acceptance ONLY after Admin KYC approval (VERIFIED_PENDING_AGREEMENT / APPROVED) or if version changed for an active expert
+        if (vendorStatus === 'VERIFIED_PENDING_AGREEMENT' || vendorStatus === 'ACTIVATED' || vendorStatus === 'APPROVED' || vendor.isApproved) {
           requiresAcceptance = !vendor.expertAgreementAcceptedVersion || vendor.expertAgreementAcceptedVersion !== activeVersion;
         }
       }

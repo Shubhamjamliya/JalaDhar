@@ -289,10 +289,22 @@ export default function VendorSidebar({ isOpen, onClose }) {
                                     <p className="text-[11px] font-semibold text-slate-500 truncate">
                                         ID: {vendor.expertId || vendor.phone || "EXP-9123456789"}
                                     </p>
-                                    <div className="inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                        <span>Status: Active &amp; Available</span>
-                                    </div>
+                                    {vendor.verificationStatus === 'INCOMPLETE' ? (
+                                        <div className="inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-bold">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                            <span>Profile Incomplete ({vendor.profileCompletion?.percentage ?? 0}%)</span>
+                                        </div>
+                                    ) : vendor.isApproved === false ? (
+                                        <div className="inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 text-[10px] font-bold">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                                            <span>Verification Pending</span>
+                                        </div>
+                                    ) : (
+                                        <div className="inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                            <span>Status: Active &amp; Available</span>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </div>

@@ -41,7 +41,7 @@ const UserForgotPassword = lazy(() => import("./modules/user/user-pages/UserForg
 const UserResetPassword = lazy(() => import("./modules/user/user-pages/UserResetPassword"));
 const UserDashboard = lazy(() => import("./modules/user/user-pages/UserDashboard"));
 const VendorLogin = lazy(() => import("./modules/vendor/vendor-pages/VendorLogin"));
-const VendorSignup = lazy(() => import("./modules/vendor/vendor-pages/VendorSignup"));
+const VendorCompleteProfile = lazy(() => import("./modules/vendor/vendor-pages/VendorCompleteProfile"));
 const VendorOTPVerification = lazy(() => import("./modules/vendor/vendor-pages/VendorOTPVerification"));
 const VendorForgotPassword = lazy(() => import("./modules/vendor/vendor-pages/VendorForgotPassword"));
 const VendorResetPassword = lazy(() => import("./modules/vendor/vendor-pages/VendorResetPassword"));
@@ -121,6 +121,7 @@ const AdminVendorAnalytics = lazy(() => import("./modules/admin/admin-pages/Admi
 const AdminVendorWallets = lazy(() => import("./modules/admin/admin-pages/AdminVendorWallets"));
 const AdminBookingTracking = lazy(() => import("./modules/admin/admin-pages/AdminBookingTracking"));
 const AdminBookingNotifications = lazy(() => import("./modules/admin/admin-pages/AdminBookingNotifications"));
+const AdminCustomNotifications = lazy(() => import("./modules/admin/admin-pages/AdminCustomNotifications"));
 const AdminBookingAnalytics = lazy(() => import("./modules/admin/admin-pages/AdminBookingAnalytics"));
 const AdminApprovals = lazy(() => import("./modules/admin/admin-pages/AdminApprovals"));
 const AdminBookingDetails = lazy(() => import("./modules/admin/admin-pages/AdminBookingDetails"));
@@ -780,11 +781,7 @@ function App() {
                                     />
                                     <Route
                                         path="/vendorsignup"
-                                        element={
-                                            <Suspense fallback={<LoadingSpinner />}>
-                                                <VendorSignup />
-                                            </Suspense>
-                                        }
+                                        element={<Navigate to="/vendorlogin" replace />}
                                     />
                                     <Route
                                         path="/vendor/verify-otp"
@@ -837,6 +834,14 @@ function App() {
                                                                 element={
                                                                     <Suspense fallback={<LoadingSpinner />}>
                                                                         <VendorDashboard />
+                                                                    </Suspense>
+                                                                }
+                                                            />
+                                                            <Route
+                                                                path="/complete-profile"
+                                                                element={
+                                                                    <Suspense fallback={<LoadingSpinner />}>
+                                                                        <VendorCompleteProfile />
                                                                     </Suspense>
                                                                 }
                                                             />
@@ -1215,6 +1220,16 @@ function App() {
                                                                             <AdminProtectedRoute>
                                                                                 <Suspense fallback={<LoadingSpinner />}>
                                                                                     <AdminBookingNotifications />
+                                                                                </Suspense>
+                                                                            </AdminProtectedRoute>
+                                                                        }
+                                                                    />
+                                                                    <Route
+                                                                        path="/notifications/broadcast"
+                                                                        element={
+                                                                            <AdminProtectedRoute>
+                                                                                <Suspense fallback={<LoadingSpinner />}>
+                                                                                    <AdminCustomNotifications />
                                                                                 </Suspense>
                                                                             </AdminProtectedRoute>
                                                                         }

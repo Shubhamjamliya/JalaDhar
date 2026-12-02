@@ -99,7 +99,7 @@ const getAvailableVendors = async (req, res) => {
       isApproved: true,
       coverageStatus: { $ne: 'WAITLISTED_CITY' },
       verificationStatus: {
-        $nin: ['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED']
+        $nin: ['INCOMPLETE', 'APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED']
       },
       services: serviceId
     })
@@ -299,7 +299,7 @@ const createBooking = async (req, res) => {
     if (
       !vendor.isApproved ||
       vendor.coverageStatus === 'WAITLISTED_CITY' ||
-      ['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED'].includes(vendor.verificationStatus)
+      ['INCOMPLETE', 'APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED'].includes(vendor.verificationStatus)
     ) {
       return res.status(400).json({
         success: false,
@@ -1487,7 +1487,7 @@ const getNearbyVendors = async (req, res) => {
       isApproved: true,
       coverageStatus: { $ne: 'WAITLISTED_CITY' },
       verificationStatus: {
-        $nin: ['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED']
+        $nin: ['INCOMPLETE', 'APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED']
       }
     };
 

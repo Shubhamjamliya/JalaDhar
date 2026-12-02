@@ -2997,10 +2997,31 @@ export default function VendorProfile() {
                                 <IoShieldCheckmarkOutline className="text-2xl" />
                             </div>
                             <div>
-                                <p className="font-extrabold text-gray-800">{vendor?.isApproved ? 'Verified Partner' : 'Verification Pending'}</p>
-                                <p className="text-xs text-gray-500">{vendor?.isApproved ? 'You have full access to all features' : 'Your account is under review'}</p>
+                                <p className="font-extrabold text-gray-800">
+                                    {vendor?.isApproved
+                                        ? 'Verified Partner'
+                                        : vendor?.verificationStatus === 'INCOMPLETE'
+                                        ? 'Profile Incomplete'
+                                        : 'Verification Pending'}
+                                </p>
+                                <p className="text-xs text-gray-500">
+                                    {vendor?.isApproved
+                                        ? 'You have full access to all features'
+                                        : vendor?.verificationStatus === 'INCOMPLETE'
+                                        ? 'Complete your onboarding steps to submit for verification'
+                                        : 'Your account is under review'}
+                                </p>
                             </div>
                         </div>
+                        {vendor?.verificationStatus === 'INCOMPLETE' && (
+                            <button
+                                type="button"
+                                onClick={() => navigate("/vendor/complete-profile")}
+                                className="mt-4 w-full py-2.5 rounded-xl bg-[#0A84FF] text-white text-xs font-extrabold hover:bg-blue-600 transition-colors cursor-pointer"
+                            >
+                                Complete Profile →
+                            </button>
+                        )}
                     </div>
 
 

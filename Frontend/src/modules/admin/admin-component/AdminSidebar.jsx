@@ -18,6 +18,7 @@ import {
     IoChevronDown,
     IoMailOutline,
     IoMapOutline,
+    IoNotificationsOutline,
 } from "react-icons/io5";
 import { useAdminAuth } from "../../../contexts/AdminAuthContext";
 import { useNotifications } from "../../../contexts/NotificationContext";
@@ -154,6 +155,13 @@ const navSections = [
                 Icon: IoMailOutline,
                 permission: "inquiries",
                 roles: ["SUPER_ADMIN", "ADMIN", "SUPPORT_ADMIN", "OPERATIONS_ADMIN"]
+            },
+            {
+                id: "custom-notifications",
+                label: "Custom Notifications",
+                to: "/admin/notifications/broadcast",
+                Icon: IoNotificationsOutline,
+                roles: ["SUPER_ADMIN", "ADMIN", "OPERATIONS_ADMIN", "SUPPORT_ADMIN", "EXPERT_VERIFICATION_ADMIN"]
             },
             {
                 id: "agreement-logs",

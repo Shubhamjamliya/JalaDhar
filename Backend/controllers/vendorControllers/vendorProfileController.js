@@ -4,6 +4,8 @@ const VendorBankDetails = require('../../models/VendorBankDetails');
 const VendorDocument = require('../../models/VendorDocument');
 const { validationResult } = require('express-validator');
 const { validateAccountNumber, validateIFSC } = require('../../utils/bankValidator');
+const { computeVendorProfileCompletion, getVendorCompletionSummary } = require('../../services/vendorOnboardingService');
+const { VENDOR_VERIFICATION_STATUS } = require('../../utils/constants');
 const cloudinary = require('cloudinary').v2;
 const { Readable } = require('stream');
 
@@ -237,12 +239,15 @@ const getProfile = async (req, res) => {
     }
 
     vendor.expertId = vendor.expertId || (vendor._id ? `EXP-${vendor._id.toString().slice(-6).toUpperCase()}` : null);
+    const profileCompletion = computeVendorProfileCompletion(vendor, bankDetails, documents);
+    vendor.profileCompletion = profileCompletion;
 
     res.json({
       success: true,
       message: 'Profile retrieved successfully',
       data: {
-        vendor
+        vendor,
+        profileCompletion
       }
     });
   } catch (error) {
@@ -302,6 +307,7 @@ const updateProfile = async (req, res) => {
       'multipleStates',
       'willingToTravel',
       'modeOfTravel',
+      'travelChargesPerKm',
       'serviceAreas',
       'educationalQualifications',
       'experience',
@@ -318,6 +324,20 @@ const updateProfile = async (req, res) => {
       'pausedUntil',
       'pauseReason'
     ];
+
+    if (req.body.email !== undefined) {
+      const rawEmail = String(req.body.email || '').trim().toLowerCase();
+      if (rawEmail) {
+        if (!/^\S+@\S+\.\S+$/.test(rawEmail)) {
+          return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+        }
+        const existingEmailVendor = await Vendor.findOne({ email: rawEmail, _id: { $ne: vendorId } }).select('_id');
+        if (existingEmailVendor) {
+          return res.status(400).json({ success: false, message: 'Email address is already registered with another account' });
+        }
+        vendor.email = rawEmail;
+      }
+    }
 
     // Update allowed fields
     allowedFields.forEach(field => {
@@ -350,8 +370,8 @@ const updateProfile = async (req, res) => {
               vendor[field] = value;
             }
           }
-        } else if (field === 'servicePrice') {
-          vendor.servicePrice = (value !== null && value !== '' && value !== undefined) ? parseFloat(value) : null;
+        } else if (field === 'servicePrice' || field === 'travelChargesPerKm') {
+          vendor[field] = (value !== null && value !== '' && value !== undefined) ? parseFloat(value) : (field === 'travelChargesPerKm' ? 0 : null);
         } else {
           vendor[field] = value;
         }
@@ -367,13 +387,14 @@ const updateProfile = async (req, res) => {
     vendor.markModified('instruments');
     vendor.markModified('educationalQualifications');
 
-    // Validate and synchronize cityId, coverAllCityZones, zoneId & additionalZoneIds when updated
+    // Validate and synchronize cityId, coverAllCityZones, zoneId, waitlistCity & additionalZoneIds when updated
     if (
       req.body.cityId !== undefined ||
       req.body.coverAllCityZones !== undefined ||
       req.body.zoneId !== undefined ||
       req.body.address !== undefined ||
-      req.body.additionalZoneIds !== undefined
+      req.body.additionalZoneIds !== undefined ||
+      req.body.waitlistCity !== undefined
     ) {
       const { extractLatLng } = require('../../utils/geoZoneUtils');
       const {
@@ -388,7 +409,20 @@ const updateProfile = async (req, res) => {
       const enforcement = await getZoneEnforcementStatus();
       let cityChanged = false;
 
-      if (req.body.cityId !== undefined) {
+      const isWaitlistRequested = req.body.waitlistCity === true || req.body.waitlistCity === 'true';
+      if (isWaitlistRequested) {
+        vendor.cityId = null;
+        vendor.zoneId = null;
+        vendor.coverageStatus = 'WAITLISTED_CITY';
+        vendor.requestedCity = req.body.requestedCity || vendor.district || vendor.address?.city || null;
+      } else if (req.body.waitlistCity === false || req.body.waitlistCity === 'false') {
+        vendor.requestedCity = null;
+        if (vendor.coverageStatus === 'WAITLISTED_CITY') {
+          vendor.coverageStatus = 'UNASSIGNED';
+        }
+      }
+
+      if (!isWaitlistRequested && req.body.cityId !== undefined) {
         if (!req.body.cityId) {
           cityChanged = Boolean(vendor.cityId);
           vendor.cityId = null;
@@ -666,12 +700,15 @@ const updateProfile = async (req, res) => {
     if (savedBankDetails) {
       vendorResponse.bankDetails = savedBankDetails;
     }
+    const profileCompletion = await getVendorCompletionSummary(vendorId);
+    vendorResponse.profileCompletion = profileCompletion;
 
     res.json({
       success: true,
       message: 'Profile updated successfully',
       data: {
-        vendor: vendorResponse
+        vendor: vendorResponse,
+        profileCompletion
       }
     });
   } catch (error) {
@@ -736,6 +773,7 @@ const uploadProfilePicture = async (req, res) => {
     vendor.profilePicture = profilePictureDoc.url;
     await vendor.save();
 
+    const profileCompletion = await getVendorCompletionSummary(req.userId);
     res.json({
       success: true,
       message: 'Profile picture uploaded successfully',
@@ -744,7 +782,8 @@ const uploadProfilePicture = async (req, res) => {
           url: profilePictureDoc.url,
           publicId: profilePictureDoc.publicId,
           uploadedAt: profilePictureDoc.uploadedAt
-        }
+        },
+        profileCompletion
       }
     });
   } catch (error) {
@@ -798,12 +837,14 @@ const uploadGalleryImages = async (req, res) => {
 
     await vendor.save();
 
+    const profileCompletion = await getVendorCompletionSummary(req.userId);
     res.json({
       success: true,
       message: `${uploadedImages.length} image(s) uploaded successfully`,
       data: {
         images: uploadedImages,
-        totalImages: vendor.gallery.length
+        totalImages: vendor.gallery.length,
+        profileCompletion
       }
     });
   } catch (error) {
@@ -854,11 +895,13 @@ const deleteGalleryImage = async (req, res) => {
     vendor.gallery.splice(imageIndex, 1);
     await vendor.save();
 
+    const profileCompletion = await getVendorCompletionSummary(req.userId);
     res.json({
       success: true,
       message: 'Image deleted successfully',
       data: {
-        remainingImages: vendor.gallery.length
+        remainingImages: vendor.gallery.length,
+        profileCompletion
       }
     });
   } catch (error) {
@@ -923,6 +966,13 @@ const toggleOnlineStatus = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: 'Vendor not found'
+      });
+    }
+
+    if (vendor.verificationStatus === VENDOR_VERIFICATION_STATUS.INCOMPLETE || !vendor.isApproved) {
+      return res.status(403).json({
+        success: false,
+        message: 'Complete your profile and admin verification to go online.'
       });
     }
 
@@ -1094,16 +1144,125 @@ const uploadKycDocument = async (req, res) => {
       await vendor.save();
     }
 
+    const profileCompletion = await getVendorCompletionSummary(req.userId);
+
     res.json({
       success: true,
       message: 'Document uploaded successfully and submitted for verification',
-      data: { document: newDoc }
+      data: { document: newDoc, profileCompletion }
     });
   } catch (error) {
     console.error('Upload KYC document error:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to upload document',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * Submit completed onboarding profile for Admin KYC review
+ * POST /api/vendors/profile/submit-application
+ */
+const submitApplication = async (req, res) => {
+  try {
+    const vendor = await Vendor.findById(req.userId);
+    if (!vendor) {
+      return res.status(404).json({
+        success: false,
+        message: 'Vendor not found'
+      });
+    }
+
+    const profileCompletion = await getVendorCompletionSummary(vendor._id);
+    if (!profileCompletion || !profileCompletion.canSubmitForReview) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please complete all required profile steps before submitting for verification.',
+        data: { profileCompletion }
+      });
+    }
+
+    if (
+      vendor.verificationStatus === VENDOR_VERIFICATION_STATUS.INCOMPLETE ||
+      vendor.verificationStatus === VENDOR_VERIFICATION_STATUS.MORE_DOCS_NEEDED ||
+      !vendor.verificationStatus
+    ) {
+      vendor.verificationStatus = VENDOR_VERIFICATION_STATUS.APPLICATION_SUBMITTED;
+    }
+    vendor.onboardingCompletedAt = vendor.onboardingCompletedAt || new Date();
+    await vendor.save();
+
+    // Ensure at least one Service record exists for booking matching once approved
+    if ((!vendor.services || vendor.services.length === 0) && vendor.machineType) {
+      try {
+        const Service = require('../../models/Service');
+        const newService = await Service.create({
+          vendor: vendor._id,
+          name: 'Groundwater Survey',
+          description: 'Expert Groundwater Survey Services using advanced instruments.',
+          machineType: vendor.machineType,
+          skills: ['Groundwater Survey'],
+          price: vendor.servicePrice ? parseFloat(vendor.servicePrice) : 0,
+          duration: 60,
+          status: 'PENDING',
+          images: (vendor.gallery || [])
+            .filter((g) => g && g.url && g.publicId)
+            .map((g) => ({ url: g.url, publicId: g.publicId })),
+          category: 'Groundwater Survey',
+          isActive: true
+        });
+        vendor.services.push(newService._id);
+        await vendor.save();
+      } catch (svcErr) {
+        console.warn('Could not create default Service on submitApplication:', svcErr.message);
+      }
+    }
+
+    // Notify active Admins about completed vendor submission
+    try {
+      const Admin = require('../../models/Admin');
+      const { sendNotification } = require('../../services/notificationService');
+      const admins = await Admin.find({ isActive: true }).select('_id').lean();
+      let io = null;
+      try {
+        io = require('../../sockets').getIO();
+      } catch (_) {}
+
+      await Promise.all(
+        admins.map((admin) =>
+          sendNotification(
+            {
+              recipient: admin._id,
+              recipientModel: 'Admin',
+              type: 'NEW_VENDOR_REGISTRATION',
+              title: 'New Expert Application Submitted',
+              message: `${vendor.name} (${vendor.district || vendor.state || 'India'}) has completed registration and is ready for KYC review.`,
+              relatedEntity: { entityType: 'Vendor', entityId: vendor._id },
+              actionUrl: `/admin/vendors/${vendor._id}`
+            },
+            io
+          ).catch((e) => console.warn('Admin submit notification error:', e.message))
+        )
+      );
+    } catch (notifErr) {
+      console.warn('Admin notification dispatch skipped:', notifErr.message);
+    }
+
+    return res.json({
+      success: true,
+      message: 'Application submitted successfully! Our team will review your profile shortly.',
+      data: {
+        vendor: vendor.toJSON(),
+        profileCompletion
+      }
+    });
+  } catch (error) {
+    console.error('Submit vendor application error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to submit application',
       error: error.message
     });
   }
@@ -1117,7 +1276,8 @@ module.exports = {
   uploadGalleryImages,
   deleteGalleryImage,
   getPaymentStatus,
-  toggleOnlineStatus
+  toggleOnlineStatus,
+  submitApplication
 };
 
 

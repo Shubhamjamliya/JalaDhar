@@ -7,6 +7,8 @@ const {
   sendRegistrationOTP,
   register,
   login,
+  sendLoginOTP,
+  verifyLoginOTP,
   refreshToken,
   forgotPassword,
   verifyResetOTP,
@@ -144,6 +146,8 @@ const registerWithOTPValidation = [
 router.post('/register/send-otp', otpRateLimiter, sendOTPValidation, sendRegistrationOTP);
 router.post('/register', authRateLimiter, uploadDocuments, registerWithOTPValidation, register);
 router.post('/login', authRateLimiter, loginValidation, login);
+router.post('/send-login-otp', otpRateLimiter, sendLoginOTP);
+router.post('/verify-login-otp', authRateLimiter, verifyLoginOTP);
 router.post('/refresh-token', authRateLimiter, refreshToken);
 router.post('/forgot-password', otpRateLimiter, forgotPasswordValidation, forgotPassword);
 router.post('/verify-reset-otp', authRateLimiter, verifyResetOTP);

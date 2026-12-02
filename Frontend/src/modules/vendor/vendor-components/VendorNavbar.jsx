@@ -77,7 +77,12 @@ export default function VendorNavbar() {
     const toggleRef = useRef(null);
     const headerRef = useRef(null);
     const { logout, vendor, updateOnlineStatus, allowAvailabilityToggle } = useVendorAuth();
+    const isIncomplete = Boolean(vendor && vendor.verificationStatus === 'INCOMPLETE');
+    const isPendingVerification = Boolean(vendor && ['APPLICATION_SUBMITTED', 'PENDING'].includes(vendor.verificationStatus));
+    const isMoreDocsNeeded = Boolean(vendor && vendor.verificationStatus === 'MORE_DOCS_NEEDED');
     const isPendingAgreement = Boolean(vendor && (vendor.verificationStatus === 'VERIFIED_PENDING_AGREEMENT'));
+    const hasTopStatusBanner = isIncomplete || isPendingVerification || isMoreDocsNeeded || isPendingAgreement;
+    const completionPct = vendor?.profileCompletion?.percentage ?? 0;
     const location = useLocation();
     const navigate = useNavigate();
     const toast = useToast();
@@ -89,7 +94,7 @@ export default function VendorNavbar() {
 
         const updateHeight = () => {
             if (el) {
-                const totalH = el.offsetHeight + (isPendingAgreement ? 32 : 0);
+                const totalH = el.offsetHeight + (hasTopStatusBanner ? 36 : 0);
                 document.documentElement.style.setProperty('--vendor-header-height', `${totalH}px`);
             }
         };
@@ -103,7 +108,7 @@ export default function VendorNavbar() {
             ro.disconnect();
             window.removeEventListener('resize', updateHeight);
         };
-    }, [isPendingAgreement]);
+    }, [hasTopStatusBanner]);
 
     // Availability State
     const [showPauseModal, setShowPauseModal] = useState(false);
@@ -176,6 +181,10 @@ export default function VendorNavbar() {
     useEffect(() => {
         const checkExpertAgreement = async () => {
             if (!vendor) return;
+            if (vendor.verificationStatus === 'INCOMPLETE' || ['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'REJECTED'].includes(vendor.verificationStatus)) {
+                setShowAgreementModal(false);
+                return;
+            }
             try {
                 const response = await api.get('/vendors/agreement/status');
                 if (response.data?.success && response.data?.data) {
@@ -183,7 +192,10 @@ export default function VendorNavbar() {
                     setAgreementVersion(activeVersion || 'v1.0');
                     setAgreementText(agreementText || '');
 
-                    if (requiresAcceptance || verificationStatus === 'VERIFIED_PENDING_AGREEMENT') {
+                    if (
+                        verificationStatus === 'VERIFIED_PENDING_AGREEMENT' ||
+                        (requiresAcceptance && ['ACTIVATED', 'APPROVED'].includes(verificationStatus))
+                    ) {
                         setShowAgreementModal(true);
                     }
                 }
@@ -213,8 +225,50 @@ export default function VendorNavbar() {
 
     return (
         <>
-            {/* Agreement Pending Banner */}
-            {isPendingAgreement && (
+            {/* Top Status Banners (Incomplete / Review / More Docs / Agreement) */}
+            {isIncomplete && (
+                <div className="fixed inset-x-0 top-0 z-[60] bg-gradient-to-r from-amber-500 to-orange-500 text-white px-4 py-2 text-xs font-bold flex items-center justify-between shadow-md">
+                    <span className="truncate">
+                        Profile {completionPct}% complete — Complete your profile to start getting survey bookings.
+                    </span>
+                    <button
+                        onClick={() => navigate('/vendor/complete-profile')}
+                        className="ml-2 px-3 py-1 bg-white text-amber-800 rounded-lg font-black hover:bg-amber-50 shrink-0 cursor-pointer shadow-2xs"
+                    >
+                        Complete Now
+                    </button>
+                </div>
+            )}
+
+            {!isIncomplete && isMoreDocsNeeded && (
+                <div className="fixed inset-x-0 top-0 z-[60] bg-gradient-to-r from-rose-600 to-red-600 text-white px-4 py-2 text-xs font-bold flex items-center justify-between shadow-md">
+                    <span className="truncate">
+                        Action Needed: Please update requested KYC documents for verification.
+                    </span>
+                    <button
+                        onClick={() => navigate('/vendor/complete-profile?step=kyc')}
+                        className="ml-2 px-3 py-1 bg-white text-rose-700 rounded-lg font-black hover:bg-rose-50 shrink-0 cursor-pointer shadow-2xs"
+                    >
+                        Update Docs
+                    </button>
+                </div>
+            )}
+
+            {!isIncomplete && !isMoreDocsNeeded && isPendingVerification && (
+                <div className="fixed inset-x-0 top-0 z-[60] bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-4 py-2 text-xs font-bold flex items-center justify-between shadow-md">
+                    <span className="truncate">
+                        Application submitted — Your documents are under review by Jaladhaara team.
+                    </span>
+                    <button
+                        onClick={() => navigate('/vendor/profile')}
+                        className="ml-2 px-3 py-1 bg-white/95 text-blue-800 rounded-lg font-black hover:bg-white shrink-0 cursor-pointer shadow-2xs"
+                    >
+                        View Status
+                    </button>
+                </div>
+            )}
+
+            {!isIncomplete && !isMoreDocsNeeded && !isPendingVerification && isPendingAgreement && (
                 <div className="fixed inset-x-0 top-0 z-[60] bg-gradient-to-r from-emerald-600 to-teal-600 text-white px-4 py-2 text-xs font-bold flex items-center justify-between shadow-md">
                     <span>🎉 Verification Approved! Review and accept the Expert Agreement to activate your account.</span>
                     <button
@@ -227,7 +281,7 @@ export default function VendorNavbar() {
             )}
 
             {/* Top Navbar - Mobile & Desktop */}
-            <header ref={headerRef} className={`fixed inset-x-0 z-50 bg-[#F6F7F9] border-b border-gray-200/60 shadow-xs ${isPendingAgreement ? 'top-8' : 'top-0'}`}>
+            <header ref={headerRef} className={`fixed inset-x-0 z-50 bg-[#F6F7F9] border-b border-gray-200/60 shadow-xs ${hasTopStatusBanner ? 'top-9' : 'top-0'}`}>
                 <div className="flex items-center justify-between px-4 py-2.5 md:px-6 md:py-3.5">
                     {/* Left Section: Back Button + Logo */}
                     <div className="flex items-center gap-2 sm:gap-3">
@@ -274,9 +328,21 @@ export default function VendorNavbar() {
 
                     {/* Right Icons */}
                     <div className="flex items-center gap-2 sm:gap-3.5">
-                        {/* Real-time Online / Offline Availability Toggle Pill */}
+                        {/* Real-time Online / Offline Availability Toggle Pill (only for approved experts) */}
                         {vendor && (
-                            allowAvailabilityToggle !== false ? (
+                            !vendor.isApproved || vendor.verificationStatus === 'INCOMPLETE' ? (
+                                <button
+                                    type="button"
+                                    onClick={() => navigate(vendor.verificationStatus === 'INCOMPLETE' ? '/vendor/complete-profile' : '/vendor/profile')}
+                                    className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-bold border bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 shadow-2xs cursor-pointer"
+                                    title="Complete registration & verification to go online"
+                                >
+                                    <span className="w-2 h-2 rounded-full shrink-0 bg-amber-500" />
+                                    <span className="hidden xs:inline sm:inline">
+                                        {vendor.verificationStatus === 'INCOMPLETE' ? 'Profile Incomplete' : 'Under Review'}
+                                    </span>
+                                </button>
+                            ) : allowAvailabilityToggle !== false ? (
                                 <button
                                     onClick={handleToggleClick}
                                     disabled={pauseLoading}

@@ -577,6 +577,15 @@ export const uploadVendorDocument = async (documentType, file, name = '') => {
   return response.data;
 };
 
+/**
+ * Submit completed onboarding profile for Admin KYC review
+ * @returns {Promise}
+ */
+export const submitVendorApplication = async () => {
+  const response = await api.post('/vendors/profile/submit-application');
+  return response.data;
+};
+
 
 
 

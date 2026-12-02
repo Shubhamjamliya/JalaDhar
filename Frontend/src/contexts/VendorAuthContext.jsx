@@ -1,6 +1,6 @@
-import { createContext, useContext, useState, useEffect } from 'react';
-import { vendorLogin, vendorLogout, vendorRegister } from '../services/vendorAuthApi';
-import { toggleVendorOnlineStatus, getPlatformAvailabilitySettings } from '../services/vendorApi';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { vendorLogin, vendorLogout, vendorRegister, verifyVendorLoginOTP } from '../services/vendorAuthApi';
+import { toggleVendorOnlineStatus, getPlatformAvailabilitySettings, getVendorProfile } from '../services/vendorApi';
 import { registerFCMToken, unregisterFCMToken } from '../services/pushNotificationService';
 
 const VendorAuthContext = createContext(null);
@@ -159,6 +159,95 @@ export const VendorAuthProvider = ({ children }) => {
   };
 
   /**
+   * Unified OTP Login / Progressive Signup for Experts
+   */
+  const loginWithOTP = async (payload) => {
+    try {
+      const response = await verifyVendorLoginOTP(payload);
+
+      if (response.success && response.requiresProfileBasics) {
+        return {
+          success: true,
+          requiresProfileBasics: true,
+          isNewVendor: true,
+          message: response.message,
+          data: response.data
+        };
+      }
+
+      if (response.success && response.data?.tokens) {
+        const { tokens, vendor: vendorData } = response.data;
+
+        localStorage.setItem('vendorAccessToken', tokens.accessToken);
+        localStorage.setItem('vendorRefreshToken', tokens.refreshToken);
+        localStorage.setItem('vendor', JSON.stringify(vendorData));
+
+        setToken(tokens.accessToken);
+        setVendor(vendorData);
+
+        registerFCMToken('vendor');
+
+        return {
+          success: true,
+          isNewVendor: Boolean(response.isNewVendor),
+          message: response.message || 'Login successful',
+          vendor: vendorData
+        };
+      }
+
+      return {
+        success: false,
+        message: response.message || 'OTP verification failed'
+      };
+    } catch (error) {
+      return {
+        success: false,
+        message: error.response?.data?.message || error.message || 'OTP verification failed'
+      };
+    }
+  };
+
+  /**
+   * Sync vendor status & profileCompletion from backend
+   */
+  const refreshVendorProfile = useCallback(async () => {
+    try {
+      const res = await getVendorProfile();
+      if (res.success && res.data?.vendor) {
+        const freshVendor = res.data.vendor;
+        setVendor((prev) => {
+          const merged = {
+            ...(prev || {}),
+            id: freshVendor._id || prev?.id,
+            _id: freshVendor._id || prev?._id,
+            expertId: freshVendor.expertId || prev?.expertId,
+            name: freshVendor.name,
+            email: freshVendor.email || null,
+            phone: freshVendor.phone,
+            state: freshVendor.state || null,
+            district: freshVendor.district || null,
+            experience: freshVendor.experience,
+            zoneId: freshVendor.zoneId || null,
+            isEmailVerified: freshVendor.isEmailVerified,
+            isApproved: freshVendor.isApproved,
+            isOnline: freshVendor.isOnline,
+            verificationStatus: freshVendor.verificationStatus,
+            rejectionReason: freshVendor.rejectionReason || null,
+            profileCompletion: res.data.profileCompletion || freshVendor.profileCompletion || null
+          };
+          localStorage.setItem('vendor', JSON.stringify(merged));
+          return merged;
+        });
+        return res.data;
+      }
+      return null;
+    } catch (error) {
+      console.warn('Could not refresh vendor profile:', error);
+      return null;
+    }
+  }, []);
+
+  /**
    * Toggle vendor online availability status / smart pause
    */
   const updateOnlineStatus = async ({ isOnline, pauseDuration, pauseReason } = {}) => {
@@ -238,6 +327,8 @@ export const VendorAuthProvider = ({ children }) => {
     loading,
     isAuthenticated: !!token && !!vendor,
     login,
+    loginWithOTP,
+    refreshVendorProfile,
     register,
     logout,
     updateOnlineStatus,

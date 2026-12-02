@@ -1,0 +1,1394 @@
+import { useState, useEffect, useMemo } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+    IoCheckmarkCircle,
+    IoCloudUploadOutline,
+    IoPersonOutline,
+    IoSchoolOutline,
+    IoConstructOutline,
+    IoCardOutline,
+    IoLocationOutline,
+    IoTrashOutline,
+    IoArrowForwardOutline,
+    IoArrowBackOutline,
+    IoDocumentTextOutline
+} from "react-icons/io5";
+import { useVendorAuth } from "../../../contexts/VendorAuthContext";
+import {
+    getVendorProfile,
+    updateVendorProfile,
+    uploadVendorDocument,
+    uploadGalleryImages,
+    deleteGalleryImage,
+    submitVendorApplication
+} from "../../../services/vendorApi";
+import { getActiveZones, getActiveCities } from "../../../services/zoneApi";
+import { useToast } from "../../../hooks/useToast";
+import PageContainer from "../../shared/components/PageContainer";
+import LoadingSpinner from "../../shared/components/LoadingSpinner";
+import CustomDropdown from "../../shared/components/CustomDropdown";
+import MultipleStatesDropdown from "../../shared/components/MultipleStatesDropdown";
+import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
+import { getStatesList, getDistrictsList } from "../../../utils/indianStatesDistricts";
+
+const TABS = [
+    { id: "basic", label: "Basic Info", Icon: IoPersonOutline },
+    { id: "qualification", label: "Qualification", Icon: IoSchoolOutline },
+    { id: "training", label: "Equipment", Icon: IoConstructOutline },
+    { id: "kyc", label: "KYC & Bank", Icon: IoCardOutline },
+    { id: "address", label: "Service Area", Icon: IoLocationOutline }
+];
+
+const MACHINE_OPTIONS = [
+    "Resistivity Meter",
+    "PQWT",
+    "ADMT",
+    "3D Locator",
+    "Dowsing Rods",
+    "Other"
+];
+
+const GENDER_OPTIONS = [
+    { value: "Male", label: "Male" },
+    { value: "Female", label: "Female" },
+    { value: "Other", label: "Other" }
+];
+
+const BLOOD_GROUP_OPTIONS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((g) => ({
+    value: g,
+    label: g
+}));
+
+const DESIGNATION_OPTIONS = [
+    "Hydrogeologist",
+    "Geophysicist",
+    "Earth Scientist",
+    "Groundwater Professional",
+    "Devinor"
+].map((d) => ({ value: d, label: d }));
+
+const SERVICE_RADIUS_OPTIONS = [
+    "10 km",
+    "20 km",
+    "30 km",
+    "50 km",
+    "100 km",
+    "200 km",
+    "Entire District",
+    "Entire State",
+    "Multiple states"
+].map((r) => ({ value: r, label: r }));
+
+const TRAVEL_MODES = ["Bus", "Car", "Bike", "Train"];
+
+function FileUploadRow({ label, required = false, existingUrl, existingLabel, accept = "image/*,.pdf", onUpload, uploading }) {
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-800">
+                    {label} {required && <span className="text-rose-500">*</span>}
+                </p>
+                {existingUrl ? (
+                    <a
+                        href={existingUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline mt-0.5"
+                    >
+                        <IoCheckmarkCircle className="text-emerald-600" />
+                        {existingLabel || "Uploaded — View File"}
+                    </a>
+                ) : (
+                    <p className="text-[11px] text-slate-500 mt-0.5">JPG, PNG or PDF (max 10 MB)</p>
+                )}
+            </div>
+            <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-[#0A84FF] text-xs font-bold text-slate-700 hover:text-[#0A84FF] cursor-pointer shadow-2xs shrink-0 transition-colors">
+                <IoCloudUploadOutline className="text-base" />
+                <span>{uploading ? "Uploading..." : existingUrl ? "Replace" : "Upload"}</span>
+                <input
+                    type="file"
+                    accept={accept}
+                    className="hidden"
+                    disabled={uploading}
+                    onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) onUpload(file);
+                        e.target.value = "";
+                    }}
+                />
+            </label>
+        </div>
+    );
+}
+
+export default function VendorCompleteProfile() {
+    const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const { refreshVendorProfile } = useVendorAuth();
+    const toast = useToast();
+
+    const initialStepParam = searchParams.get("step");
+    const [localTab, setLocalTab] = useState(
+        TABS.some((t) => t.id === initialStepParam) ? initialStepParam : "basic"
+    );
+    const activeTab = TABS.some((t) => t.id === initialStepParam) ? initialStepParam : localTab;
+
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [uploadingKey, setUploadingKey] = useState("");
+
+    const [vendorData, setVendorData] = useState(null);
+    const [completion, setCompletion] = useState(null);
+    const [activeCities, setActiveCities] = useState([]);
+    const [activeZones, setActiveZones] = useState([]);
+
+    const [form, setForm] = useState({
+        name: "",
+        email: "",
+        phone: "",
+        gender: "",
+        dob: "",
+        bloodGroup: "",
+        designation: "",
+        languages: "",
+        education: "",
+        specialization: "",
+        institution: "",
+        graduationYear: "",
+        experience: "",
+        experienceDetails: "",
+        surveysCompleted: "",
+        selectedMachines: [],
+        customMachine: "",
+        servicePrice: "",
+        isGstRegistered: "",
+        gstNumber: "",
+        panNo: "",
+        accountHolderName: "",
+        bankName: "",
+        ifscCode: "",
+        accountNumber: "",
+        confirmAccountNumber: "",
+        branchName: "",
+        state: "",
+        district: "",
+        street: "",
+        pincode: "",
+        formattedAddress: "",
+        coordinates: null,
+        cityId: "",
+        zoneId: "",
+        coverAllCityZones: true,
+        waitlistCity: false,
+        requestedCity: "",
+        serviceRadius: "50 km",
+        multipleStates: [],
+        willingToTravel: "Yes",
+        modeOfTravel: ["Bike"],
+        travelChargesPerKm: "0"
+    });
+
+    const [declarations, setDeclarations] = useState({
+        certifyTrue: false,
+        responsibility: false,
+        timeframe: false,
+        agreement: false
+    });
+
+    const hydrateFromProfile = (v, comp) => {
+        setVendorData(v);
+        setCompletion(comp || v?.profileCompletion || null);
+
+        const bank = v?.bankDetails || {};
+        const machines = v?.machineType
+            ? String(v.machineType)
+                  .split(",")
+                  .map((m) => m.trim())
+                  .filter(Boolean)
+            : [];
+
+        setForm((prev) => ({
+            ...prev,
+            name: v?.name || "",
+            email: v?.email || "",
+            phone: v?.phone || "",
+            gender: v?.gender || "",
+            dob: v?.dob || "",
+            bloodGroup: v?.bloodGroup || "",
+            designation: v?.designation || "",
+            languages: Array.isArray(v?.languages) ? v.languages.join(", ") : "",
+            education: v?.education || "",
+            specialization: v?.specialization || "",
+            institution: v?.institution || "",
+            graduationYear: v?.graduationYear ? String(v.graduationYear) : "",
+            experience: v?.experience !== undefined && v?.experience !== null ? String(v.experience) : "",
+            experienceDetails: v?.experienceDetails || "",
+            surveysCompleted: v?.surveysCompleted !== undefined && v?.surveysCompleted !== null ? String(v.surveysCompleted) : "",
+            selectedMachines: machines,
+            servicePrice: v?.servicePrice !== undefined && v?.servicePrice !== null ? String(v.servicePrice) : "",
+            isGstRegistered: v?.isGstRegistered || "",
+            gstNumber: v?.gstNumber || "",
+            panNo: v?.panNo || "",
+            accountHolderName: bank.accountHolderName || "",
+            bankName: bank.bankName || "",
+            ifscCode: bank.ifscCode || "",
+            accountNumber: bank.accountNumber || "",
+            confirmAccountNumber: bank.accountNumber || "",
+            branchName: bank.branchName || "",
+            state: v?.state || v?.address?.state || "",
+            district: v?.district || v?.address?.district || v?.address?.city || "",
+            street: v?.address?.street || "",
+            pincode: v?.address?.pincode || "",
+            formattedAddress: v?.address?.geoLocation?.formattedAddress || "",
+            coordinates: v?.address?.coordinates || null,
+            cityId: v?.cityId ? String(v.cityId?._id || v.cityId) : "",
+            zoneId: v?.zoneId ? String(v.zoneId?._id || v.zoneId) : "",
+            coverAllCityZones: v?.coverAllCityZones !== false,
+            waitlistCity: v?.coverageStatus === "WAITLISTED_CITY",
+            requestedCity: v?.requestedCity || "",
+            serviceRadius: v?.serviceRadius || "50 km",
+            multipleStates: Array.isArray(v?.multipleStates) ? v.multipleStates : [],
+            willingToTravel: v?.willingToTravel || "Yes",
+            modeOfTravel: Array.isArray(v?.modeOfTravel) && v.modeOfTravel.length > 0 ? v.modeOfTravel : ["Bike"],
+            travelChargesPerKm: v?.travelChargesPerKm !== undefined && v?.travelChargesPerKm !== null ? String(v.travelChargesPerKm) : "0"
+        }));
+    };
+
+    useEffect(() => {
+        const loadAll = async () => {
+            try {
+                setLoading(true);
+                const [profileRes, citiesRes, zonesRes] = await Promise.all([
+                    getVendorProfile(),
+                    getActiveCities().catch(() => ({ success: false })),
+                    getActiveZones().catch(() => ({ success: false }))
+                ]);
+
+                if (profileRes.success && profileRes.data?.vendor) {
+                    hydrateFromProfile(profileRes.data.vendor, profileRes.data.profileCompletion);
+                }
+                if (citiesRes?.success && Array.isArray(citiesRes.data?.cities)) {
+                    setActiveCities(citiesRes.data.cities);
+                }
+                if (zonesRes?.success && Array.isArray(zonesRes.data?.zones)) {
+                    setActiveZones(zonesRes.data.zones);
+                }
+            } catch {
+                toast.showError("Failed to load your profile");
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadAll();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const stateOptions = useMemo(
+        () => getStatesList().map((s) => ({ value: s, label: s })),
+        []
+    );
+    const districtOptions = useMemo(
+        () => getDistrictsList(form.state).map((d) => ({ value: d, label: d })),
+        [form.state]
+    );
+    const cityOptions = useMemo(
+        () => activeCities.map((c) => ({ value: String(c._id), label: `${c.name}${c.stateName ? `, ${c.stateName}` : ""}` })),
+        [activeCities]
+    );
+    const zonesInCity = useMemo(() => {
+        if (!form.cityId) return activeZones;
+        return activeZones.filter((z) => String(z.cityId?._id || z.cityId) === form.cityId);
+    }, [activeZones, form.cityId]);
+    const zoneOptions = useMemo(
+        () => zonesInCity.map((z) => ({ value: String(z._id), label: z.displayName || z.name })),
+        [zonesInCity]
+    );
+
+    const switchTab = (tabId) => {
+        setLocalTab(tabId);
+        setSearchParams({ step: tabId }, { replace: true });
+    };
+
+    const handleUploadDoc = async (documentType, file, customName = "") => {
+        setUploadingKey(documentType);
+        const loadingToast = toast.showLoading("Uploading document...");
+        try {
+            const res = await uploadVendorDocument(documentType, file, customName);
+            toast.dismissToast(loadingToast);
+            if (res.success) {
+                toast.showSuccess("Document uploaded!");
+                const refreshed = await refreshVendorProfile();
+                const latestProfile = await getVendorProfile();
+                if (latestProfile.success && latestProfile.data?.vendor) {
+                    setVendorData(latestProfile.data.vendor);
+                    setCompletion(latestProfile.data.profileCompletion || refreshed?.profileCompletion);
+                }
+            } else {
+                toast.showError(res.message || "Upload failed");
+            }
+        } catch (err) {
+            toast.dismissToast(loadingToast);
+            toast.showError(err.response?.data?.message || "Upload failed");
+        } finally {
+            setUploadingKey("");
+        }
+    };
+
+    const handleUploadSurveyPhotos = async (files) => {
+        if (!files || files.length === 0) return;
+        setUploadingKey("SURVEY_PHOTOS");
+        const loadingToast = toast.showLoading("Uploading survey photos...");
+        try {
+            const res = await uploadGalleryImages(Array.from(files));
+            toast.dismissToast(loadingToast);
+            if (res.success) {
+                toast.showSuccess(res.message || "Photos uploaded!");
+                await refreshVendorProfile();
+                const latestProfile = await getVendorProfile();
+                if (latestProfile.success && latestProfile.data?.vendor) {
+                    setVendorData(latestProfile.data.vendor);
+                    setCompletion(latestProfile.data.profileCompletion);
+                }
+            } else {
+                toast.showError(res.message || "Failed to upload photos");
+            }
+        } catch (err) {
+            toast.dismissToast(loadingToast);
+            toast.showError(err.response?.data?.message || "Failed to upload photos");
+        } finally {
+            setUploadingKey("");
+        }
+    };
+
+    const handleDeleteGalleryPhoto = async (imageId) => {
+        try {
+            const res = await deleteGalleryImage(imageId);
+            if (res.success) {
+                toast.showSuccess("Photo removed");
+                await refreshVendorProfile();
+                const latestProfile = await getVendorProfile();
+                if (latestProfile.success && latestProfile.data?.vendor) {
+                    setVendorData(latestProfile.data.vendor);
+                    setCompletion(latestProfile.data.profileCompletion);
+                }
+            }
+        } catch {
+            toast.showError("Could not remove photo");
+        }
+    };
+
+    const saveCurrentStep = async (nextTabId = null) => {
+        let payload = {};
+
+        if (activeTab === "basic") {
+            if (!form.name.trim()) { toast.showError("Full Name is required"); return false; }
+            if (!form.email.trim() || !/^\S+@\S+\.\S+$/.test(form.email.trim())) {
+                toast.showError("Please enter a valid Email Address");
+                return false;
+            }
+            if (!form.gender) { toast.showError("Gender is required"); return false; }
+            if (!form.dob) { toast.showError("Date of Birth is required"); return false; }
+            if (!form.bloodGroup) { toast.showError("Blood Group is required"); return false; }
+            if (!form.designation) { toast.showError("Designation is required"); return false; }
+
+            payload = {
+                name: form.name.trim(),
+                email: form.email.trim().toLowerCase(),
+                gender: form.gender,
+                dob: form.dob,
+                bloodGroup: form.bloodGroup,
+                designation: form.designation,
+                languages: form.languages
+                    ? form.languages.split(",").map((l) => l.trim()).filter(Boolean)
+                    : undefined
+            };
+        } else if (activeTab === "qualification") {
+            if (!form.education.trim()) { toast.showError("Highest Qualification is required"); return false; }
+            if (!form.specialization.trim()) { toast.showError("Specialization is required"); return false; }
+            if (!form.institution.trim()) { toast.showError("University / Institution is required"); return false; }
+            if (!form.graduationYear.trim()) { toast.showError("Graduation Year is required"); return false; }
+            if (form.experience === "" || Number(form.experience) < 0) {
+                toast.showError("Years of Experience is required");
+                return false;
+            }
+
+            payload = {
+                education: form.education.trim(),
+                specialization: form.specialization.trim(),
+                institution: form.institution.trim(),
+                graduationYear: form.graduationYear.trim(),
+                experience: Number(form.experience),
+                experienceDetails: form.experienceDetails.trim()
+            };
+        } else if (activeTab === "training") {
+            if (form.selectedMachines.length === 0) { toast.showError("Select at least one survey equipment"); return false; }
+            if (!form.servicePrice || Number(form.servicePrice) <= 0) {
+                toast.showError("Please enter a valid Survey Base Fee");
+                return false;
+            }
+
+            payload = {
+                machineType: form.selectedMachines.join(", "),
+                servicePrice: Number(form.servicePrice),
+                surveysCompleted: form.surveysCompleted ? Number(form.surveysCompleted) : 0
+            };
+        } else if (activeTab === "kyc") {
+            if (!form.isGstRegistered) { toast.showError("Select GST registration status"); return false; }
+            if (form.isGstRegistered === "Yes" && !form.gstNumber.trim()) {
+                toast.showError("GST Number is required");
+                return false;
+            }
+            const cleanPan = form.panNo.trim().toUpperCase();
+            if (!cleanPan) { toast.showError("PAN Number is required"); return false; }
+            if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(cleanPan)) {
+                toast.showError("Invalid PAN format (e.g. ABCDE1234F)");
+                return false;
+            }
+            if (!form.accountHolderName.trim() || !form.bankName.trim() || !form.ifscCode.trim() || !form.accountNumber.trim()) {
+                toast.showError("All Bank Account fields are required");
+                return false;
+            }
+            const cleanIfsc = form.ifscCode.trim().toUpperCase();
+            if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+                toast.showError("Invalid IFSC format (e.g. SBIN0001234)");
+                return false;
+            }
+            const cleanAcc = form.accountNumber.trim();
+            if (!/^\d{9,18}$/.test(cleanAcc) || /^0+$/.test(cleanAcc)) {
+                toast.showError("Bank Account Number must be 9 to 18 digits");
+                return false;
+            }
+            if (cleanAcc !== form.confirmAccountNumber.trim()) {
+                toast.showError("Account numbers do not match");
+                return false;
+            }
+
+            payload = {
+                isGstRegistered: form.isGstRegistered,
+                gstNumber: form.isGstRegistered === "Yes" ? form.gstNumber.trim().toUpperCase() : "",
+                panNo: cleanPan,
+                bankDetails: {
+                    accountHolderName: form.accountHolderName.trim(),
+                    bankName: form.bankName.trim(),
+                    ifscCode: cleanIfsc,
+                    accountNumber: cleanAcc,
+                    branchName: form.branchName.trim() || null
+                }
+            };
+        } else if (activeTab === "address") {
+            if (!form.state) { toast.showError("State is required"); return false; }
+            if (!form.district.trim()) { toast.showError("District / City is required"); return false; }
+            if (!form.waitlistCity && activeCities.length > 0 && !form.cityId) {
+                toast.showError("Select an Operating City or enable Expansion Waitlist");
+                return false;
+            }
+            if (!form.waitlistCity && form.cityId && zonesInCity.length > 1 && !form.coverAllCityZones && !form.zoneId) {
+                toast.showError("Select a Primary Zone or enable 'Serve all active zones in this city'");
+                return false;
+            }
+            if (form.serviceRadius === "Multiple states" && form.multipleStates.length === 0) {
+                toast.showError("Select at least one state for Multiple states service");
+                return false;
+            }
+            if (form.willingToTravel === "Yes" && form.modeOfTravel.length === 0) {
+                toast.showError("Select at least one Mode of Travel");
+                return false;
+            }
+
+            payload = {
+                state: form.state,
+                district: form.district.trim(),
+                address: {
+                    street: form.street.trim(),
+                    city: form.district.trim(),
+                    district: form.district.trim(),
+                    state: form.state,
+                    pincode: form.pincode.trim(),
+                    ...(form.coordinates ? { coordinates: form.coordinates } : {}),
+                    ...(form.formattedAddress
+                        ? { geoLocation: { formattedAddress: form.formattedAddress, geocodedAt: new Date() } }
+                        : {})
+                },
+                waitlistCity: form.waitlistCity,
+                requestedCity: form.waitlistCity ? (form.requestedCity || form.district.trim()) : null,
+                cityId: form.waitlistCity ? null : (form.cityId || null),
+                coverAllCityZones: form.coverAllCityZones,
+                zoneId: form.waitlistCity || form.coverAllCityZones ? null : (form.zoneId || null),
+                serviceRadius: form.serviceRadius,
+                multipleStates: form.serviceRadius === "Multiple states" ? form.multipleStates : [],
+                willingToTravel: form.willingToTravel,
+                modeOfTravel: form.willingToTravel === "Yes" ? form.modeOfTravel : [],
+                travelChargesPerKm: form.willingToTravel === "Yes" ? Number(form.travelChargesPerKm || 0) : 0
+            };
+        }
+
+        setSaving(true);
+        const loadingToast = toast.showLoading("Saving progress...");
+        try {
+            const res = await updateVendorProfile(payload);
+            toast.dismissToast(loadingToast);
+            if (res.success) {
+                toast.showSuccess("Progress saved!");
+                await refreshVendorProfile();
+                if (res.data?.profileCompletion) {
+                    setCompletion(res.data.profileCompletion);
+                }
+                if (nextTabId) {
+                    switchTab(nextTabId);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                }
+                return true;
+            } else {
+                toast.showError(res.message || "Could not save changes");
+                return false;
+            }
+        } catch (err) {
+            toast.dismissToast(loadingToast);
+            toast.showError(err.response?.data?.message || "Failed to save profile step");
+            return false;
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleFinalSubmit = async () => {
+        if (!declarations.certifyTrue || !declarations.responsibility || !declarations.timeframe || !declarations.agreement) {
+            toast.showError("Please accept all 4 declarations before submitting");
+            return;
+        }
+
+        // Save Address step first, and abort if validation or save fails
+        const saved = await saveCurrentStep(null);
+        if (!saved) return;
+
+        setSubmitting(true);
+        const loadingToast = toast.showLoading("Submitting application for review...");
+        try {
+            const res = await submitVendorApplication();
+            toast.dismissToast(loadingToast);
+            if (res.success) {
+                await refreshVendorProfile();
+                toast.showSuccess("Application submitted! Our team will verify your details soon.");
+                navigate("/vendor/dashboard", { replace: true });
+            } else {
+                const missing = res.data?.profileCompletion?.missingFields;
+                toast.showError(
+                    missing?.length
+                        ? `Missing: ${missing.slice(0, 3).join(", ")}`
+                        : (res.message || "Please complete all required steps")
+                );
+                if (res.data?.profileCompletion?.nextStep && res.data.profileCompletion.nextStep !== "submit") {
+                    switchTab(res.data.profileCompletion.nextStep);
+                }
+            }
+        } catch (err) {
+            toast.dismissToast(loadingToast);
+            const missing = err.response?.data?.data?.profileCompletion?.missingFields;
+            toast.showError(
+                missing?.length
+                    ? `Please complete: ${missing.slice(0, 3).join(", ")}`
+                    : (err.response?.data?.message || "Submission failed")
+            );
+            const nextStep = err.response?.data?.data?.profileCompletion?.nextStep;
+            if (nextStep && nextStep !== "submit") {
+                switchTab(nextStep);
+            }
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    if (loading) {
+        return (
+            <PageContainer>
+                <LoadingSpinner message="Loading your onboarding profile..." />
+            </PageContainer>
+        );
+    }
+
+    const docs = vendorData?.documents || {};
+    const degreeDoc = docs.certificates?.[0];
+    const equipDoc = docs.equipmentPhoto;
+    const panDoc = docs.panCard;
+    const aadharDoc = docs.aadharCard || docs.aadharCards?.[0];
+    const chequeDoc = docs.cancelledCheque;
+    const gallery = Array.isArray(vendorData?.gallery) ? vendorData.gallery : [];
+    const pct = completion?.percentage ?? 0;
+    const stepsDone = completion?.steps || {};
+
+    return (
+        <PageContainer className="max-w-4xl mx-auto pb-16">
+            {/* Header & Progress */}
+            <div className="my-3 rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 shadow-2xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <button
+                            type="button"
+                            onClick={() => navigate("/vendor/dashboard")}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-[#0A84FF] mb-1.5 cursor-pointer"
+                        >
+                            <IoArrowBackOutline /> Back to Dashboard
+                        </button>
+                        <h1 className="text-lg sm:text-xl font-extrabold text-slate-900">
+                            Complete Your Expert Registration
+                        </h1>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                            Each section saves automatically. Complete all 5 steps to submit for verification.
+                        </p>
+                    </div>
+                    <div className="text-left sm:text-right shrink-0">
+                        <span className="inline-block px-3 py-1 rounded-full bg-blue-50 text-[#0A84FF] border border-blue-200 text-xs font-extrabold">
+                            {pct}% Complete
+                        </span>
+                    </div>
+                </div>
+
+                <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden mt-3">
+                    <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#0A84FF] to-emerald-500 transition-all duration-300"
+                        style={{ width: `${Math.max(5, pct)}%` }}
+                    />
+                </div>
+
+                {/* Tab Bar */}
+                <div className="mt-4 grid grid-cols-5 gap-1.5 sm:gap-2">
+                    {TABS.map((tab) => {
+                        const TabIcon = tab.Icon;
+                        const { id, label } = tab;
+                        const isActive = activeTab === id;
+                        const isDone = Boolean(stepsDone[id]);
+                        return (
+                            <button
+                                key={id}
+                                type="button"
+                                onClick={() => switchTab(id)}
+                                className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 px-2 py-2.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
+                                    isActive
+                                        ? "bg-[#0A84FF] text-white border-[#0A84FF] shadow-xs"
+                                        : isDone
+                                        ? "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100/70"
+                                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                                }`}
+                            >
+                                <TabIcon className="text-sm shrink-0" />
+                                <span className="truncate">{label}</span>
+                                {isDone && !isActive && <IoCheckmarkCircle className="text-emerald-600 text-xs shrink-0" />}
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {/* Active Tab Card */}
+            <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-6 shadow-2xs space-y-5">
+                {activeTab === "basic" && (
+                    <div className="space-y-4">
+                        <h2 className="text-base font-extrabold text-slate-900">1. Basic Information</h2>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Full Name *</label>
+                                <input
+                                    type="text"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                    value={form.name}
+                                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Verified Mobile</label>
+                                <input
+                                    type="text"
+                                    disabled
+                                    className="w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-sm font-semibold text-slate-500"
+                                    value={form.phone}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Email Address *</label>
+                                <input
+                                    type="email"
+                                    placeholder="expert@example.com"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                    value={form.email}
+                                    onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Gender *</label>
+                                <CustomDropdown
+                                    options={GENDER_OPTIONS}
+                                    value={form.gender}
+                                    onChange={(val) => setForm((p) => ({ ...p, gender: val }))}
+                                    placeholder="Select Gender"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Date of Birth *</label>
+                                <input
+                                    type="date"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                    value={form.dob}
+                                    onChange={(e) => setForm((p) => ({ ...p, dob: e.target.value }))}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Blood Group *</label>
+                                <CustomDropdown
+                                    options={BLOOD_GROUP_OPTIONS}
+                                    value={form.bloodGroup}
+                                    onChange={(val) => setForm((p) => ({ ...p, bloodGroup: val }))}
+                                    placeholder="Select Blood Group"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Designation *</label>
+                                <CustomDropdown
+                                    options={DESIGNATION_OPTIONS}
+                                    value={form.designation}
+                                    onChange={(val) => setForm((p) => ({ ...p, designation: val }))}
+                                    placeholder="Select Designation"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Languages Known (Optional)</label>
+                                <input
+                                    type="text"
+                                    placeholder="e.g. English, Hindi, Telugu"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                    value={form.languages}
+                                    onChange={(e) => setForm((p) => ({ ...p, languages: e.target.value }))}
+                                />
+                            </div>
+                        </div>
+                        <div className="flex justify-end pt-2">
+                            <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => saveCurrentStep("qualification")}
+                                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A84FF] hover:bg-blue-600 text-white text-sm font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
+                            >
+                                <span>{saving ? "Saving..." : "Save & Next"}</span>
+                                <IoArrowForwardOutline />
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {activeTab === "qualification" && (
+                    <div className="space-y-4">
+                        <h2 className="text-base font-extrabold text-slate-900">2. Qualification &amp; Experience</h2>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Highest Qualification *</label>
+                                <input
+                                    type="text"
+                                    placeholder="e.g. M.Sc Geology / B.Tech"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                    value={form.education}
+                                    onChange={(e) => setForm((p) => ({ ...p, education: e.target.value }))}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Specialization *</label>
+                                <input
+                                    type="text"
+                                    placeholder="e.g. Hydrogeology / Geophysics"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                    value={form.specialization}
+                                    onChange={(e) => setForm((p) => ({ ...p, specialization: e.target.value }))}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">University / Institution *</label>
+                                <input
+                                    type="text"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                    value={form.institution}
+                                    onChange={(e) => setForm((p) => ({ ...p, institution: e.target.value }))}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Graduation Year *</label>
+                                <input
+                                    type="text"
+                                    maxLength={4}
+                                    placeholder="e.g. 2018"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                    value={form.graduationYear}
+                                    onChange={(e) => setForm((p) => ({ ...p, graduationYear: e.target.value.replace(/\D/g, "") }))}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Years of Experience *</label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                    value={form.experience}
+                                    onChange={(e) => setForm((p) => ({ ...p, experience: e.target.value }))}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Experience Details (Optional)</label>
+                                <input
+                                    type="text"
+                                    placeholder="Brief summary of past survey work"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                    value={form.experienceDetails}
+                                    onChange={(e) => setForm((p) => ({ ...p, experienceDetails: e.target.value }))}
+                                />
+                            </div>
+                        </div>
+
+                        <FileUploadRow
+                            label="Degree / Qualification Certificate"
+                            required
+                            existingUrl={degreeDoc?.url}
+                            existingLabel={degreeDoc?.name}
+                            uploading={uploadingKey === "CERTIFICATE"}
+                            onUpload={(file) => handleUploadDoc("CERTIFICATE", file, "Degree Certificate")}
+                        />
+
+                        <div className="flex justify-between pt-2">
+                            <button
+                                type="button"
+                                onClick={() => switchTab("basic")}
+                                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                            >
+                                Back
+                            </button>
+                            <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => saveCurrentStep("training")}
+                                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A84FF] hover:bg-blue-600 text-white text-sm font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
+                            >
+                                <span>{saving ? "Saving..." : "Save & Next"}</span>
+                                <IoArrowForwardOutline />
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {activeTab === "training" && (
+                    <div className="space-y-4">
+                        <h2 className="text-base font-extrabold text-slate-900">3. Equipment &amp; Survey Details</h2>
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-600 mb-2">Survey Equipment Used *</label>
+                            <div className="flex flex-wrap gap-2">
+                                {MACHINE_OPTIONS.map((m) => {
+                                    const active = form.selectedMachines.includes(m);
+                                    return (
+                                        <button
+                                            key={m}
+                                            type="button"
+                                            onClick={() => {
+                                                setForm((p) => ({
+                                                    ...p,
+                                                    selectedMachines: active
+                                                        ? p.selectedMachines.filter((x) => x !== m)
+                                                        : [...p.selectedMachines, m]
+                                                }));
+                                            }}
+                                            className={`px-3 py-1.5 rounded-full border text-xs font-bold transition-all cursor-pointer ${
+                                                active
+                                                    ? "bg-[#0A84FF] text-white border-[#0A84FF]"
+                                                    : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300"
+                                            }`}
+                                        >
+                                            {m}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Survey Base Fee (₹) *</label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    placeholder="e.g. 3500"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                    value={form.servicePrice}
+                                    onChange={(e) => setForm((p) => ({ ...p, servicePrice: e.target.value }))}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Surveys Completed So Far (Optional)</label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                    value={form.surveysCompleted}
+                                    onChange={(e) => setForm((p) => ({ ...p, surveysCompleted: e.target.value }))}
+                                />
+                            </div>
+                        </div>
+
+                        <FileUploadRow
+                            label="Equipment Photo"
+                            required
+                            accept="image/*"
+                            existingUrl={equipDoc?.url}
+                            existingLabel="Equipment Photo Uploaded"
+                            uploading={uploadingKey === "EQUIPMENT_PHOTO"}
+                            onUpload={(file) => handleUploadDoc("EQUIPMENT_PHOTO", file, "Equipment Photo")}
+                        />
+
+                        {/* Survey Photos Gallery (Min 3) */}
+                        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div>
+                                    <p className="text-xs font-bold text-slate-800">
+                                        Field Survey Photos ({gallery.length}/3 minimum) <span className="text-rose-500">*</span>
+                                    </p>
+                                    <p className="text-[11px] text-slate-500">Upload at least 3 photos of your previous site surveys.</p>
+                                </div>
+                                <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-[#0A84FF] text-xs font-bold text-slate-700 cursor-pointer shrink-0">
+                                    <IoCloudUploadOutline className="text-base" />
+                                    <span>{uploadingKey === "SURVEY_PHOTOS" ? "Uploading..." : "Add Photos"}</span>
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        multiple
+                                        className="hidden"
+                                        disabled={uploadingKey === "SURVEY_PHOTOS"}
+                                        onChange={(e) => {
+                                            if (e.target.files?.length) handleUploadSurveyPhotos(e.target.files);
+                                            e.target.value = "";
+                                        }}
+                                    />
+                                </label>
+                            </div>
+                            {gallery.length > 0 && (
+                                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                                    {gallery.map((img) => (
+                                        <div key={img._id || img.publicId} className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-white">
+                                            <img src={img.url} alt="Survey" className="w-full h-full object-cover" />
+                                            {img._id && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDeleteGalleryPhoto(img._id)}
+                                                    className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center text-xs hover:bg-rose-600 cursor-pointer"
+                                                    title="Remove photo"
+                                                >
+                                                    <IoTrashOutline />
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="flex justify-between pt-2">
+                            <button
+                                type="button"
+                                onClick={() => switchTab("qualification")}
+                                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                            >
+                                Back
+                            </button>
+                            <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => saveCurrentStep("kyc")}
+                                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A84FF] hover:bg-blue-600 text-white text-sm font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
+                            >
+                                <span>{saving ? "Saving..." : "Save & Next"}</span>
+                                <IoArrowForwardOutline />
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {activeTab === "kyc" && (
+                    <div className="space-y-4">
+                        <h2 className="text-base font-extrabold text-slate-900">4. KYC Documents &amp; Bank Details</h2>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">GST Registered? *</label>
+                                <CustomDropdown
+                                    options={[
+                                        { value: "No", label: "No" },
+                                        { value: "Yes", label: "Yes" }
+                                    ]}
+                                    value={form.isGstRegistered}
+                                    onChange={(val) => setForm((p) => ({ ...p, isGstRegistered: val }))}
+                                    placeholder="Select GST Status"
+                                />
+                            </div>
+                            {form.isGstRegistered === "Yes" && (
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">GST Number *</label>
+                                    <input
+                                        type="text"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium uppercase outline-none focus:border-[#0A84FF]"
+                                        value={form.gstNumber}
+                                        onChange={(e) => setForm((p) => ({ ...p, gstNumber: e.target.value.toUpperCase() }))}
+                                    />
+                                </div>
+                            )}
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">PAN Number *</label>
+                                <input
+                                    type="text"
+                                    maxLength={10}
+                                    placeholder="ABCDE1234F"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium uppercase outline-none focus:border-[#0A84FF]"
+                                    value={form.panNo}
+                                    onChange={(e) => setForm((p) => ({ ...p, panNo: e.target.value.toUpperCase() }))}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <FileUploadRow
+                                label="PAN Card"
+                                required
+                                existingUrl={panDoc?.url}
+                                existingLabel="PAN Uploaded"
+                                uploading={uploadingKey === "PAN"}
+                                onUpload={(file) => handleUploadDoc("PAN", file, "PAN Card")}
+                            />
+                            <FileUploadRow
+                                label="Aadhaar Card"
+                                required
+                                existingUrl={aadharDoc?.url}
+                                existingLabel="Aadhaar Uploaded"
+                                uploading={uploadingKey === "AADHAR"}
+                                onUpload={(file) => handleUploadDoc("AADHAR", file, "Aadhaar Card")}
+                            />
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-100 space-y-3">
+                            <h3 className="text-sm font-extrabold text-slate-800">Bank Account Details (for Payouts)</h3>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">Account Holder Name *</label>
+                                    <input
+                                        type="text"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form.accountHolderName}
+                                        onChange={(e) => setForm((p) => ({ ...p, accountHolderName: e.target.value }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">Bank Name *</label>
+                                    <input
+                                        type="text"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form.bankName}
+                                        onChange={(e) => setForm((p) => ({ ...p, bankName: e.target.value }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">IFSC Code *</label>
+                                    <input
+                                        type="text"
+                                        maxLength={11}
+                                        placeholder="SBIN0001234"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium uppercase outline-none focus:border-[#0A84FF]"
+                                        value={form.ifscCode}
+                                        onChange={(e) => setForm((p) => ({ ...p, ifscCode: e.target.value.toUpperCase() }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">Branch Name (Optional)</label>
+                                    <input
+                                        type="text"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form.branchName}
+                                        onChange={(e) => setForm((p) => ({ ...p, branchName: e.target.value }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">Account Number *</label>
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form.accountNumber}
+                                        onChange={(e) => setForm((p) => ({ ...p, accountNumber: e.target.value.replace(/\D/g, "") }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">Confirm Account Number *</label>
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form.confirmAccountNumber}
+                                        onChange={(e) => setForm((p) => ({ ...p, confirmAccountNumber: e.target.value.replace(/\D/g, "") }))}
+                                    />
+                                </div>
+                            </div>
+
+                            <FileUploadRow
+                                label="Cancelled Cheque (Optional)"
+                                existingUrl={chequeDoc?.url}
+                                existingLabel="Cheque Uploaded"
+                                uploading={uploadingKey === "CHEQUE"}
+                                onUpload={(file) => handleUploadDoc("CHEQUE", file, "Cancelled Cheque")}
+                            />
+                        </div>
+
+                        <div className="flex justify-between pt-2">
+                            <button
+                                type="button"
+                                onClick={() => switchTab("training")}
+                                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                            >
+                                Back
+                            </button>
+                            <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => saveCurrentStep("address")}
+                                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A84FF] hover:bg-blue-600 text-white text-sm font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
+                            >
+                                <span>{saving ? "Saving..." : "Save & Next"}</span>
+                                <IoArrowForwardOutline />
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {activeTab === "address" && (
+                    <div className="space-y-4">
+                        <h2 className="text-base font-extrabold text-slate-900">5. Service Area &amp; Final Submission</h2>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">State *</label>
+                                <CustomDropdown
+                                    options={stateOptions}
+                                    value={form.state}
+                                    onChange={(val) => setForm((p) => ({ ...p, state: val, district: "" }))}
+                                    placeholder="Select State"
+                                    searchable
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">District / City *</label>
+                                <CustomDropdown
+                                    options={districtOptions}
+                                    value={form.district}
+                                    onChange={(val) => setForm((p) => ({ ...p, district: val }))}
+                                    placeholder="Select District / City"
+                                    searchable
+                                    disabled={!form.state}
+                                />
+                            </div>
+                        </div>
+
+                        {activeCities.length > 0 && (
+                            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <label className="text-xs font-bold text-slate-800">Operating City / Zone *</label>
+                                    <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={form.waitlistCity}
+                                            onChange={(e) => setForm((p) => ({ ...p, waitlistCity: e.target.checked }))}
+                                        />
+                                        City not listed? Join Expansion Waitlist
+                                    </label>
+                                </div>
+
+                                {!form.waitlistCity ? (
+                                    <div className="space-y-3">
+                                        <CustomDropdown
+                                            options={cityOptions}
+                                            value={form.cityId}
+                                            onChange={(val) => setForm((p) => ({ ...p, cityId: val, zoneId: "" }))}
+                                            placeholder="Select Active Operating City"
+                                            searchable
+                                        />
+                                        {form.cityId && zoneOptions.length > 1 && (
+                                            <div className="space-y-2">
+                                                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={form.coverAllCityZones}
+                                                        onChange={(e) => setForm((p) => ({ ...p, coverAllCityZones: e.target.checked }))}
+                                                    />
+                                                    Serve all active zones in this city
+                                                </label>
+                                                {!form.coverAllCityZones && (
+                                                    <CustomDropdown
+                                                        options={zoneOptions}
+                                                        value={form.zoneId}
+                                                        onChange={(val) => setForm((p) => ({ ...p, zoneId: val }))}
+                                                        placeholder="Select Primary Zone"
+                                                    />
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <input
+                                        type="text"
+                                        placeholder="Enter your requested city name"
+                                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form.requestedCity || form.district}
+                                        onChange={(e) => setForm((p) => ({ ...p, requestedCity: e.target.value }))}
+                                    />
+                                )}
+                            </div>
+                        )}
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-600 mb-1">Full Address / Map Pin (Optional)</label>
+                            <PlaceAutocompleteInput
+                                value={form.formattedAddress}
+                                onChange={(e) => setForm((p) => ({ ...p, formattedAddress: e.target.value }))}
+                                onPlaceSelect={({ lat, lng, formattedAddress: addr }) => {
+                                    setForm((p) => ({
+                                        ...p,
+                                        formattedAddress: addr || p.formattedAddress,
+                                        coordinates: lat && lng ? { lat, lng } : p.coordinates
+                                    }));
+                                }}
+                                placeholder="Search your office or home landmark..."
+                                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Service Radius *</label>
+                                <CustomDropdown
+                                    options={SERVICE_RADIUS_OPTIONS}
+                                    value={form.serviceRadius}
+                                    onChange={(val) => setForm((p) => ({ ...p, serviceRadius: val }))}
+                                    placeholder="Select Service Radius"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Willing to Travel? *</label>
+                                <CustomDropdown
+                                    options={[
+                                        { value: "Yes", label: "Yes" },
+                                        { value: "No", label: "No" }
+                                    ]}
+                                    value={form.willingToTravel}
+                                    onChange={(val) => setForm((p) => ({ ...p, willingToTravel: val }))}
+                                />
+                            </div>
+                        </div>
+
+                        {form.serviceRadius === "Multiple states" && (
+                            <MultipleStatesDropdown
+                                label="Select Additional States *"
+                                value={form.multipleStates}
+                                onChange={(selected) => setForm((p) => ({ ...p, multipleStates: selected }))}
+                            />
+                        )}
+
+                        {form.willingToTravel === "Yes" && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1.5">Modes of Travel *</label>
+                                    <div className="flex flex-wrap gap-2">
+                                        {TRAVEL_MODES.map((mode) => {
+                                            const active = form.modeOfTravel.includes(mode);
+                                            return (
+                                                <button
+                                                    key={mode}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setForm((p) => ({
+                                                            ...p,
+                                                            modeOfTravel: active
+                                                                ? p.modeOfTravel.filter((m) => m !== mode)
+                                                                : [...p.modeOfTravel, mode]
+                                                        }))
+                                                    }
+                                                    className={`px-3 py-1.5 rounded-full border text-xs font-bold cursor-pointer ${
+                                                        active
+                                                            ? "bg-[#0A84FF] text-white border-[#0A84FF]"
+                                                            : "bg-slate-50 text-slate-700 border-slate-200"
+                                                    }`}
+                                                >
+                                                    {mode}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">Travel Charges (₹/km)</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form.travelChargesPerKm}
+                                        onChange={(e) => setForm((p) => ({ ...p, travelChargesPerKm: e.target.value }))}
+                                    />
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Declarations */}
+                        <div className="rounded-2xl border border-blue-100 bg-blue-50/40 p-4 space-y-2.5">
+                            <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+                                <IoDocumentTextOutline className="text-[#0A84FF] text-base" />
+                                <span>Expert Declarations</span>
+                            </div>
+                            {[
+                                { key: "certifyTrue", label: "I certify that all information and documents provided are accurate and genuine." },
+                                { key: "responsibility", label: "I take professional responsibility for groundwater survey reports submitted under my profile." },
+                                { key: "timeframe", label: "I agree to respond to assigned bookings within the 30-minute acceptance window." },
+                                { key: "agreement", label: "I accept the Jaladhaara Expert Terms, Privacy Policy, and Settlement Rules." }
+                            ].map((item) => (
+                                <label key={item.key} className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        className="mt-0.5"
+                                        checked={declarations[item.key]}
+                                        onChange={(e) => setDeclarations((p) => ({ ...p, [item.key]: e.target.checked }))}
+                                    />
+                                    <span>{item.label}</span>
+                                </label>
+                            ))}
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row justify-between gap-2 pt-2">
+                            <button
+                                type="button"
+                                onClick={() => switchTab("kyc")}
+                                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                            >
+                                Back
+                            </button>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                                <button
+                                    type="button"
+                                    disabled={saving || submitting}
+                                    onClick={() => saveCurrentStep(null)}
+                                    className="px-4 py-2.5 rounded-xl border border-[#0A84FF] text-[#0A84FF] text-xs font-extrabold hover:bg-blue-50 cursor-pointer disabled:opacity-50"
+                                >
+                                    {saving ? "Saving..." : "Save Draft"}
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={saving || submitting}
+                                    onClick={handleFinalSubmit}
+                                    className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#0A84FF] to-emerald-600 text-white text-sm font-extrabold shadow-sm hover:opacity-95 cursor-pointer disabled:opacity-50"
+                                >
+                                    {submitting ? "Submitting..." : "Submit for Verification"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </PageContainer>
+    );
+}

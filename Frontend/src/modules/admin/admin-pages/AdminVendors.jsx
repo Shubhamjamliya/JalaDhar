@@ -15,7 +15,8 @@ import {
     IoTimeOutline,
     IoArrowForwardOutline,
     IoEllipsisVerticalOutline,
-    IoChevronForwardOutline
+    IoChevronForwardOutline,
+    IoNotificationsOutline
 } from "react-icons/io5";
 import { motion, AnimatePresence } from "framer-motion";
 import { getAllVendors, approveVendor, rejectVendor, deactivateVendor, activateVendor } from "../../../services/adminApi";
@@ -42,10 +43,12 @@ export default function AdminVendors() {
         search: "",
         isApproved: "",
         isActive: "",
+        verificationStatus: "",
         zoneId: "",
         page: 1,
         limit: 10
     });
+    const [incompleteCount, setIncompleteCount] = useState(0);
     const [zonesList, setZonesList] = useState([]);
     const [pagination, setPagination] = useState({
         currentPage: 1,
@@ -62,7 +65,7 @@ export default function AdminVendors() {
 
     useEffect(() => {
         loadVendors();
-    }, [filters.page, filters.isApproved, filters.isActive, filters.zoneId, filters.search]);
+    }, [filters.page, filters.isApproved, filters.isActive, filters.verificationStatus, filters.zoneId, filters.search]);
 
     const loadVendors = async () => {
         try {
@@ -73,12 +76,16 @@ export default function AdminVendors() {
                 search: filters.search,
                 isApproved: filters.isApproved,
                 isActive: filters.isActive,
+                verificationStatus: filters.verificationStatus || undefined,
                 zoneId: filters.zoneId || undefined
             };
             const response = await getAllVendors(params);
             if (response.success) {
                 setVendors(response.data.vendors || []);
                 setPagination(response.data.pagination);
+                if (typeof response.data.incompleteCount === "number") {
+                    setIncompleteCount(response.data.incompleteCount);
+                }
             }
         } catch (err) {
             console.error("Load vendors error:", err);
@@ -198,7 +205,7 @@ export default function AdminVendors() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[
                     { label: "Partner Base", value: pagination.totalVendors || 0, icon: IoBusinessOutline, color: "blue" },
-                    { label: "In Review", value: vendors.filter(v => !v.isApproved && !v.rejectionReason).length, icon: IoTimeOutline, color: "orange" },
+                    { label: "In Review", value: vendors.filter(v => !v.isApproved && !v.rejectionReason && v.verificationStatus !== 'INCOMPLETE').length, icon: IoTimeOutline, color: "orange" },
                     { label: "Approved", value: vendors.filter(v => v.isApproved).length, icon: IoCheckmarkCircleOutline, color: "green" },
                     { label: "Status Range", value: "Verified", icon: IoCheckmarkOutline, color: "purple" },
                 ].map((stat, i) => (
@@ -217,18 +224,22 @@ export default function AdminVendors() {
             {/* Quick Status Tabs */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
                 {[
-                    { id: 'all', label: 'All Experts', isApproved: '', isActive: '' },
-                    { id: 'approved', label: 'Approved', isApproved: 'true', isActive: '' },
-                    { id: 'pending', label: 'Pending KYC', isApproved: 'false', isActive: '' },
-                    { id: 'active', label: 'Active', isApproved: '', isActive: 'true' },
-                    { id: 'inactive', label: 'Suspended / Inactive', isApproved: '', isActive: 'false' },
+                    { id: 'all', label: 'All Experts', isApproved: '', isActive: '', verificationStatus: '' },
+                    { id: 'incomplete', label: `Incomplete Leads (${incompleteCount})`, isApproved: '', isActive: '', verificationStatus: 'INCOMPLETE' },
+                    { id: 'approved', label: 'Approved', isApproved: 'true', isActive: '', verificationStatus: '' },
+                    { id: 'pending', label: 'Pending KYC', isApproved: 'false', isActive: '', verificationStatus: 'APPLICATION_SUBMITTED,PENDING,MORE_DOCS_NEEDED' },
+                    { id: 'active', label: 'Active', isApproved: '', isActive: 'true', verificationStatus: '' },
+                    { id: 'inactive', label: 'Suspended / Inactive', isApproved: '', isActive: 'false', verificationStatus: '' },
                 ].map((tab) => {
-                    const isSelected = filters.isApproved === tab.isApproved && filters.isActive === tab.isActive;
+                    const isSelected =
+                        filters.isApproved === tab.isApproved &&
+                        filters.isActive === tab.isActive &&
+                        filters.verificationStatus === tab.verificationStatus;
                     return (
                         <button
                             key={tab.id}
-                            onClick={() => setFilters({ ...filters, isApproved: tab.isApproved, isActive: tab.isActive, page: 1 })}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                            onClick={() => setFilters({ ...filters, isApproved: tab.isApproved, isActive: tab.isActive, verificationStatus: tab.verificationStatus, page: 1 })}
+                            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                                 isSelected
                                     ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20'
                                     : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-100'
@@ -271,8 +282,18 @@ export default function AdminVendors() {
                                             )}
                                         </div>
                                         <div className="flex flex-col items-end gap-2">
-                                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider ${vendor.isApproved ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
-                                                {vendor.isApproved ? 'VERIFIED' : 'PENDING'}
+                                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider ${
+                                                vendor.verificationStatus === 'INCOMPLETE'
+                                                    ? 'bg-amber-100 text-amber-800'
+                                                    : vendor.isApproved
+                                                    ? 'bg-green-100 text-green-700'
+                                                    : 'bg-yellow-100 text-yellow-700'
+                                            }`}>
+                                                {vendor.verificationStatus === 'INCOMPLETE'
+                                                    ? `INCOMPLETE (${vendor.profileCompletion?.percentage ?? 0}%)`
+                                                    : vendor.isApproved
+                                                    ? 'VERIFIED'
+                                                    : 'PENDING'}
                                             </span>
                                             <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider ${vendor.isActive ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}`}>
                                                 {vendor.isActive ? 'ACTIVE' : 'BLOCKED'}
@@ -288,7 +309,7 @@ export default function AdminVendors() {
                                     <div className="space-y-3 py-4 border-t border-gray-50">
                                         <div className="flex items-center gap-3 text-sm text-gray-600">
                                             <IoMailOutline className="text-blue-500 shrink-0" />
-                                            <span className="truncate">{vendor.email}</span>
+                                            <span className="truncate">{vendor.email || 'Email not added yet'}</span>
                                         </div>
                                         <div className="flex items-center gap-3 text-sm text-gray-600">
                                             <IoCallOutline className="text-blue-500 shrink-0" />
@@ -323,14 +344,23 @@ export default function AdminVendors() {
                                     >
                                         <IoEyeOutline /> View Profile
                                     </button>
-                                    {!vendor.isApproved && !vendor.rejectionReason && (
+                                    {vendor.verificationStatus === 'INCOMPLETE' ? (
+                                        <button
+                                            onClick={() => navigate(`/admin/notifications/broadcast?vendorId=${vendor._id}&vendorName=${encodeURIComponent(vendor.name || '')}`)}
+                                            className="px-3 h-10 bg-amber-50 text-amber-800 rounded-xl border border-amber-200 hover:bg-amber-100 transition-all flex items-center justify-center gap-1 text-xs font-bold cursor-pointer"
+                                            title="Send Push & In-App completion reminder"
+                                        >
+                                            <IoNotificationsOutline className="text-sm" />
+                                            <span>Remind</span>
+                                        </button>
+                                    ) : (!vendor.isApproved && !vendor.rejectionReason && (
                                         <button
                                             onClick={() => { setSelectedVendorId(vendor._id); setShowApproveConfirm(true); }}
                                             className="w-10 h-10 bg-green-600 text-white rounded-xl shadow-lg shadow-green-600/20 hover:bg-green-700 transition-all flex items-center justify-center"
                                         >
                                             <IoCheckmarkOutline className="text-lg" />
                                         </button>
-                                    )}
+                                    ))}
                                     {vendor.isActive ? (
                                         <button
                                             onClick={() => { setSelectedVendorId(vendor._id); setShowDeactivateConfirm(true); }}

@@ -10,7 +10,8 @@ const {
   uploadGalleryImages,
   deleteGalleryImage,
   getPaymentStatus,
-  toggleOnlineStatus
+  toggleOnlineStatus,
+  submitApplication
 } = require('../../controllers/vendorControllers/vendorProfileController');
 const { authenticate } = require('../../middleware/authMiddleware');
 const { isVendor } = require('../../middleware/roleMiddleware');
@@ -60,6 +61,9 @@ router.get('/profile', authenticate, isVendor, getProfile);
 
 // Update profile
 router.put('/profile', authenticate, isVendor, updateProfileValidation, updateProfile);
+
+// Submit completed onboarding profile for admin verification
+router.post('/profile/submit-application', authenticate, isVendor, submitApplication);
 
 // Toggle real-time online status / smart pause
 router.patch('/online-status', authenticate, isVendor, toggleOnlineStatus);

@@ -39,6 +39,26 @@ export const vendorLogin = async (credentials) => {
 };
 
 /**
+ * Send OTP for unified Expert login / progressive signup
+ * @param {Object} data - { phone }
+ * @returns {Promise}
+ */
+export const sendVendorLoginOTP = async (data) => {
+  const response = await api.post('/vendors/auth/send-login-otp', data);
+  return response.data;
+};
+
+/**
+ * Verify Expert login OTP (and create INCOMPLETE account with name & location for new experts)
+ * @param {Object} data - { token, otp, name?, state?, district?, city?, coordinates?, formattedAddress? }
+ * @returns {Promise}
+ */
+export const verifyVendorLoginOTP = async (data) => {
+  const response = await api.post('/vendors/auth/verify-login-otp', data);
+  return response.data;
+};
+
+/**
  * Logout vendor
  * @returns {Promise}
  */

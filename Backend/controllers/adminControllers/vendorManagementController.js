@@ -6,6 +6,7 @@ const Booking = require('../../models/Booking');
 const { validationResult } = require('express-validator');
 const { sendVendorApprovalEmail, sendVendorRejectionEmail } = require('../../services/emailService');
 const { logAdminActivity } = require('../../services/auditLogger');
+const { computeVendorProfileCompletion } = require('../../services/vendorOnboardingService');
 
 /**
  * Get all vendors with filters
@@ -17,6 +18,7 @@ const getAllVendors = async (req, res) => {
       limit = 10,
       isApproved,
       isActive,
+      verificationStatus,
       zoneId,
       search,
       sortBy = 'createdAt',
@@ -28,6 +30,19 @@ const getAllVendors = async (req, res) => {
     // Filter by approval status
     if (isApproved !== undefined && isApproved !== '') {
       query.isApproved = isApproved === 'true';
+    }
+
+    // Filter by verification status (supports single or comma-separated statuses)
+    if (verificationStatus !== undefined && verificationStatus !== '') {
+      const statuses = String(verificationStatus)
+        .split(',')
+        .map(s => s.trim().toUpperCase())
+        .filter(Boolean);
+      if (statuses.length === 1) {
+        query.verificationStatus = statuses[0];
+      } else if (statuses.length > 1) {
+        query.verificationStatus = { $in: statuses };
+      }
     }
 
     // Filter by active status
@@ -72,21 +87,45 @@ const getAllVendors = async (req, res) => {
       Vendor.countDocuments(query)
     ]);
 
-    // Live completed survey count for each expert
+    // Live completed survey count + batch bank/document lookup for profileCompletion
     const vendorIds = vendors.map(v => v._id);
-    const completedCounts = await Booking.aggregate([
-      { $match: { vendor: { $in: vendorIds }, status: 'COMPLETED' } },
-      { $group: { _id: '$vendor', count: { $sum: 1 } } }
+    const [completedCounts, bankDetailsList, documentsList, incompleteCount] = await Promise.all([
+      Booking.aggregate([
+        { $match: { vendor: { $in: vendorIds }, status: 'COMPLETED' } },
+        { $group: { _id: '$vendor', count: { $sum: 1 } } }
+      ]),
+      VendorBankDetails.find({ vendor: { $in: vendorIds }, isActive: { $ne: false } }).lean(),
+      VendorDocument.find({ vendor: { $in: vendorIds }, isActive: { $ne: false } }).lean(),
+      Vendor.countDocuments({ verificationStatus: 'INCOMPLETE' })
     ]);
+
     const completedMap = {};
     completedCounts.forEach(c => {
       completedMap[c._id.toString()] = c.count;
     });
 
+    const bankMap = {};
+    bankDetailsList.forEach(b => {
+      bankMap[b.vendor.toString()] = b;
+    });
+
+    const docsMap = {};
+    documentsList.forEach(d => {
+      const key = d.vendor.toString();
+      if (!docsMap[key]) docsMap[key] = [];
+      docsMap[key].push(d);
+    });
+
     const vendorsWithCounts = vendors.map(v => {
       const doc = v.toObject();
-      const dbCount = completedMap[v._id.toString()] || 0;
+      const idStr = v._id.toString();
+      const dbCount = completedMap[idStr] || 0;
       doc.completedBookings = Math.max(dbCount, Number(doc.surveysCompleted) || 0);
+      doc.profileCompletion = computeVendorProfileCompletion(
+        doc,
+        bankMap[idStr] || null,
+        docsMap[idStr] || []
+      );
       return doc;
     });
 
@@ -95,6 +134,7 @@ const getAllVendors = async (req, res) => {
       message: 'Vendors retrieved successfully',
       data: {
         vendors: vendorsWithCounts,
+        incompleteCount,
         pagination: {
           currentPage: parseInt(page),
           totalPages: Math.ceil(total / parseInt(limit)),
@@ -375,6 +415,13 @@ const approveVendor = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: 'Vendor not found'
+      });
+    }
+
+    if (vendor.verificationStatus === 'INCOMPLETE') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot approve an expert whose registration profile is incomplete.'
       });
     }
 

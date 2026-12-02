@@ -70,6 +70,7 @@ const autoReassignBooking = async (bookingId, reason, initiatorRole = 'VENDOR') 
     similarServices = similarServices.filter(s => {
       const v = s.vendor;
       if (!v || v.isActive === false || v.isApproved === false) return false;
+      if (['INCOMPLETE', 'APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED'].includes(v.verificationStatus)) return false;
       if (v.coverageStatus === 'WAITLISTED_CITY') return false;
       if (v.isOnline === false) return false;
       if (v.pausedUntil && new Date(v.pausedUntil) > now) return false;

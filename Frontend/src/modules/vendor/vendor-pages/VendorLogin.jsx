@@ -1,27 +1,48 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-    IoMailOutline,
     IoCallOutline,
-    IoLockClosedOutline,
-    IoEyeOutline,
-    IoEyeOffOutline,
-    IoShieldCheckmarkOutline
+    IoShieldCheckmarkOutline,
+    IoPersonOutline,
+    IoLocationOutline,
+    IoArrowBackOutline,
+    IoCheckmarkCircleOutline,
+    IoKeyOutline,
+    IoRefreshOutline
 } from "react-icons/io5";
 import { useVendorAuth } from "../../../contexts/VendorAuthContext";
+import { sendVendorLoginOTP } from "../../../services/vendorAuthApi";
 import { useToast } from "../../../hooks/useToast";
-import PolicyModal from "../../shared/components/PolicyModal";
-
+import CustomDropdown from "../../shared/components/CustomDropdown";
+import { getStatesList, getDistrictsList, findStateForDistrict } from "../../../utils/indianStatesDistricts";
 import logo from "@/assets/AppLogo.png";
 
+const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
+
 export default function VendorLogin() {
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const [showPassword, setShowPassword] = useState(false);
-    const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
-    const { login, isAuthenticated } = useVendorAuth();
+    const { loginWithOTP, isAuthenticated } = useVendorAuth();
     const toast = useToast();
+
+    // OTP sub-steps: 'phone' | 'otp' | 'basics'
+    const [otpStep, setOtpStep] = useState("phone");
+
+    // OTP Flow State
+    const [phone, setPhone] = useState("");
+    const [otpToken, setOtpToken] = useState("");
+    const [otp, setOtp] = useState("");
+    const [devOtpHint, setDevOtpHint] = useState("");
+    const [cooldown, setCooldown] = useState(0);
+
+    // Quick Lead Basics State (New Experts)
+    const [name, setName] = useState("");
+    const [selectedState, setSelectedState] = useState("");
+    const [selectedDistrict, setSelectedDistrict] = useState("");
+    const [coordinates, setCoordinates] = useState(null);
+    const [formattedAddress, setFormattedAddress] = useState("");
+    const [detectingLocation, setDetectingLocation] = useState(false);
+
+    const [loading, setLoading] = useState(false);
 
     useEffect(() => {
         window.scrollTo(0, 0);
@@ -30,60 +51,223 @@ export default function VendorLogin() {
         }
     }, [isAuthenticated, navigate]);
 
-    const handleIdentifierChange = (e) => {
-        const val = e.target.value;
-        // If input contains only digits (phone number), cap at 10 digits
-        if (/^\d+$/.test(val)) {
-            setEmail(val.slice(0, 10));
-            return;
-        }
-        setEmail(val);
+    useEffect(() => {
+        if (cooldown <= 0) return;
+        const timer = setInterval(() => {
+            setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [cooldown]);
+
+    const stateOptions = useMemo(
+        () => getStatesList().map((s) => ({ label: s, value: s })),
+        []
+    );
+
+    const districtOptions = useMemo(
+        () => getDistrictsList(selectedState).map((d) => ({ label: d, value: d })),
+        [selectedState]
+    );
+
+    const handlePhoneChange = (e) => {
+        const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+        setPhone(digits);
     };
 
-    const handleVendorLogin = async (e) => {
+    const handleSendOTP = async (e) => {
         e?.preventDefault();
-        setLoading(true);
-
-        const cleanInput = email.trim();
-
-        // Basic validation
-        if (!cleanInput || !password) {
-            toast.showError("Please fill in all fields");
-            setLoading(false);
-            return;
-        }
-
-        // Validate 10-digit phone number if numeric
-        if (/^\d+$/.test(cleanInput) && cleanInput.length !== 10) {
+        const cleanDigits = phone.replace(/\D/g, "");
+        if (cleanDigits.length !== 10) {
             toast.showError("Please enter a valid 10-digit Mobile Number");
-            setLoading(false);
             return;
         }
 
-        const loadingToast = toast.showLoading("Logging in...");
-
+        setLoading(true);
+        const loadingToast = toast.showLoading("Sending OTP...");
         try {
-            const result = await login({ email: cleanInput, password });
-
-            if (result.success) {
-                toast.dismissToast(loadingToast);
-                toast.showSuccess("Login successful! Redirecting...");
-                setTimeout(() => {
-                    navigate("/vendor/dashboard");
-                }, 500);
+            const res = await sendVendorLoginOTP({ phone: cleanDigits });
+            toast.dismissToast(loadingToast);
+            if (res.success && res.data?.token) {
+                setOtpToken(res.data.token);
+                setCooldown(res.data.cooldownRemaining || 60);
+                setDevOtpHint(res.data.devOtp || "");
+                setOtpStep("otp");
+                toast.showSuccess(res.message || "OTP sent to your mobile number");
             } else {
-                toast.dismissToast(loadingToast);
-                toast.showError(result.message || "Login failed. Please try again.");
+                toast.showError(res.message || "Failed to send OTP");
             }
         } catch (err) {
             toast.dismissToast(loadingToast);
-            toast.showError("An unexpected error occurred. Please try again.");
+            toast.showError(err.response?.data?.message || "Failed to send OTP");
         } finally {
             setLoading(false);
         }
     };
 
-    const isPhoneInput = /^\d+$/.test(email) && email.length > 0;
+    const handleVerifyOTP = async (e) => {
+        e?.preventDefault();
+        const cleanOtp = otp.replace(/\D/g, "");
+        if (cleanOtp.length !== 6) {
+            toast.showError("Please enter the 6-digit OTP");
+            return;
+        }
+
+        setLoading(true);
+        const loadingToast = toast.showLoading("Verifying OTP...");
+        try {
+            const result = await loginWithOTP({ token: otpToken, otp: cleanOtp });
+            toast.dismissToast(loadingToast);
+
+            if (result.success && result.requiresProfileBasics) {
+                setOtpStep("basics");
+                toast.showSuccess("Mobile verified! Add your name and location to continue.");
+                return;
+            }
+
+            if (result.success) {
+                toast.showSuccess("Login successful! Redirecting...");
+                setTimeout(() => navigate("/vendor/dashboard", { replace: true }), 300);
+            } else {
+                toast.showError(result.message || "Invalid OTP");
+            }
+        } catch {
+            toast.dismissToast(loadingToast);
+            toast.showError("Verification failed. Please try again.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleDetectCurrentLocation = () => {
+        if (!navigator.geolocation) {
+            toast.showError("Location detection is not supported on this browser");
+            return;
+        }
+
+        setDetectingLocation(true);
+        navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+                const lat = pos.coords.latitude;
+                const lng = pos.coords.longitude;
+                setCoordinates({ lat, lng });
+
+                try {
+                    let detectedState = "";
+                    let detectedDistrict = "";
+                    let addrLabel = "";
+
+                    if (GOOGLE_MAPS_API_KEY) {
+                        const resp = await fetch(
+                            `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${GOOGLE_MAPS_API_KEY}`
+                        );
+                        if (resp.ok) {
+                            const data = await resp.json();
+                            const first = data.results?.[0];
+                            if (first) {
+                                addrLabel = first.formatted_address || "";
+                                (first.address_components || []).forEach((comp) => {
+                                    if (comp.types?.includes("administrative_area_level_1")) {
+                                        detectedState = comp.long_name;
+                                    }
+                                    if (
+                                        comp.types?.includes("administrative_area_level_2") ||
+                                        comp.types?.includes("locality")
+                                    ) {
+                                        if (!detectedDistrict) detectedDistrict = comp.long_name;
+                                    }
+                                });
+                            }
+                        }
+                    } else {
+                        const resp = await fetch(
+                            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`
+                        );
+                        if (resp.ok) {
+                            const data = await resp.json();
+                            addrLabel = data.display_name || "";
+                            detectedState = data.address?.state || "";
+                            detectedDistrict =
+                                data.address?.city ||
+                                data.address?.state_district ||
+                                data.address?.county ||
+                                "";
+                        }
+                    }
+
+                    if (!detectedState && detectedDistrict) {
+                        detectedState = findStateForDistrict(detectedDistrict) || "";
+                    }
+
+                    if (detectedState) {
+                        const matchedState = getStatesList().find(
+                            (s) => s.toLowerCase() === detectedState.toLowerCase()
+                        );
+                        if (matchedState) setSelectedState(matchedState);
+                    }
+                    if (detectedDistrict) {
+                        const cleanDist = detectedDistrict.replace(/\s+district$/i, "").trim();
+                        setSelectedDistrict(cleanDist);
+                    }
+                    if (addrLabel) setFormattedAddress(addrLabel);
+
+                    toast.showSuccess("Location detected!");
+                } catch {
+                    toast.showError("Could not resolve city name. Please select State and City below.");
+                } finally {
+                    setDetectingLocation(false);
+                }
+            },
+            () => {
+                setDetectingLocation(false);
+                toast.showError("Location permission denied. Please select State and City manually.");
+            },
+            { enableHighAccuracy: true, timeout: 10000 }
+        );
+    };
+
+    const handleCompleteQuickBasics = async (e) => {
+        e?.preventDefault();
+        if (!name.trim()) {
+            toast.showError("Please enter your full name");
+            return;
+        }
+        if (!selectedState) {
+            toast.showError("Please select your State");
+            return;
+        }
+        if (!selectedDistrict.trim()) {
+            toast.showError("Please select or enter your City / District");
+            return;
+        }
+
+        setLoading(true);
+        const loadingToast = toast.showLoading("Creating your expert account...");
+        try {
+            const result = await loginWithOTP({
+                token: otpToken,
+                otp: otp.replace(/\D/g, ""),
+                name: name.trim(),
+                state: selectedState,
+                district: selectedDistrict.trim(),
+                city: selectedDistrict.trim(),
+                coordinates,
+                formattedAddress
+            });
+            toast.dismissToast(loadingToast);
+
+            if (result.success) {
+                toast.showSuccess("Welcome to Jaladhaara! Complete your profile from the dashboard.");
+                setTimeout(() => navigate("/vendor/dashboard", { replace: true }), 300);
+            } else {
+                toast.showError(result.message || "Could not create account");
+            }
+        } catch {
+            toast.dismissToast(loadingToast);
+            toast.showError("An error occurred. Please try again.");
+        } finally {
+            setLoading(false);
+        }
+    };
 
     return (
         <div className="relative flex min-h-screen w-full items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50/40 to-teal-50/30 px-4 py-8 overflow-y-auto overflow-x-hidden">
@@ -92,10 +276,9 @@ export default function VendorLogin() {
             <div className="pointer-events-none absolute bottom-10 right-10 w-80 h-80 bg-teal-400/10 rounded-full blur-3xl" />
 
             <div className="relative z-10 w-full max-w-md">
-                {/* Main Card Container */}
                 <div className="w-full rounded-3xl bg-white/95 backdrop-blur-md p-6 sm:p-8 shadow-xl shadow-slate-200/60 border border-slate-200/80">
                     {/* Header / Logo */}
-                    <div className="mb-6 flex flex-col items-center text-center">
+                    <div className="mb-5 flex flex-col items-center text-center">
                         <div className="relative mb-3 flex items-center justify-center p-3 rounded-2xl bg-slate-50 border border-slate-100 shadow-2xs">
                             <img
                                 src={logo}
@@ -103,100 +286,191 @@ export default function VendorLogin() {
                                 className="h-20 sm:h-24 object-contain"
                             />
                         </div>
+                        <div className="flex justify-center mb-1.5">
+                            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-blue-50 text-[#0A84FF] text-xs font-extrabold border border-blue-200/80 tracking-wide shadow-2xs">
+                                <IoShieldCheckmarkOutline className="text-sm" />
+                                {otpStep === "basics"
+                                    ? "Almost There • Expert Setup"
+                                    : "Expert Portal"}
+                            </span>
+                        </div>
                         <p className="mt-1 text-xs sm:text-sm font-semibold text-slate-500">
-                            Welcome back! Please login to your account.
+                            {otpStep === "phone"
+                                ? "Enter your mobile number to login or join as an Expert."
+                                : otpStep === "otp"
+                                ? `Enter the 6-digit OTP sent to +91 ${phone}`
+                                : "Tell us your name and service city to get started."}
                         </p>
                     </div>
 
-                    {/* Form */}
-                    <form className="space-y-4" onSubmit={handleVendorLogin}>
-                        {/* Badge Pill */}
-                        <div className="flex justify-center mb-2">
-                            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-blue-50 text-[#0A84FF] text-xs font-extrabold border border-blue-200/80 tracking-wide shadow-2xs">
-                                <IoShieldCheckmarkOutline className="text-sm" />
-                                Expert Login
-                            </span>
-                        </div>
+                    {/* OTP FLOW */}
+                    {otpStep === "phone" && (
+                        <form className="space-y-4" onSubmit={handleSendOTP}>
+                            <div className="relative flex items-center">
+                                <span className="absolute left-4 text-sm font-bold text-slate-500 select-none flex items-center gap-1.5">
+                                    <IoCallOutline className="text-slate-400 text-lg" />
+                                    +91
+                                </span>
+                                <input
+                                    className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-20 pr-4 text-slate-800 text-sm font-semibold tracking-wide shadow-2xs focus:border-[#0A84FF] focus:ring-4 focus:ring-blue-100 transition-all outline-none"
+                                    placeholder="10-digit Mobile Number"
+                                    type="tel"
+                                    inputMode="numeric"
+                                    value={phone}
+                                    onChange={handlePhoneChange}
+                                    maxLength={10}
+                                    disabled={loading}
+                                    autoFocus
+                                    required
+                                />
+                            </div>
 
-                        {/* Email / Phone Input */}
-                        <div className="relative">
-                            {isPhoneInput ? (
-                                <IoCallOutline className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-slate-400 text-lg" />
-                            ) : (
-                                <IoMailOutline className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-slate-400 text-lg" />
-                            )}
-                            <input
-                                className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-11 pr-4 text-slate-800 text-sm font-medium shadow-2xs focus:border-[#0A84FF] focus:ring-4 focus:ring-blue-100 transition-all outline-none"
-                                placeholder="Email or Phone"
-                                type="text"
-                                value={email}
-                                onChange={handleIdentifierChange}
-                                maxLength={/^\d+$/.test(email) ? 10 : 100}
-                                disabled={loading}
-                                autoComplete="off"
-                                required
-                                autoFocus
-                            />
-                        </div>
-
-                        {/* Password Input */}
-                        <div className="relative">
-                            <IoLockClosedOutline className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-slate-400 text-lg" />
-                            <input
-                                className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-11 pr-11 text-slate-800 text-sm font-medium shadow-2xs focus:border-[#0A84FF] focus:ring-4 focus:ring-blue-100 transition-all outline-none"
-                                placeholder="Password"
-                                type={showPassword ? "text" : "password"}
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                disabled={loading}
-                                autoComplete="new-password"
-                                required
-                                onKeyPress={(e) => {
-                                    if (e.key === "Enter") {
-                                        handleVendorLogin(e);
-                                    }
-                                }}
-                            />
                             <button
-                                type="button"
-                                className="absolute top-1/2 right-3.5 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 transition-colors cursor-pointer"
-                                onClick={() => setShowPassword(!showPassword)}
-                                disabled={loading}
-                                title={showPassword ? "Hide Password" : "Show Password"}
+                                className="w-full rounded-2xl bg-gradient-to-r from-[#0A84FF] via-blue-600 to-[#00C2A8] py-3.5 text-sm sm:text-base font-extrabold text-white shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/35 hover:scale-[1.01] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                type="submit"
+                                disabled={loading || phone.length !== 10}
                             >
-                                {showPassword ? <IoEyeOffOutline className="text-lg" /> : <IoEyeOutline className="text-lg" />}
+                                <span>{loading ? "Sending OTP..." : "Continue with OTP"}</span>
                             </button>
-                        </div>
+                        </form>
+                    )}
 
-                        {/* Forgot Password Link */}
-                        <div className="text-right pt-0.5">
-                            <Link
-                                to="/vendor/forgot-password"
-                                className="text-xs font-extrabold text-[#0A84FF] hover:text-blue-700 transition-colors"
+                    {otpStep === "otp" && (
+                        <form className="space-y-4" onSubmit={handleVerifyOTP}>
+                            <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setOtpStep("phone");
+                                        setOtp("");
+                                    }}
+                                    className="inline-flex items-center gap-1 font-bold text-slate-600 hover:text-[#0A84FF] cursor-pointer"
+                                >
+                                    <IoArrowBackOutline /> Change Number
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={cooldown > 0 || loading}
+                                    onClick={handleSendOTP}
+                                    className="inline-flex items-center gap-1 font-bold text-[#0A84FF] disabled:text-slate-400 cursor-pointer disabled:cursor-not-allowed"
+                                >
+                                    <IoRefreshOutline />
+                                    {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend OTP"}
+                                </button>
+                            </div>
+
+                            <div className="relative">
+                                <IoKeyOutline className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-slate-400 text-lg" />
+                                <input
+                                    className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-11 pr-4 text-slate-800 text-base font-extrabold tracking-[0.35em] text-center shadow-2xs focus:border-[#0A84FF] focus:ring-4 focus:ring-blue-100 transition-all outline-none"
+                                    placeholder="••••••"
+                                    type="tel"
+                                    inputMode="numeric"
+                                    value={otp}
+                                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                                    maxLength={6}
+                                    disabled={loading}
+                                    autoFocus
+                                    required
+                                />
+                            </div>
+
+                            {devOtpHint && (
+                                <p className="text-center text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl py-1.5 px-3">
+                                    Dev Mode OTP: <span className="tracking-widest">{devOtpHint}</span>
+                                </p>
+                            )}
+
+                            <button
+                                className="w-full rounded-2xl bg-gradient-to-r from-[#0A84FF] via-blue-600 to-[#00C2A8] py-3.5 text-sm sm:text-base font-extrabold text-white shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/35 hover:scale-[1.01] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                type="submit"
+                                disabled={loading || otp.length !== 6}
                             >
-                                Forgot Password?
-                            </Link>
-                        </div>
+                                <span>{loading ? "Verifying..." : "Verify & Continue"}</span>
+                            </button>
+                        </form>
+                    )}
 
-                        {/* Submit Button */}
-                        <button
-                            className="w-full rounded-2xl bg-gradient-to-r from-[#0A84FF] via-blue-600 to-[#00C2A8] py-3.5 text-sm sm:text-base font-extrabold text-white shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/35 hover:scale-[1.01] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2 mt-2"
-                            type="submit"
-                            disabled={loading}
-                        >
-                            <span>{loading ? "Logging in..." : "Login"}</span>
-                        </button>
-                    </form>
+                    {otpStep === "basics" && (
+                        <form className="space-y-4" onSubmit={handleCompleteQuickBasics}>
+                            <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 flex items-center gap-2 text-xs font-semibold text-emerald-800">
+                                <IoCheckmarkCircleOutline className="text-base text-emerald-600 shrink-0" />
+                                <span>Mobile +91 {phone} verified!</span>
+                            </div>
 
-                    {/* Footer Links */}
-                    <div className="mt-6 pt-4 border-t border-slate-100 text-center space-y-2">
+                            <div className="relative">
+                                <IoPersonOutline className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-slate-400 text-lg" />
+                                <input
+                                    className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-11 pr-4 text-slate-800 text-sm font-medium shadow-2xs focus:border-[#0A84FF] focus:ring-4 focus:ring-blue-100 transition-all outline-none"
+                                    placeholder="Your Full Name"
+                                    type="text"
+                                    value={name}
+                                    onChange={(e) => setName(e.target.value)}
+                                    disabled={loading}
+                                    autoFocus
+                                    required
+                                />
+                            </div>
+
+                            <div className="space-y-2.5">
+                                <div className="flex items-center justify-between">
+                                    <label className="text-xs font-bold text-slate-600">
+                                        Your Location (State &amp; City/District)
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={handleDetectCurrentLocation}
+                                        disabled={detectingLocation || loading}
+                                        className="inline-flex items-center gap-1 text-xs font-extrabold text-[#0A84FF] hover:text-blue-700 cursor-pointer disabled:opacity-50"
+                                    >
+                                        <IoLocationOutline className="text-sm" />
+                                        {detectingLocation ? "Detecting..." : "Use Current Location"}
+                                    </button>
+                                </div>
+
+                                <CustomDropdown
+                                    options={stateOptions}
+                                    value={selectedState}
+                                    onChange={(val) => {
+                                        setSelectedState(val);
+                                        setSelectedDistrict("");
+                                    }}
+                                    placeholder="Select State"
+                                    searchable
+                                    searchPlaceholder="Search state..."
+                                    disabled={loading}
+                                />
+
+                                <CustomDropdown
+                                    options={districtOptions}
+                                    value={selectedDistrict}
+                                    onChange={(val) => setSelectedDistrict(val)}
+                                    placeholder={selectedState ? "Select City / District" : "Select State first"}
+                                    searchable
+                                    searchPlaceholder="Search city or district..."
+                                    disabled={loading || !selectedState}
+                                />
+                            </div>
+
+                            <button
+                                className="w-full rounded-2xl bg-gradient-to-r from-[#0A84FF] via-blue-600 to-[#00C2A8] py-3.5 text-sm sm:text-base font-extrabold text-white shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/35 hover:scale-[1.01] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                type="submit"
+                                disabled={loading}
+                            >
+                                <span>{loading ? "Setting up..." : "Go to Dashboard"}</span>
+                            </button>
+                        </form>
+                    )}
+
+                    {/* Footer Policies */}
+                    <div className="mt-6 pt-4 border-t border-slate-100 text-center">
                         <p className="text-xs text-slate-500 font-medium">
-                            By logging in, you agree to our{" "}
+                            By continuing, you agree to our{" "}
                             <Link
                                 to="/terms-and-conditions"
                                 className="font-bold text-[#0A84FF] underline hover:text-blue-700 transition-colors cursor-pointer"
                             >
-                                Terms & Conditions
+                                Terms &amp; Conditions
                             </Link>
                             {" "}and{" "}
                             <Link
@@ -204,15 +478,6 @@ export default function VendorLogin() {
                                 className="font-bold text-[#0A84FF] underline hover:text-blue-700 transition-colors cursor-pointer"
                             >
                                 Privacy Policy
-                            </Link>
-                        </p>
-                        <p className="text-xs sm:text-sm font-medium text-slate-500">
-                            Don't have an account?{" "}
-                            <Link
-                                to="/vendorsignup"
-                                className="font-extrabold text-[#0A84FF] hover:text-blue-700 hover:underline transition-colors"
-                            >
-                                Sign Up
                             </Link>
                         </p>
                     </div>

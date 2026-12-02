@@ -28,7 +28,7 @@ import VendorAvailabilityModal from "../vendor-components/VendorAvailabilityModa
 export default function VendorDashboard() {
     const navigate = useNavigate();
     const location = useLocation();
-    const { vendor, updateOnlineStatus, allowAvailabilityToggle, availabilitySettings } = useVendorAuth();
+    const { vendor, updateOnlineStatus, allowAvailabilityToggle, availabilitySettings, refreshVendorProfile } = useVendorAuth();
     const { socket } = useNotifications();
     const [loading, setLoading] = useState(true);
     const [showPauseModal, setShowPauseModal] = useState(false);
@@ -175,13 +175,14 @@ export default function VendorDashboard() {
 
         // Fetch vendor profile separately (don't block dashboard if this fails)
         try {
-            const profileResponse = await getVendorProfile();
-            if (
-                profileResponse.success &&
-                profileResponse.data &&
-                profileResponse.data.vendor
-            ) {
-                setVendorProfileData(profileResponse.data.vendor);
+            const profileData = await refreshVendorProfile();
+            if (profileData?.vendor) {
+                setVendorProfileData(profileData.vendor);
+            } else {
+                const profileResponse = await getVendorProfile();
+                if (profileResponse.success && profileResponse.data?.vendor) {
+                    setVendorProfileData(profileResponse.data.vendor);
+                }
             }
         } catch (err) {
             // Don't set error for profile fetch failure, just log it
@@ -422,20 +423,34 @@ export default function VendorDashboard() {
                     <div className="shrink-0 flex flex-col items-end gap-1 text-right">
                         {/* Status Pill Badge - Compact Size */}
                         <div className={`inline-flex items-center gap-1 sm:gap-1.5 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full backdrop-blur-md border text-[9px] sm:text-xs font-semibold shadow-xs ${
-                            liveStatus.status === 'ONLINE'
+                            vendor?.verificationStatus === 'INCOMPLETE'
+                                ? 'bg-amber-900/80 text-amber-200 border-amber-400/40'
+                                : vendor?.isApproved === false
+                                ? 'bg-[#002759]/80 text-sky-200 border-sky-400/30'
+                                : liveStatus.status === 'ONLINE'
                                 ? 'bg-[#002759]/80 text-white border-emerald-400/30'
                                 : liveStatus.status === 'PAUSED'
                                 ? 'bg-[#422006]/80 text-amber-200 border-amber-500/30'
                                 : 'bg-[#0f172a]/80 text-slate-200 border-slate-600/30'
                         }`}>
                             <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0 ${
-                                liveStatus.status === 'ONLINE'
+                                vendor?.verificationStatus === 'INCOMPLETE'
+                                    ? 'bg-amber-400'
+                                    : vendor?.isApproved === false
+                                    ? 'bg-sky-400'
+                                    : liveStatus.status === 'ONLINE'
                                     ? 'bg-[#00E676] shadow-[0_0_6px_#00E676]'
                                     : liveStatus.status === 'PAUSED'
                                     ? 'bg-amber-400 shadow-[0_0_6px_#FBBF24]'
                                     : 'bg-slate-400'
                             }`}></span>
-                            <span className="whitespace-nowrap leading-none">{liveStatus.label || "Available Now"}</span>
+                            <span className="whitespace-nowrap leading-none">
+                                {vendor?.verificationStatus === 'INCOMPLETE'
+                                    ? 'Profile Incomplete'
+                                    : vendor?.isApproved === false
+                                    ? 'Under Review'
+                                    : (liveStatus.label || "Available Now")}
+                            </span>
                         </div>
 
                         {/* Rating & Location - Placed just below Available */}
@@ -463,8 +478,111 @@ export default function VendorDashboard() {
                 </div>
             </section>
 
-            {/* Interactive Real-Time Availability & Dispatch Control Card */}
-            <section className={`my-2 sm:my-2.5 p-2.5 sm:p-3 px-3.5 sm:px-4.5 rounded-2xl border transition-all ${
+            {/* Onboarding / Verification Progress Card when not yet approved */}
+            {(() => {
+                const effectiveStatus = vendorProfileData?.verificationStatus || vendor?.verificationStatus;
+                const isApprovedFlag = vendorProfileData?.isApproved ?? vendor?.isApproved;
+                const completion = vendorProfileData?.profileCompletion || vendor?.profileCompletion;
+
+                if (effectiveStatus === 'INCOMPLETE' || effectiveStatus === 'MORE_DOCS_NEEDED') {
+                    const pct = completion?.percentage ?? 0;
+                    const steps = completion?.steps || {};
+                    const nextStep = effectiveStatus === 'MORE_DOCS_NEEDED' ? 'kyc' : (completion?.nextStep && completion.nextStep !== 'submit' ? completion.nextStep : 'basic');
+                    const checklist = [
+                        { id: 'basic', label: 'Basic Info', done: Boolean(steps.basic) },
+                        { id: 'qualification', label: 'Qualification', done: Boolean(steps.qualification) },
+                        { id: 'training', label: 'Equipment', done: Boolean(steps.training) },
+                        { id: 'kyc', label: 'KYC & Bank', done: Boolean(steps.kyc) },
+                        { id: 'address', label: 'Service Zone', done: Boolean(steps.address) }
+                    ];
+
+                    return (
+                        <section className="my-3 rounded-2xl bg-gradient-to-br from-amber-50 via-orange-50/70 to-white border border-amber-200/90 p-4 sm:p-5 shadow-xs">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+                                <div>
+                                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-extrabold border border-amber-200 mb-1.5">
+                                        {effectiveStatus === 'MORE_DOCS_NEEDED' ? 'Action Needed' : `${pct}% Profile Complete`}
+                                    </div>
+                                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                                        {effectiveStatus === 'MORE_DOCS_NEEDED'
+                                            ? 'Update your KYC documents to get verified'
+                                            : 'Complete your profile to start getting survey bookings'}
+                                    </h3>
+                                    <p className="text-xs text-slate-600 mt-0.5">
+                                        {effectiveStatus === 'MORE_DOCS_NEEDED' && (vendorProfileData?.rejectionReason || vendor?.rejectionReason)
+                                            ? `Admin Note: ${vendorProfileData?.rejectionReason || vendor?.rejectionReason}`
+                                            : 'Save one section at a time — your progress is automatically saved.'}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => navigate(`/vendor/complete-profile?step=${nextStep}`)}
+                                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0A84FF] to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white text-xs sm:text-sm font-extrabold shadow-sm transition-all active:scale-95 cursor-pointer shrink-0"
+                                >
+                                    {completion?.canSubmitForReview ? 'Review & Submit Application' : 'Complete Profile →'}
+                                </button>
+                            </div>
+
+                            {/* Progress Bar */}
+                            <div className="w-full h-2.5 rounded-full bg-amber-100 overflow-hidden mb-3">
+                                <div
+                                    className="h-full rounded-full bg-gradient-to-r from-amber-500 to-emerald-500 transition-all duration-300"
+                                    style={{ width: `${Math.max(8, pct)}%` }}
+                                />
+                            </div>
+
+                            {/* 5 Step Chips */}
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                                {checklist.map((item) => (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        onClick={() => navigate(`/vendor/complete-profile?step=${item.id}`)}
+                                        className={`flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border text-left text-xs font-bold transition-all cursor-pointer ${
+                                            item.done
+                                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100/70'
+                                                : 'bg-white border-amber-200/80 text-slate-700 hover:border-[#0A84FF]'
+                                        }`}
+                                    >
+                                        <span className="truncate">{item.label}</span>
+                                        <span className={`text-[11px] font-black shrink-0 ${item.done ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                            {item.done ? '✓' : '→'}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        </section>
+                    );
+                }
+
+                if (!isApprovedFlag && effectiveStatus !== 'VERIFIED_PENDING_AGREEMENT') {
+                    return (
+                        <section className="my-3 rounded-2xl bg-blue-50/80 border border-blue-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <span className="inline-block px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-extrabold mb-1">
+                                    Verification Under Review
+                                </span>
+                                <h3 className="text-sm font-extrabold text-slate-900">
+                                    Your expert application has been submitted!
+                                </h3>
+                                <p className="text-xs text-slate-600 mt-0.5">
+                                    Our verification team is reviewing your documents. You will receive a notification once approved.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => navigate('/vendor/profile')}
+                                className="px-3.5 py-2 rounded-xl bg-white border border-blue-200 text-blue-700 text-xs font-bold hover:bg-blue-50 shrink-0 cursor-pointer"
+                            >
+                                View Submitted Profile
+                            </button>
+                        </section>
+                    );
+                }
+
+                return (
+                    /* Interactive Real-Time Availability & Dispatch Control Card */
+                    <section className={`my-2 sm:my-2.5 p-2.5 sm:p-3 px-3.5 sm:px-4.5 rounded-2xl border transition-all ${
                 allowAvailabilityToggle === false
                     ? 'bg-gradient-to-r from-emerald-50 to-teal-50 border-emerald-200 shadow-2xs'
                     : liveStatus.status === 'ONLINE'
@@ -542,6 +660,8 @@ export default function VendorDashboard() {
                     </div>
                 </div>
             </section>
+                );
+            })()}
 
 
 

@@ -1,0 +1,340 @@
+/**
+ * Integration tests for:
+ *  1. Expert OTP-first login/signup -> Name & Quick Location -> INCOMPLETE account creation
+ *  2. Progressive save-per-step profile updates & application submission validation
+ *  3. Isolation of INCOMPLETE experts from booking matching, go-online toggle, and Admin pending KYC queue
+ *  4. Admin custom Push + In-App notification preview & dispatch for Experts and Farmers/Users
+ */
+
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-key';
+process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'test-refresh-secret-key';
+process.env.ALLOW_DEMO_OTP = 'true';
+
+const assert = require('assert');
+const express = require('express');
+const request = require('supertest');
+const mongoose = require('mongoose');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+
+// Stub outbound email, SMS, and Firebase push side effects in isolated test environment
+const emailServicePath = require.resolve('../../services/emailService');
+require.cache[emailServicePath] = {
+  id: emailServicePath,
+  filename: emailServicePath,
+  loaded: true,
+  exports: {
+    sendOTPEmail: async () => ({ success: true }),
+    sendWelcomeEmail: async () => ({ success: true }),
+    sendVendorApprovalEmail: async () => ({ success: true }),
+    sendVendorRejectionEmail: async () => ({ success: true })
+  }
+};
+
+const smsServicePath = require.resolve('../../services/smsService');
+require.cache[smsServicePath] = {
+  id: smsServicePath,
+  filename: smsServicePath,
+  loaded: true,
+  exports: {
+    sendSMSOTP: async () => ({ success: true }),
+    sendSMS: async () => ({ success: true })
+  }
+};
+
+const pushCalls = [];
+const firebaseAdminPath = require.resolve('../../services/firebaseAdmin');
+require.cache[firebaseAdminPath] = {
+  id: firebaseAdminPath,
+  filename: firebaseAdminPath,
+  loaded: true,
+  exports: {
+    sendPushNotification: async (tokens, payload) => {
+      pushCalls.push({ tokens, payload });
+      return { successCount: tokens.length, failureCount: 0, invalidTokens: [] };
+    }
+  }
+};
+
+const Admin = require('../../models/Admin');
+const User = require('../../models/User');
+const Vendor = require('../../models/Vendor');
+const VendorDocument = require('../../models/VendorDocument');
+require('../../models/Zone');
+require('../../models/City');
+const Booking = require('../../models/Booking');
+const Notification = require('../../models/Notification');
+const NotificationCampaign = require('../../models/NotificationCampaign');
+const FCMToken = require('../../models/FCMToken');
+const { generateAccessToken } = require('../../utils/tokenService');
+const { VENDOR_VERIFICATION_STATUS } = require('../../utils/constants');
+
+const vendorAuthRoutes = require('../../routes/vendor-routes/auth.routes');
+const vendorProfileRoutes = require('../../routes/vendor-routes/profile.routes');
+const vendorAgreementRoutes = require('../../routes/vendor-routes/expertAgreement.routes');
+const adminVendorRoutes = require('../../routes/admin-routes/vendorApproval.routes');
+const adminNotificationRoutes = require('../../routes/admin-routes/adminNotification.routes');
+
+function buildApp() {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/vendors/auth', vendorAuthRoutes);
+  app.use('/api/vendors/agreement', vendorAgreementRoutes);
+  app.use('/api/vendors', vendorProfileRoutes);
+  app.use('/api/admin', adminVendorRoutes);
+  app.use('/api/admin/notifications', adminNotificationRoutes);
+  return app;
+}
+
+async function run() {
+  const mongod = await MongoMemoryServer.create();
+  await mongoose.connect(mongod.getUri());
+  const app = buildApp();
+
+  let passed = 0;
+  const check = (cond, name) => {
+    assert(cond, name);
+    passed += 1;
+    console.log(`  ✓ ${name}`);
+  };
+
+  try {
+    console.log('\n=== Expert OTP-First Onboarding & Admin Custom Notifications Tests ===');
+
+    const admin = await Admin.create({
+      name: 'Super Admin',
+      email: 'super@jaladhaara.test',
+      password: 'password123',
+      role: 'SUPER_ADMIN',
+      isActive: true
+    });
+    const adminToken = generateAccessToken({ userId: admin._id, role: 'SUPER_ADMIN', email: admin.email });
+
+    // 1. Send Login OTP for new expert phone
+    const otpSendRes = await request(app)
+      .post('/api/vendors/auth/send-login-otp')
+      .send({ phone: '9876501234' });
+    check(otpSendRes.status === 200 && otpSendRes.body.success === true, 'send-login-otp succeeds for new mobile number');
+    check(otpSendRes.body.isNewVendor === true, 'send-login-otp flags isNewVendor = true');
+    const loginToken = otpSendRes.body.data.token;
+    const devOtp = otpSendRes.body.data.devOtp;
+    check(Boolean(loginToken && devOtp), 'send-login-otp returns verification token and devOtp');
+
+    // 2. Verify OTP without Name/Location -> requiresProfileBasics
+    const step1Verify = await request(app)
+      .post('/api/vendors/auth/verify-login-otp')
+      .send({ token: loginToken, otp: devOtp });
+    check(step1Verify.status === 200 && step1Verify.body.requiresProfileBasics === true, 'verify-login-otp asks for Name & Location when new');
+
+    // 3. Verify OTP with Name & Quick Location -> creates INCOMPLETE Vendor & returns JWT
+    const step2Verify = await request(app)
+      .post('/api/vendors/auth/verify-login-otp')
+      .send({
+        token: loginToken,
+        otp: devOtp,
+        name: 'Ramesh Hydro',
+        state: 'Maharashtra',
+        district: 'Pune'
+      });
+    check(step2Verify.status === 200 && step2Verify.body.success === true, 'verify-login-otp creates new vendor with Name + Location');
+    check(step2Verify.body.data.vendor.verificationStatus === VENDOR_VERIFICATION_STATUS.INCOMPLETE, 'new expert starts with verificationStatus INCOMPLETE');
+    check(step2Verify.body.data.vendor.isApproved === false && step2Verify.body.data.vendor.isOnline === false, 'new expert starts unapproved and offline');
+    check(step2Verify.body.data.vendor.profileCompletion.percentage === 0, 'initial profileCompletion is 0%');
+
+    const vendorId = step2Verify.body.data.vendor.id;
+    const vendorJwt = step2Verify.body.data.tokens.accessToken;
+
+    // Register FCM token for this incomplete expert
+    await FCMToken.saveToken(vendorId, 'Vendor', 'fcm-vendor-token-1', 'web');
+
+    // 4. Online toggle blocked & agreement modal not triggered while INCOMPLETE
+    const onlineBlocked = await request(app)
+      .patch('/api/vendors/online-status')
+      .set('Authorization', `Bearer ${vendorJwt}`)
+      .send({ isOnline: true });
+    check(onlineBlocked.status === 403, 'INCOMPLETE expert cannot toggle online status');
+
+    const agreementStatusRes = await request(app)
+      .get('/api/vendors/agreement/status')
+      .set('Authorization', `Bearer ${vendorJwt}`);
+    check(
+      agreementStatusRes.status === 200 && agreementStatusRes.body.data.requiresAcceptance === false,
+      'INCOMPLETE expert does not get prompted for Expert Agreement before KYC approval'
+    );
+
+    // 5. Incomplete expert appears in Admin INCOMPLETE leads, NOT in Pending KYC queue
+    const adminPendingRes = await request(app)
+      .get('/api/admin/vendors/pending')
+      .set('Authorization', `Bearer ${adminToken}`);
+    check(adminPendingRes.status === 200 && adminPendingRes.body.data.vendors.length === 0, 'INCOMPLETE expert does not pollute Admin Pending KYC queue');
+
+    const adminLeadsRes = await request(app)
+      .get('/api/admin/vendors?verificationStatus=INCOMPLETE')
+      .set('Authorization', `Bearer ${adminToken}`);
+    check(
+      adminLeadsRes.status === 200 &&
+      adminLeadsRes.body.data.vendors.length === 1 &&
+      adminLeadsRes.body.data.incompleteCount === 1,
+      'Admin can filter INCOMPLETE expert leads with incompleteCount'
+    );
+
+    const approveIncompleteRes = await request(app)
+      .patch(`/api/admin/vendors/${vendorId}/approve`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    check(approveIncompleteRes.status === 400, 'Admin cannot approve an INCOMPLETE expert before submission');
+
+    // 6. Submit application before completing steps fails with missingFields
+    const earlySubmit = await request(app)
+      .post('/api/vendors/profile/submit-application')
+      .set('Authorization', `Bearer ${vendorJwt}`);
+    check(earlySubmit.status === 400 && Array.isArray(earlySubmit.body.data.profileCompletion.missingFields), 'submit-application blocks incomplete submission with missingFields');
+
+    // 7. Progressive step saves via PUT /api/vendors/profile + docs/gallery -> submit succeeds
+    const stepBasicSave = await request(app)
+      .put('/api/vendors/profile')
+      .set('Authorization', `Bearer ${vendorJwt}`)
+      .send({
+        name: 'Ramesh Hydro',
+        email: 'ramesh.hydro@example.com',
+        gender: 'Male',
+        dob: '1990-05-10',
+        bloodGroup: 'O+',
+        designation: 'Hydrogeologist'
+      });
+    check(stepBasicSave.status === 200 && stepBasicSave.body.data.profileCompletion.steps.basic === true, 'saving Basic tab marks basic step complete (20%)');
+
+    await request(app)
+      .put('/api/vendors/profile')
+      .set('Authorization', `Bearer ${vendorJwt}`)
+      .send({
+        education: 'M.Sc Geology',
+        specialization: 'Hydrogeology',
+        institution: 'Pune University',
+        graduationYear: '2014',
+        experience: 8,
+        machineType: 'PQWT',
+        servicePrice: 3500,
+        isGstRegistered: 'No',
+        panNo: 'ABCDE1234F',
+        bankDetails: {
+          accountHolderName: 'Ramesh Hydro',
+          bankName: 'State Bank of India',
+          ifscCode: 'SBIN0001234',
+          accountNumber: '123456789012'
+        },
+        state: 'Maharashtra',
+        district: 'Pune',
+        waitlistCity: true,
+        requestedCity: 'Pune',
+        serviceRadius: '50 km',
+        willingToTravel: 'Yes',
+        modeOfTravel: ['Bike']
+      });
+
+    // Attach required documents + 3 gallery images
+    await VendorDocument.create([
+      { vendor: vendorId, documentType: 'CERTIFICATE', url: 'https://cdn.test/deg.pdf', publicId: 'deg1', status: 'PENDING' },
+      { vendor: vendorId, documentType: 'EQUIPMENT_PHOTO', url: 'https://cdn.test/eq.jpg', publicId: 'eq1', status: 'PENDING' },
+      { vendor: vendorId, documentType: 'PAN', url: 'https://cdn.test/pan.jpg', publicId: 'pan1', status: 'PENDING' },
+      { vendor: vendorId, documentType: 'AADHAR', url: 'https://cdn.test/aadhar.jpg', publicId: 'aad1', status: 'PENDING' }
+    ]);
+    await Vendor.findByIdAndUpdate(vendorId, {
+      $set: {
+        gallery: [
+          { url: 'https://cdn.test/g1.jpg', publicId: 'g1' },
+          { url: 'https://cdn.test/g2.jpg', publicId: 'g2' },
+          { url: 'https://cdn.test/g3.jpg', publicId: 'g3' }
+        ]
+      }
+    });
+
+    const fullSubmit = await request(app)
+      .post('/api/vendors/profile/submit-application')
+      .set('Authorization', `Bearer ${vendorJwt}`);
+    check(fullSubmit.status === 200 && fullSubmit.body.data.vendor.verificationStatus === VENDOR_VERIFICATION_STATUS.APPLICATION_SUBMITTED, 'submit-application transitions INCOMPLETE -> APPLICATION_SUBMITTED');
+
+    const adminNotifs = await Notification.find({ recipient: admin._id, recipientModel: 'Admin', type: 'NEW_VENDOR_REGISTRATION' });
+    check(adminNotifs.length === 1, 'submit-application notifies Admin of new completed application');
+
+    // 8. Admin Custom Notifications (Preview + Send for Incomplete Experts & Farmers without bookings)
+    await Vendor.create({
+      name: 'Suresh Incomplete',
+      phone: '9988776655',
+      state: 'Karnataka',
+      district: 'Bengaluru',
+      verificationStatus: 'INCOMPLETE',
+      isApproved: false,
+      isOnline: false
+    });
+    const incompleteVendor = await Vendor.findOne({ phone: '9988776655' });
+    await FCMToken.saveToken(incompleteVendor._id, 'Vendor', 'fcm-incomplete-1', 'web');
+
+    const farmerNoBooking = await User.create({
+      name: 'Kisan Patel',
+      phone: '9112233445',
+      password: 'password123',
+      address: { state: 'Gujarat', city: 'Surat' }
+    });
+    await FCMToken.saveToken(farmerNoBooking._id, 'User', 'fcm-farmer-1', 'web');
+
+    const previewVendorRes = await request(app)
+      .post('/api/admin/notifications/preview')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ targetRole: 'VENDOR', vendorStatus: 'INCOMPLETE' });
+    check(previewVendorRes.status === 200 && previewVendorRes.body.data.vendorCount === 1 && previewVendorRes.body.data.reachablePushCount === 1, 'Admin preview accurately counts INCOMPLETE experts & FCM reach');
+
+    const sendVendorRes = await request(app)
+      .post('/api/admin/notifications/send')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        targetRole: 'VENDOR',
+        type: 'ONBOARDING_REMINDER',
+        title: 'Finish your profile',
+        body: 'Hi {{name}}, complete setup for {{city}} to get bookings.',
+        actionUrl: '/vendor/complete-profile',
+        filters: { vendorStatus: 'INCOMPLETE' },
+        saveAsTemplate: true,
+        templateName: 'Incomplete Expert Nudge'
+      });
+    check(sendVendorRes.status === 201 && sendVendorRes.body.data.stats.inAppCreated === 1 && sendVendorRes.body.data.stats.pushSent === 1, 'Admin custom notification delivers In-App + Push to INCOMPLETE experts');
+
+    const expertNotif = await Notification.findOne({ recipient: incompleteVendor._id, recipientModel: 'Vendor' });
+    check(
+      expertNotif &&
+      expertNotif.message.includes('Suresh Incomplete') &&
+      expertNotif.actionUrl === '/vendor/complete-profile',
+      'Personalized message and actionUrl stored on Expert notification'
+    );
+
+    const sendUserRes = await request(app)
+      .post('/api/admin/notifications/send')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        targetRole: 'USER',
+        type: 'CUSTOM_BROADCAST',
+        title: 'Book Survey Today',
+        body: 'Hello {{name}}, get your borewell point checked.',
+        actionUrl: '/user/request-service',
+        filters: { userSegment: 'NO_BOOKINGS' }
+      });
+    check(sendUserRes.status === 201 && sendUserRes.body.data.stats.inAppCreated === 1 && sendUserRes.body.data.stats.pushSent === 1, 'Admin custom notification delivers In-App + Push to NO_BOOKINGS Farmers');
+
+    const campaignsRes = await request(app)
+      .get('/api/admin/notifications/campaigns')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const templatesRes = await request(app)
+      .get('/api/admin/notifications/templates')
+      .set('Authorization', `Bearer ${adminToken}`);
+    check(campaignsRes.body.data.campaigns.length === 2, 'Campaign history lists both dispatched campaigns');
+    check(templatesRes.body.data.templates.length === 1, 'Saved Admin template is listed for reuse');
+
+    console.log(`\nALL ${passed} INTEGRATION CHECKS PASSED!`);
+  } finally {
+    await mongoose.disconnect();
+    await mongod.stop();
+  }
+}
+
+run().catch((err) => {
+  console.error('Test failed:', err);
+  process.exit(1);
+});
