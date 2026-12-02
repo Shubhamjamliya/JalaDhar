@@ -1786,7 +1786,8 @@ const verifyLoginOTP = async (req, res) => {
       district,
       city,
       coordinates,
-      formattedAddress
+      formattedAddress,
+      email
     } = req.body;
 
     if (!token || !otp) {
@@ -1863,6 +1864,17 @@ const verifyLoginOTP = async (req, res) => {
         });
       }
 
+      // Optional email: validate before the OTP is used up, so the expert can correct it
+      const cleanEmail = email ? String(email).trim().toLowerCase() : '';
+      if (cleanEmail) {
+        if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
+          return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+        }
+        if (await Vendor.exists({ email: cleanEmail })) {
+          return res.status(400).json({ success: false, message: 'Email address is already registered with another account' });
+        }
+      }
+
       const claimedToken = await Token.findOneAndUpdate(
         { _id: tokenDoc._id, isUsed: false },
         { $set: { isUsed: true } },
@@ -1884,6 +1896,7 @@ const verifyLoginOTP = async (req, res) => {
         vendor = await Vendor.create({
           name: cleanName,
           phone: cleanPhone,
+          ...(cleanEmail ? { email: cleanEmail } : {}),
           state: cleanState,
           district: cleanDistrict,
           address: {

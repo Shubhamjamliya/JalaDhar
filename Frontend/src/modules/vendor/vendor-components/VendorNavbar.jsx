@@ -81,9 +81,11 @@ export default function VendorNavbar() {
     const isPendingVerification = Boolean(vendor && ['APPLICATION_SUBMITTED', 'PENDING'].includes(vendor.verificationStatus));
     const isMoreDocsNeeded = Boolean(vendor && vendor.verificationStatus === 'MORE_DOCS_NEEDED');
     const isPendingAgreement = Boolean(vendor && (vendor.verificationStatus === 'VERIFIED_PENDING_AGREEMENT'));
-    const hasTopStatusBanner = isIncomplete || isPendingVerification || isMoreDocsNeeded || isPendingAgreement;
-    const completionPct = vendor?.profileCompletion?.percentage ?? 0;
     const location = useLocation();
+    // No "Complete Now" bar while already on the registration page
+    const showIncompleteBanner = isIncomplete && location.pathname !== '/vendor/complete-profile';
+    const hasTopStatusBanner = showIncompleteBanner || isPendingVerification || isMoreDocsNeeded || isPendingAgreement;
+    const completionPct = vendor?.profileCompletion?.percentage ?? 0;
     const navigate = useNavigate();
     const toast = useToast();
 
@@ -226,10 +228,10 @@ export default function VendorNavbar() {
     return (
         <>
             {/* Top Status Banners (Incomplete / Review / More Docs / Agreement) */}
-            {isIncomplete && (
+            {showIncompleteBanner && (
                 <div className="fixed inset-x-0 top-0 z-[60] bg-gradient-to-r from-amber-500 to-orange-500 text-white px-4 py-2 text-xs font-bold flex items-center justify-between shadow-md">
                     <span className="truncate">
-                        Profile {completionPct}% complete — Complete your profile to start getting survey bookings.
+                        Profile {completionPct}% complete
                     </span>
                     <button
                         onClick={() => navigate('/vendor/complete-profile')}

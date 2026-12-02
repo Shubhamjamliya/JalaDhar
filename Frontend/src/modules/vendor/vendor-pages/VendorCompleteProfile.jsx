@@ -13,6 +13,7 @@ import {
     IoArrowBackOutline,
     IoDocumentTextOutline
 } from "react-icons/io5";
+import { IoLockClosedOutline } from "react-icons/io5";
 import { useVendorAuth } from "../../../contexts/VendorAuthContext";
 import {
     getVendorProfile,
@@ -119,7 +120,7 @@ export default function VendorCompleteProfile() {
 
     const initialStepParam = searchParams.get("step");
     const [localTab, setLocalTab] = useState(
-        TABS.some((t) => t.id === initialStepParam) ? initialStepParam : "basic"
+        TABS.some((t) => t.id === initialStepParam) ? initialStepParam : null
     );
     const requestedTab = TABS.some((t) => t.id === initialStepParam) ? initialStepParam : localTab;
 
@@ -259,6 +260,9 @@ export default function VendorCompleteProfile() {
 
                 if (profileRes.success && profileRes.data?.vendor) {
                     hydrateFromProfile(profileRes.data.vendor, profileRes.data.profileCompletion);
+                    // Without a ?step= link, open where the expert left off
+                    const next = profileRes.data.profileCompletion?.nextStep;
+                    setLocalTab((prev) => prev || (next === "submit" ? "address" : next) || null);
                 }
                 if (citiesRes?.success && Array.isArray(citiesRes.data?.cities)) {
                     setActiveCities(citiesRes.data.cities);
@@ -666,7 +670,7 @@ export default function VendorCompleteProfile() {
                                 key={id}
                                 type="button"
                                 onClick={() => switchTab(id)}
-                                className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 px-2 py-2.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
+                                className={`min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1.5 px-1 py-2.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                                     isActive
                                         ? "bg-[#0A84FF] text-white border-[#0A84FF] shadow-xs"
                                         : isDone
@@ -675,11 +679,21 @@ export default function VendorCompleteProfile() {
                                 }`}
                             >
                                 <TabIcon className="text-sm shrink-0" />
-                                <span className="truncate">{label}</span>
+                                <span className="w-full text-center leading-tight break-words">{label}</span>
                                 {isDone && !isActive && <IoCheckmarkCircle className="text-emerald-600 text-xs shrink-0" />}
                             </button>
                         );
                     })}
+                    {/* Later steps show only as locked, without their names */}
+                    {TABS.slice(unlockedTabs.length).map((tab, i) => (
+                        <div
+                            key={tab.id}
+                            className="min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1.5 px-1 py-2.5 rounded-xl border border-dashed border-slate-200 text-slate-400 text-[11px] sm:text-xs font-bold"
+                        >
+                            <IoLockClosedOutline className="text-sm shrink-0" />
+                            <span>Step {unlockedTabs.length + i + 1}</span>
+                        </div>
+                    ))}
                 </div>
             </div>
 

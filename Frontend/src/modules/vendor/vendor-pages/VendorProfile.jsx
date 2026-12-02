@@ -441,6 +441,9 @@ export default function VendorProfile() {
         }
     }, [previewDocModal, deleteGuardModal]);
 
+    // Until Step 5 is saved, radius and travel are only defaults, not the expert's choice
+    const areaNotSet = vendor?.verificationStatus === "INCOMPLETE" && !vendor?.profileCompletion?.steps?.address;
+
     const handleMachineToggle = (machine) => {
         if (selectedMachines.includes(machine)) {
             setSelectedMachines(prev => prev.filter(m => m !== machine));
@@ -1867,13 +1870,15 @@ export default function VendorProfile() {
                                         <div className="p-3.5 bg-gray-50 rounded-2xl border border-gray-100">
                                             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Service Radius</p>
                                             <p className="text-sm font-extrabold text-slate-800">
-                                                {profileData.serviceRadius || "50 km"}
+                                                {areaNotSet ? "Not set yet" : profileData.serviceRadius || "50 km"}
                                             </p>
                                         </div>
                                         <div className="p-3.5 bg-gray-50 rounded-2xl border border-gray-100">
                                             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Willing to Travel</p>
                                             <p className="text-sm font-extrabold text-slate-800">
-                                                {profileData.willingToTravel === 'Yes'
+                                                {areaNotSet
+                                                    ? 'Not set yet'
+                                                    : profileData.willingToTravel === 'Yes'
                                                     ? `Yes (${profileData.modeOfTravel?.length > 0 ? profileData.modeOfTravel.join(', ') : 'All Modes'})`
                                                     : 'No'}
                                             </p>
@@ -2747,7 +2752,7 @@ export default function VendorProfile() {
                                             const certs = vendor?.documents?.certificates || (vendor?.documentsList || []).filter(d => d.documentType === 'CERTIFICATE') || [];
                                             const trainings = vendor?.documents?.trainingCertificates || (vendor?.documentsList || []).filter(d => d.documentType === 'TRAINING_CERTIFICATE') || [];
                                             return [aadharDoc, panDoc, chequeDoc, gwDoc, ...certs, ...trainings].filter(Boolean).length;
-                                        })()} Files Attached
+                                        })()} {"File(s) Attached"}
                                     </span>
                                 </div>
 

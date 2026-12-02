@@ -36,6 +36,7 @@ export default function VendorLogin() {
 
     // Quick Lead Basics State (New Experts)
     const [name, setName] = useState("");
+    const [email, setEmail] = useState("");
     const [selectedState, setSelectedState] = useState("");
     const [selectedDistrict, setSelectedDistrict] = useState("");
     const [coordinates, setCoordinates] = useState(null);
@@ -245,6 +246,11 @@ export default function VendorLogin() {
             return;
         }
 
+        if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) {
+            toast.showError("Please enter a valid email address");
+            return;
+        }
+
         setLoading(true);
         const loadingToast = toast.showLoading("Creating your expert account...");
         try {
@@ -252,6 +258,7 @@ export default function VendorLogin() {
                 token: otpToken,
                 otp: otp.replace(/\D/g, ""),
                 name: name.trim(),
+                email: email.trim(),
                 state: selectedState,
                 district: selectedDistrict.trim(),
                 city: selectedDistrict.trim(),
@@ -419,8 +426,18 @@ export default function VendorLogin() {
                                 />
                             </div>
 
+                            <input
+                                className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 px-4 text-slate-800 text-sm font-medium shadow-2xs focus:border-[#0A84FF] focus:ring-4 focus:ring-blue-100 transition-all outline-none"
+                                placeholder="Email Address (Optional)"
+                                type="email"
+                                autoComplete="email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                disabled={loading}
+                            />
+
                             <div className="space-y-2.5">
-                                <div className="flex items-center justify-between">
+                                <div className="flex flex-wrap items-center justify-between gap-1">
                                     <label className="text-xs font-bold text-slate-600">
                                         Your Location (State &amp; City/District)
                                     </label>
@@ -428,7 +445,7 @@ export default function VendorLogin() {
                                         type="button"
                                         onClick={handleDetectCurrentLocation}
                                         disabled={detectingLocation || loading}
-                                        className="inline-flex items-center gap-1 text-xs font-extrabold text-[#0A84FF] hover:text-blue-700 cursor-pointer disabled:opacity-50"
+                                        className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-extrabold text-[#0A84FF] hover:text-blue-700 cursor-pointer disabled:opacity-50"
                                     >
                                         <IoLocationOutline className="text-sm" />
                                         {detectingLocation ? "Detecting..." : "Use Current Location"}
