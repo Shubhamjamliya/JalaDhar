@@ -48,7 +48,7 @@ export default function VendorBookingDetails() {
     const navigate = useNavigate();
     const location = useLocation();
     const { bookingId } = useParams();
-    const { vendor } = useVendorAuth();
+    const { vendor, refreshVendorProfile } = useVendorAuth();
     const { socket } = useNotifications();
     const [loading, setLoading] = useState(true);
     const [actionLoading, setActionLoading] = useState(false);
@@ -288,6 +288,7 @@ export default function VendorBookingDetails() {
             if (response.success) {
                 toast.dismissToast(loadingToast);
                 toast.showSuccess("Booking accepted successfully! Customer notified.");
+                refreshVendorProfile();
                 await loadBookingDetails(false);
             } else {
                 toast.dismissToast(loadingToast);

@@ -17,7 +17,8 @@ import {
     IoMenuOutline,
     IoLogOutOutline,
     IoStarOutline,
-    IoChevronBackOutline
+    IoChevronBackOutline,
+    IoLockClosed
 } from "react-icons/io5";
 import { useVendorAuth } from "../../../contexts/VendorAuthContext";
 import ConfirmModal from "../../shared/components/ConfirmModal";
@@ -81,6 +82,7 @@ export default function VendorNavbar() {
     const isPendingVerification = Boolean(vendor && ['APPLICATION_SUBMITTED', 'PENDING'].includes(vendor.verificationStatus));
     const isMoreDocsNeeded = Boolean(vendor && vendor.verificationStatus === 'MORE_DOCS_NEEDED');
     const isPendingAgreement = Boolean(vendor && (vendor.verificationStatus === 'VERIFIED_PENDING_AGREEMENT'));
+    const isWalletLocked = !vendor?.hasAcceptedBooking;
     const location = useLocation();
     // No "Complete Now" bar while already on the registration page
     const showIncompleteBanner = isIncomplete && location.pathname !== '/vendor/complete-profile';
@@ -310,22 +312,34 @@ export default function VendorNavbar() {
 
                     {/* Desktop Navigation Links - Hidden on Mobile */}
                     <nav className="hidden md:flex items-center gap-6 flex-1 justify-center">
-                        {navItems.map(({ id, label, to, Icon }) => (
-                            <NavLink
-                                key={id}
-                                to={to}
-                                className={({ isActive }) =>
-                                    `flex items-center gap-2 px-4 py-2 rounded-lg transition-all duration-200 ${isActive
-                                        ? "text-[#0A84FF] bg-[#E7F0FB] font-semibold"
-                                        : "text-gray-700 hover:text-[#0A84FF] hover:bg-[#E7F0FB]"
-                                    }`
-                                }
-                                end={id === "dashboard"}
-                            >
-                                <Icon className="text-xl" />
-                                <span className="text-sm font-medium">{label}</span>
-                            </NavLink>
-                        ))}
+                        {navItems.map(({ id, label, to, Icon }) => {
+                            const locked = id === "wallet" && isWalletLocked;
+                            return (
+                                <NavLink
+                                    key={id}
+                                    to={to}
+                                    title={locked ? "Accept a booking to activate Wallet" : undefined}
+                                    className={({ isActive }) =>
+                                        `flex items-center gap-2 px-4 py-2 rounded-lg transition-all duration-200 ${
+                                            locked
+                                                ? "text-slate-400 bg-slate-100/70 opacity-75"
+                                                : isActive
+                                                ? "text-[#0A84FF] bg-[#E7F0FB] font-semibold"
+                                                : "text-gray-700 hover:text-[#0A84FF] hover:bg-[#E7F0FB]"
+                                        }`
+                                    }
+                                    end={id === "dashboard"}
+                                >
+                                    <span className="relative inline-flex">
+                                        <Icon className="text-xl" />
+                                        {locked && (
+                                            <IoLockClosed className="text-[10px] text-slate-500 bg-white rounded-full p-[1px] absolute -top-1 -right-1.5" />
+                                        )}
+                                    </span>
+                                    <span className="text-sm font-medium">{label}</span>
+                                </NavLink>
+                            );
+                        })}
                     </nav>
 
                     {/* Right Icons */}
@@ -449,46 +463,59 @@ export default function VendorNavbar() {
                 className={`fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-lg border-t border-gray-100/90 px-2 pt-2 shadow-[0_-8px_30px_rgba(0,0,0,0.06)] md:hidden bottom-nav-container ${isKeyboardOpen ? 'hidden pointer-events-none' : ''}`}
             >
                 <div className="flex items-center justify-around gap-1 max-w-md mx-auto">
-                    {navItems.map(({ id, label, to, Icon, ActiveIcon }) => (
-                        <NavLink
-                            key={id}
-                            to={to}
-                            className={({ isActive }) =>
-                                `flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-2xl transition-all duration-200 group active:scale-95 ${
-                                    isActive
-                                        ? "text-[#0A84FF]"
-                                        : "text-gray-400 hover:text-gray-600"
-                                }`
-                            }
-                            end={id === "dashboard"}
-                        >
-                            {({ isActive }) => {
-                                const IconComponent = isActive ? ActiveIcon : Icon;
-                                return (
-                                    <>
-                                        <div
-                                            className={`flex items-center justify-center w-8 h-8 rounded-xl transition-all duration-200 ${
-                                                isActive
-                                                    ? "bg-blue-50 text-[#0A84FF] shadow-xs"
-                                                    : "text-gray-400 group-hover:text-gray-600"
-                                            }`}
-                                        >
-                                            <IconComponent className="text-xl transition-transform group-hover:scale-110" />
-                                        </div>
-                                        <span
-                                            className={`text-[10px] font-bold mt-0.5 tracking-tight transition-colors ${
-                                                isActive
-                                                    ? "text-[#0A84FF]"
-                                                    : "text-gray-400"
-                                            }`}
-                                        >
-                                            {label}
-                                        </span>
-                                    </>
-                                );
-                            }}
-                        </NavLink>
-                    ))}
+                    {navItems.map(({ id, label, to, Icon, ActiveIcon }) => {
+                        const locked = id === "wallet" && isWalletLocked;
+                        return (
+                            <NavLink
+                                key={id}
+                                to={to}
+                                title={locked ? "Accept a booking to activate Wallet" : undefined}
+                                className={({ isActive }) =>
+                                    `flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-2xl transition-all duration-200 group active:scale-95 ${
+                                        locked
+                                            ? "text-gray-400 opacity-70"
+                                            : isActive
+                                            ? "text-[#0A84FF]"
+                                            : "text-gray-400 hover:text-gray-600"
+                                    }`
+                                }
+                                end={id === "dashboard"}
+                            >
+                                {({ isActive }) => {
+                                    const IconComponent = isActive ? ActiveIcon : Icon;
+                                    return (
+                                        <>
+                                            <div
+                                                className={`relative flex items-center justify-center w-8 h-8 rounded-xl transition-all duration-200 ${
+                                                    locked
+                                                        ? "bg-slate-100 text-slate-400"
+                                                        : isActive
+                                                        ? "bg-blue-50 text-[#0A84FF] shadow-xs"
+                                                        : "text-gray-400 group-hover:text-gray-600"
+                                                }`}
+                                            >
+                                                <IconComponent className="text-xl transition-transform group-hover:scale-110" />
+                                                {locked && (
+                                                    <IoLockClosed className="text-[10px] text-slate-500 bg-white rounded-full p-[1px] absolute -top-0.5 -right-0.5 shadow-2xs" />
+                                                )}
+                                            </div>
+                                            <span
+                                                className={`text-[10px] font-bold mt-0.5 tracking-tight transition-colors ${
+                                                    locked
+                                                        ? "text-slate-400"
+                                                        : isActive
+                                                        ? "text-[#0A84FF]"
+                                                        : "text-gray-400"
+                                                }`}
+                                            >
+                                                {label}
+                                            </span>
+                                        </>
+                                    );
+                                }}
+                            </NavLink>
+                        );
+                    })}
                 </div>
             </nav>
 

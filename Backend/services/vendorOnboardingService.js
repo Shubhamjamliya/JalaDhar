@@ -1,8 +1,48 @@
 const Vendor = require('../models/Vendor');
 const VendorBankDetails = require('../models/VendorBankDetails');
 const VendorDocument = require('../models/VendorDocument');
+const Booking = require('../models/Booking');
+const WalletTransaction = require('../models/WalletTransaction');
 const City = require('../models/City');
+const { BOOKING_STATUS } = require('../utils/constants');
 const { getSetting } = require('./settingsService');
+
+const ACCEPTED_BOOKING_STATUSES = [
+  BOOKING_STATUS.ACCEPTED,
+  BOOKING_STATUS.EN_ROUTE,
+  BOOKING_STATUS.VISITED,
+  BOOKING_STATUS.REPORT_UPLOADED,
+  BOOKING_STATUS.AWAITING_PAYMENT,
+  BOOKING_STATUS.PAYMENT_SUCCESS,
+  BOOKING_STATUS.PAID_FIRST,
+  BOOKING_STATUS.COMPLETED,
+  BOOKING_STATUS.BOREWELL_UPLOADED,
+  BOOKING_STATUS.ADMIN_APPROVED,
+  BOOKING_STATUS.APPROVED,
+  BOOKING_STATUS.FINAL_SETTLEMENT,
+  BOOKING_STATUS.FINAL_SETTLEMENT_COMPLETE,
+  BOOKING_STATUS.SUCCESS
+];
+
+/**
+ * Returns true once the expert has accepted at least one booking (or has prior wallet activity).
+ */
+async function hasVendorAcceptedBooking(vendorId, vendorDoc = null) {
+  if (!vendorId) return false;
+  if (vendorDoc && Number(vendorDoc.walletBalance) > 0) return true;
+  const [hasAccepted, hasWalletTx] = await Promise.all([
+    Booking.exists({
+      vendor: vendorId,
+      $or: [
+        { acceptedAt: { $ne: null } },
+        { status: { $in: ACCEPTED_BOOKING_STATUSES } },
+        { vendorStatus: { $in: ACCEPTED_BOOKING_STATUSES } }
+      ]
+    }),
+    WalletTransaction.exists({ vendor: vendorId })
+  ]);
+  return Boolean(hasAccepted || hasWalletTx);
+}
 
 const hasText = (val) => Boolean(val && String(val).trim().length > 0);
 
@@ -192,5 +232,6 @@ async function getVendorCompletionSummary(vendorId) {
 module.exports = {
   computeVendorProfileCompletion,
   getVendorCompletionSummary,
-  getOptionalExpertFields
+  getOptionalExpertFields,
+  hasVendorAcceptedBooking
 };

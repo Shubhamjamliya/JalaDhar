@@ -21,7 +21,8 @@ import {
     IoSparkles,
     IoAlertCircleOutline,
     IoGlobeOutline,
-    IoChevronDown
+    IoChevronDown,
+    IoLockClosedOutline
 } from "react-icons/io5";
 import { useVendorAuth } from "../../../contexts/VendorAuthContext";
 import { useLanguage } from "../../../contexts/LanguageContext";
@@ -37,6 +38,7 @@ export default function VendorSidebar({ isOpen, onClose }) {
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const [showLangMenu, setShowLangMenu] = useState(false);
     const [langAccordionOpen, setLangAccordionOpen] = useState(false);
+    const isWalletLocked = !vendor?.hasAcceptedBooking;
 
     // Close language dropdown on outside click or touch
     useEffect(() => {
@@ -127,7 +129,7 @@ export default function VendorSidebar({ isOpen, onClose }) {
         {
             title: "Earnings & Benefits",
             items: [
-                { label: "Payments & Wallet", to: "/vendor/wallet", icon: IoWalletOutline, exact: true },
+                { label: "Payments & Wallet", to: "/vendor/wallet", icon: IoWalletOutline, exact: true, locked: isWalletLocked },
                 { 
                     label: "Rewards & Benefits", 
                     to: "/vendor/rewards", 
@@ -352,6 +354,12 @@ export default function VendorSidebar({ isOpen, onClose }) {
                                                     </span>
                                                 </div>
                                                 <div className="flex items-center gap-1.5 shrink-0">
+                                                    {item.locked && (
+                                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                                                            <IoLockClosedOutline className="text-[11px]" />
+                                                            Locked
+                                                        </span>
+                                                    )}
                                                     {item.badge && (
                                                         <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-blue-100 text-[#0A84FF]">
                                                             {item.badge}

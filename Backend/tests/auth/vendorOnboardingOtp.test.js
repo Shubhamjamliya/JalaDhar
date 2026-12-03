@@ -373,6 +373,62 @@ async function run() {
     check(campaignsRes.body.data.campaigns.length === 2, 'Campaign history lists both dispatched campaigns');
     check(templatesRes.body.data.templates.length === 1, 'Saved Admin template is listed for reuse');
 
+    // 9. Wallet activation gate: hasAcceptedBooking is false until expert accepts a booking
+    const profileBeforeAccept = await request(app)
+      .get('/api/vendors/profile')
+      .set('Authorization', `Bearer ${vendorJwt}`);
+    check(
+      profileBeforeAccept.status === 200 &&
+      profileBeforeAccept.body.data.hasAcceptedBooking === false &&
+      profileBeforeAccept.body.data.vendor.hasAcceptedBooking === false,
+      'GET /api/vendors/profile reports hasAcceptedBooking=false before accepting a booking'
+    );
+
+    const Service = require('../../models/Service');
+    const svc = await Service.create({
+      vendor: vendorId,
+      name: 'Groundwater Survey',
+      category: 'Hydrogeologist',
+      machineType: 'PQWT',
+      price: 3500,
+      status: 'APPROVED'
+    });
+    const testBooking = await Booking.create({
+      user: farmerNoBooking._id,
+      vendor: vendorId,
+      service: svc._id,
+      status: 'ASSIGNED',
+      vendorStatus: 'ASSIGNED',
+      userStatus: 'ASSIGNED',
+      scheduledDate: new Date(Date.now() + 86400000),
+      address: { street: 'Plot 1', city: 'Pune', state: 'Maharashtra', pincode: '411001' },
+      payment: {
+        baseServiceFee: 3500,
+        subtotal: 4130,
+        gst: 630,
+        totalAmount: 4130,
+        advanceAmount: 1652,
+        remainingAmount: 2478
+      }
+    });
+    const profileAssignedOnly = await request(app)
+      .get('/api/vendors/profile')
+      .set('Authorization', `Bearer ${vendorJwt}`);
+    check(profileAssignedOnly.body.data.hasAcceptedBooking === false, 'ASSIGNED booking alone does not unlock Wallet before expert acceptance');
+
+    await Booking.findByIdAndUpdate(testBooking._id, {
+      $set: { status: 'ACCEPTED', vendorStatus: 'ACCEPTED', acceptedAt: new Date() }
+    });
+    const profileAfterAccept = await request(app)
+      .get('/api/vendors/profile')
+      .set('Authorization', `Bearer ${vendorJwt}`);
+    check(
+      profileAfterAccept.status === 200 &&
+      profileAfterAccept.body.data.hasAcceptedBooking === true &&
+      profileAfterAccept.body.data.vendor.hasAcceptedBooking === true,
+      'GET /api/vendors/profile reports hasAcceptedBooking=true once expert accepts a booking'
+    );
+
     console.log(`\nALL ${passed} INTEGRATION CHECKS PASSED!`);
   } finally {
     await mongoose.disconnect();

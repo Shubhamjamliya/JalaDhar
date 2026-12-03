@@ -10,7 +10,7 @@ const { sendOTPEmail, sendWelcomeEmail } = require('../../services/emailService'
 const { sendSMSOTP } = require('../../services/smsService');
 const { geocodeAddress } = require('../../services/geocodingService');
 const { TOKEN_TYPES, VENDOR_VERIFICATION_STATUS } = require('../../utils/constants');
-const { getVendorCompletionSummary } = require('../../services/vendorOnboardingService');
+const { getVendorCompletionSummary, hasVendorAcceptedBooking } = require('../../services/vendorOnboardingService');
 const { validationResult } = require('express-validator');
 const cloudinary = require('cloudinary').v2;
 const { Readable } = require('stream');
@@ -1095,7 +1095,10 @@ const login = async (req, res) => {
       email: vendor.email || null
     });
 
-    const profileCompletion = await getVendorCompletionSummary(vendor._id);
+    const [profileCompletion, hasAcceptedBooking] = await Promise.all([
+      getVendorCompletionSummary(vendor._id),
+      hasVendorAcceptedBooking(vendor._id, vendor)
+    ]);
 
     // Set cookies
     res.cookie('accessToken', accessToken, {
@@ -1130,6 +1133,7 @@ const login = async (req, res) => {
           isApproved: vendor.isApproved,
           isOnline: vendor.isOnline,
           verificationStatus: vendor.verificationStatus,
+          hasAcceptedBooking,
           profileCompletion
         },
         tokens: {
@@ -1951,7 +1955,10 @@ const verifyLoginOTP = async (req, res) => {
       email: vendor.email || null
     });
 
-    const profileCompletion = await getVendorCompletionSummary(vendor._id);
+    const [profileCompletion, hasAcceptedBooking] = await Promise.all([
+      getVendorCompletionSummary(vendor._id),
+      isNewVendor ? Promise.resolve(false) : hasVendorAcceptedBooking(vendor._id, vendor)
+    ]);
 
     res.cookie('accessToken', accessToken, {
       httpOnly: true,
@@ -1986,6 +1993,7 @@ const verifyLoginOTP = async (req, res) => {
           isApproved: vendor.isApproved,
           isOnline: vendor.isOnline,
           verificationStatus: vendor.verificationStatus,
+          hasAcceptedBooking,
           profileCompletion
         },
         tokens: {

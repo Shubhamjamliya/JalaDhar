@@ -26,6 +26,7 @@ import {
     rejectBooking,
     markBookingAsEnRoute,
 } from "../../../services/vendorApi";
+import { useVendorAuth } from "../../../contexts/VendorAuthContext";
 import { useNotifications } from "../../../contexts/NotificationContext";
 import { usePullToRefresh } from "../../../hooks/usePullToRefresh";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
@@ -38,6 +39,7 @@ import InputModal, { VENDOR_REJECTION_REASONS } from "../../shared/components/In
 export default function VendorStatus() {
     const navigate = useNavigate();
     const { bookingId } = useParams();
+    const { refreshVendorProfile } = useVendorAuth();
     const { socket } = useNotifications();
     const [loading, setLoading] = useState(true);
     const [booking, setBooking] = useState(null);
@@ -181,6 +183,7 @@ export default function VendorStatus() {
             if (response.success) {
                 toast.dismissToast(loadingToast);
                 toast.showSuccess("Booking accepted & visit scheduled successfully!");
+                refreshVendorProfile();
                 await loadBookingDetails();
             } else {
                 toast.dismissToast(loadingToast);

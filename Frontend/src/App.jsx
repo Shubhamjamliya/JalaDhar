@@ -915,9 +915,7 @@ function App() {
                                                                 path="/bookings"
                                                                 element={
                                                                     <Suspense fallback={<LoadingSpinner />}>
-                                                                        <VendorApprovalGate section="Bookings">
-                                                                            <VendorRequests />
-                                                                        </VendorApprovalGate>
+                                                                        <VendorRequests />
                                                                     </Suspense>
                                                                 }
                                                             />
@@ -925,9 +923,7 @@ function App() {
                                                                 path="/status"
                                                                 element={
                                                                     <Suspense fallback={<LoadingSpinner />}>
-                                                                        <VendorApprovalGate section="Reports">
-                                                                            <VendorAllBookingsStatus />
-                                                                        </VendorApprovalGate>
+                                                                        <VendorAllBookingsStatus />
                                                                     </Suspense>
                                                                 }
                                                             />
@@ -935,7 +931,7 @@ function App() {
                                                                 path="/wallet"
                                                                 element={
                                                                     <Suspense fallback={<LoadingSpinner />}>
-                                                                        <VendorApprovalGate section="Wallet">
+                                                                        <VendorApprovalGate section="Wallet" requireAcceptedBooking>
                                                                             <VendorWallet />
                                                                         </VendorApprovalGate>
                                                                     </Suspense>

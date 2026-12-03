@@ -1,60 +1,36 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   IoTimeOutline,
   IoLocationOutline,
-  IoPersonOutline,
   IoDocumentTextOutline,
   IoCalendarOutline,
+  IoEyeOutline,
+  IoDownloadOutline,
 } from "react-icons/io5";
+import { PDFDownloadLink } from "@react-pdf/renderer";
 import { getVendorBookings } from "../../../services/vendorApi";
+import { useVendorAuth } from "../../../contexts/VendorAuthContext";
 import { useNotifications } from "../../../contexts/NotificationContext";
 import PageContainer from "../../shared/components/PageContainer";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
 import ErrorMessage from "../../shared/components/ErrorMessage";
+import SurveyReportPDF from "../../user/components/SurveyReportPDF";
+import SampleSurveyReportModal from "../vendor-components/SampleSurveyReportModal";
+import { SAMPLE_REPORT_BOOKING } from "../../../utils/sampleSurveyReport";
 
 export default function VendorAllBookingsStatus() {
   const navigate = useNavigate();
+  const { vendor } = useVendorAuth();
   const { socket } = useNotifications();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showSampleReport, setShowSampleReport] = useState(false);
 
-  useEffect(() => {
-    loadConfirmedBookings();
-  }, []);
-
-  // Listen for real-time notifications via Socket.IO
-  useEffect(() => {
-    if (!socket) return;
-
-    const handleNewNotification = (notification) => {
-      console.log('[VendorAllBookingsStatus] New notification received:', notification);
-
-      // Auto-refresh for any booking-related notification
-      if (notification.type === 'BOOKING_CREATED' ||
-        notification.type === 'BOOKING_ASSIGNED' ||
-        notification.type === 'BOOKING_STATUS_UPDATED' ||
-        notification.type === 'PAYMENT_RECEIVED' ||
-        notification.type === 'NEW_BOOKING' ||
-        notification.type === 'BOOKING_ACCEPTED' ||
-        notification.type === 'BOOKING_REJECTED' ||
-        notification.type === 'BOOKING_CANCELLED') {
-        console.log('[VendorAllBookingsStatus] Refreshing confirmed bookings list...');
-        loadConfirmedBookings();
-      }
-    };
-
-    socket.on('new_notification', handleNewNotification);
-
-    return () => {
-      socket.off('new_notification', handleNewNotification);
-    };
-  }, [socket]);
-
-  const loadConfirmedBookings = async () => {
+  const loadConfirmedBookings = useCallback(async (showSpinner = false) => {
     try {
-      setLoading(true);
+      if (showSpinner) setLoading(true);
       setError("");
 
       // Get all bookings - confirmed bookings are those where user has paid (ASSIGNED or beyond)
@@ -83,7 +59,66 @@ export default function VendorAllBookingsStatus() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getVendorBookings({
+      limit: 100,
+      sortBy: "createdAt",
+      sortOrder: "desc",
+    })
+      .then((response) => {
+        if (!active) return;
+        if (response.success) {
+          const allBookings = response.data.bookings || [];
+          const submittedReports = allBookings.filter((booking) => {
+            const status = booking.vendorStatus || booking.status;
+            return ["REPORT_UPLOADED", "AWAITING_PAYMENT", "PAYMENT_SUCCESS", "PAID_FIRST", "BOREWELL_UPLOADED", "ADMIN_APPROVED", "APPROVED", "FINAL_SETTLEMENT", "FINAL_SETTLEMENT_COMPLETE", "COMPLETED"].includes(status);
+          });
+          setBookings(submittedReports);
+        } else {
+          setError(response.message || "Failed to load bookings");
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err.response?.data?.message || "Failed to load bookings");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Listen for real-time notifications via Socket.IO
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleNewNotification = (notification) => {
+      console.log('[VendorAllBookingsStatus] New notification received:', notification);
+
+      // Auto-refresh for any booking-related notification
+      if (notification.type === 'BOOKING_CREATED' ||
+        notification.type === 'BOOKING_ASSIGNED' ||
+        notification.type === 'BOOKING_STATUS_UPDATED' ||
+        notification.type === 'PAYMENT_RECEIVED' ||
+        notification.type === 'NEW_BOOKING' ||
+        notification.type === 'BOOKING_ACCEPTED' ||
+        notification.type === 'BOOKING_REJECTED' ||
+        notification.type === 'BOOKING_CANCELLED') {
+        console.log('[VendorAllBookingsStatus] Refreshing confirmed bookings list...');
+        loadConfirmedBookings();
+      }
+    };
+
+    socket.on('new_notification', handleNewNotification);
+
+    return () => {
+      socket.off('new_notification', handleNewNotification);
+    };
+  }, [socket, loadConfirmedBookings]);
 
   const formatDate = (dateString, timeString) => {
     if (!dateString) return "N/A";
@@ -175,8 +210,49 @@ export default function VendorAllBookingsStatus() {
 
       {/* Heading */}
       <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight pt-3 sm:pt-4 mb-3 sm:mb-4">
-        Submitted Reports
+        Survey Reports
       </h1>
+
+      {/* Sample Reference Report Card */}
+      <div className="mb-5 rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/90 via-white to-teal-50/40 p-4 sm:p-5 shadow-2xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#0A84FF] text-white">
+                Sample Reference
+              </span>
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                Sample Jaladhaara Survey Report
+              </h2>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
+              Preview or download an official sample report to see the expected geological profile, bore depth recommendations, fracture zones, and drilling instructions format.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowSampleReport(true)}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A84FF] hover:bg-blue-600 text-white text-xs font-extrabold shadow-xs transition-colors cursor-pointer"
+            >
+              <IoEyeOutline className="text-base" />
+              <span>View Sample</span>
+            </button>
+            <PDFDownloadLink
+              document={<SurveyReportPDF booking={SAMPLE_REPORT_BOOKING} />}
+              fileName="Jaladhaara_Sample_Survey_Report.pdf"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-extrabold shadow-2xs transition-colors"
+            >
+              {({ loading: pdfLoading }) => (
+                <>
+                  <IoDownloadOutline className="text-base text-[#0A84FF]" />
+                  <span>{pdfLoading ? "Preparing..." : "Download PDF"}</span>
+                </>
+              )}
+            </PDFDownloadLink>
+          </div>
+        </div>
+      </div>
 
       {/* Bookings List */}
       <div className="space-y-4">
@@ -189,7 +265,9 @@ export default function VendorAllBookingsStatus() {
               No Submitted Reports
             </p>
             <p className="text-[#6B7280] text-sm">
-              You haven't submitted any reports yet. Complete site visits and upload survey reports to see them here.
+              {!vendor?.isApproved
+                ? "Once your account is verified and you complete your first survey booking, your submitted reports will appear here. Use the sample report above as a reference."
+                : "You haven't submitted any reports yet. Complete site visits and upload survey reports to see them here."}
             </p>
           </div>
         ) : (
@@ -309,6 +387,11 @@ export default function VendorAllBookingsStatus() {
           ))
         )}
       </div>
+
+      <SampleSurveyReportModal
+        isOpen={showSampleReport}
+        onClose={() => setShowSampleReport(false)}
+      />
     </PageContainer>
   );
 }

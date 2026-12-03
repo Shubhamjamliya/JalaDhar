@@ -5,7 +5,7 @@ const VendorDocument = require('../../models/VendorDocument');
 const City = require('../../models/City');
 const { validationResult } = require('express-validator');
 const { validateAccountNumber, validateIFSC } = require('../../utils/bankValidator');
-const { computeVendorProfileCompletion, getVendorCompletionSummary, getOptionalExpertFields } = require('../../services/vendorOnboardingService');
+const { computeVendorProfileCompletion, getVendorCompletionSummary, getOptionalExpertFields, hasVendorAcceptedBooking } = require('../../services/vendorOnboardingService');
 const { VENDOR_VERIFICATION_STATUS } = require('../../utils/constants');
 const cloudinary = require('cloudinary').v2;
 const { Readable } = require('stream');
@@ -241,19 +241,25 @@ const getProfile = async (req, res) => {
     }
 
     vendor.expertId = vendor.expertId || (vendor._id ? `EXP-${vendor._id.toString().slice(-6).toUpperCase()}` : null);
-    const activeCitiesCount = await City.countDocuments({ isActive: true });
+    const [activeCitiesCount, optionalFields, hasAcceptedBooking] = await Promise.all([
+      City.countDocuments({ isActive: true }),
+      getOptionalExpertFields(),
+      hasVendorAcceptedBooking(req.userId, vendor)
+    ]);
     const profileCompletion = computeVendorProfileCompletion(vendor, bankDetails, documents, {
       hasActiveCities: activeCitiesCount > 0,
-      optionalFields: await getOptionalExpertFields()
+      optionalFields
     });
     vendor.profileCompletion = profileCompletion;
+    vendor.hasAcceptedBooking = hasAcceptedBooking;
 
     res.json({
       success: true,
       message: 'Profile retrieved successfully',
       data: {
         vendor,
-        profileCompletion
+        profileCompletion,
+        hasAcceptedBooking
       }
     });
   } catch (error) {

@@ -233,6 +233,7 @@ export const VendorAuthProvider = ({ children }) => {
             isOnline: freshVendor.isOnline,
             verificationStatus: freshVendor.verificationStatus,
             rejectionReason: freshVendor.rejectionReason || null,
+            hasAcceptedBooking: Boolean(freshVendor.hasAcceptedBooking ?? res.data.hasAcceptedBooking),
             profileCompletion: res.data.profileCompletion || freshVendor.profileCompletion || null
           };
           localStorage.setItem('vendor', JSON.stringify(merged));
@@ -246,6 +247,19 @@ export const VendorAuthProvider = ({ children }) => {
       return null;
     }
   }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        refreshVendorProfile();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, refreshVendorProfile]);
 
   /**
    * Toggle vendor online availability status / smart pause

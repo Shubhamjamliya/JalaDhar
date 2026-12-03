@@ -40,7 +40,7 @@ export default function VendorRequests() {
     const navigate = useNavigate();
     const location = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
-    const { vendor, updateOnlineStatus } = useVendorAuth();
+    const { vendor, updateOnlineStatus, refreshVendorProfile } = useVendorAuth();
     const { socket } = useNotifications();
     const liveStatus = getExpertLiveStatus(vendor);
 
@@ -480,6 +480,7 @@ export default function VendorRequests() {
                 // fire a duplicate fetch before the next manual one.
                 skipTabRefetchRef.current = true;
                 setActiveTab("In Progress");
+                refreshVendorProfile();
                 // Small delay so the backend write is fully committed before we re-query
                 await new Promise(resolve => setTimeout(resolve, 500));
                 await loadAllRequests(false);
@@ -682,8 +683,33 @@ export default function VendorRequests() {
                     ))}
                 </div>
 
-                {/* Availability Alert Banner for New Requests Tab */}
-                {activeTab === "New" && liveStatus.status !== "ONLINE" && (
+                {/* Availability / Approval Alert Banner for New Requests Tab */}
+                {activeTab === "New" && !vendor?.isApproved ? (
+                    <div className="mb-4 p-4 rounded-2xl border bg-blue-50/70 border-blue-200/80 text-slate-900 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                        <div className="flex items-start gap-2.5">
+                            <IoTimeOutline className="text-xl text-[#0A84FF] shrink-0 mt-0.5" />
+                            <div>
+                                <p className="text-xs sm:text-sm font-bold">
+                                    {["INCOMPLETE", "MORE_DOCS_NEEDED"].includes(vendor?.verificationStatus)
+                                        ? "Complete your profile to receive bookings"
+                                        : "Your profile is under verification"}
+                                </p>
+                                <p className="text-[11px] sm:text-xs text-slate-600 font-medium leading-relaxed">
+                                    {["INCOMPLETE", "MORE_DOCS_NEEDED"].includes(vendor?.verificationStatus)
+                                        ? "Finish your onboarding steps and submit for review so customer survey requests in your service area appear here."
+                                        : "Once your account is approved and activated, incoming survey requests in your service area will appear here."}
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate(["INCOMPLETE", "MORE_DOCS_NEEDED"].includes(vendor?.verificationStatus) ? "/vendor/complete-profile" : "/vendor/profile")}
+                            className="shrink-0 w-full sm:w-auto px-4 py-2 rounded-xl bg-[#0A84FF] hover:bg-blue-600 active:scale-95 text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
+                        >
+                            {["INCOMPLETE", "MORE_DOCS_NEEDED"].includes(vendor?.verificationStatus) ? "Complete Profile" : "View Profile"}
+                        </button>
+                    </div>
+                ) : activeTab === "New" && liveStatus.status !== "ONLINE" && (
                     <div className={`mb-4 p-4 rounded-2xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all ${
                         liveStatus.status === 'PAUSED'
                             ? 'bg-amber-50/90 border-amber-200/90 text-amber-950 shadow-2xs'
