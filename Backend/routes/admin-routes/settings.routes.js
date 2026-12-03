@@ -8,7 +8,10 @@ const {
   updateSetting,
   updateMultipleSettings,
   getWhatsAppStatus,
-  testSendWhatsApp
+  testSendWhatsApp,
+  uploadWaltaPdfMiddleware,
+  uploadWaltaPdf,
+  deleteWaltaPdf
 } = require('../../controllers/adminControllers/settingsController');
 
 router.use(authenticate);
@@ -16,6 +19,8 @@ router.use(requirePermission('settings'));
 
 router.get('/whatsapp-status', getWhatsAppStatus);
 router.post('/whatsapp-test', testSendWhatsApp);
+router.post('/policy/walta-pdf', uploadWaltaPdfMiddleware, uploadWaltaPdf);
+router.delete('/policy/walta-pdf', deleteWaltaPdf);
 router.get('/', getAllSettings);
 router.get('/:key', getSettingByKey);
 router.put('/:key', updateSetting);

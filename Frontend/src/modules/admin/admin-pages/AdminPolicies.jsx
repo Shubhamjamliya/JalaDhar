@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   IoReaderOutline,
@@ -14,13 +14,15 @@ import {
   IoPersonOutline,
   IoChevronDownOutline,
   IoTrashOutline,
+  IoCloudUploadOutline,
+  IoOpenOutline,
 } from "react-icons/io5";
-import { getAllSettings, updateMultipleSettings } from "../../../services/adminApi";
+import { getAllSettings, updateMultipleSettings, uploadWaltaActPdf, deleteWaltaActPdf } from "../../../services/adminApi";
 import ErrorMessage from "../../shared/components/ErrorMessage";
 import { useToast } from "../../../hooks/useToast";
 import ReactQuill from "react-quill-new";
 import "react-quill-new/dist/quill.snow.css";
-import { WALTA_DEFAULT } from "../../../utils/waltaDefault";
+import { WALTA_DEFAULT, extractWaltaPdf, formatPdfFileSize } from "../../../utils/waltaDefault";
 
 const modules = {
   toolbar: [
@@ -132,7 +134,7 @@ const TAB_COLOR_MAP = {
 };
 
 const HUB_CARDS = [
-  { id: "legal",        label: "Terms & Conditions",    description: "General terms, terms of service and legal agreements shown during signup and booking", icon: IoDocumentTextOutline,   color: "blue",   badge: "Legal"   },
+  { id: "legal",        label: "Terms & Conditions",    description: "General terms, terms of service, WALTA Act disclaimer & official PDF shown across apps", icon: IoDocumentTextOutline,   color: "blue",   badge: "Legal"   },
   { id: "privacy",      label: "Privacy Policy",         description: "User data collection, storage, sharing policies and GDPR-compliant disclosures",       icon: IoShieldCheckmarkOutline, color: "indigo", badge: "Privacy" },
   { id: "cancellation", label: "Cancellation & Refunds", description: "Booking cancellation rules, refund processing, advance and balance payment policies",   icon: IoCardOutline,            color: "violet", badge: "Finance" },
   { id: "expert",       label: "Expert Agreement",       description: "Service agreement shown to experts before onboarding — conduct, payouts and terms",      icon: IoPersonOutline,          color: "amber",  badge: "Expert"  },
@@ -288,6 +290,9 @@ export default function AdminPolicies({ defaultTab = "hub" }) {
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState(defaultTab);
   const [policySettings, setPolicySettings] = useState(DEFAULT_POLICIES);
+  const [waltaPdf, setWaltaPdf] = useState(null);
+  const [waltaPdfBusy, setWaltaPdfBusy] = useState(false);
+  const waltaPdfInputRef = useRef(null);
 
   useEffect(() => { if (defaultTab) setActiveTab(defaultTab); }, [defaultTab]);
 
@@ -312,6 +317,7 @@ export default function AdminPolicies({ defaultTab = "hub" }) {
           policyRes.value.data.settings.forEach((s) => {
             if (s.value !== undefined && s.value !== null && s.value !== "") map[s.key] = s.value;
           });
+          setWaltaPdf(extractWaltaPdf(policyRes.value.data.settings));
         }
         if (billingRes.status === "fulfilled" && billingRes.value?.success && billingRes.value.data?.settings) {
           const bSettings = billingRes.value.data.settings;
@@ -352,6 +358,58 @@ export default function AdminPolicies({ defaultTab = "hub" }) {
       : ["expert_agreement"].includes(key) ? "expert" : null;
     if (sk) setSectionState((prev) => ({ ...prev, [sk]: { ...prev[sk], saved: false } }));
   }, []);
+
+  const handleWaltaPdfSelect = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf) {
+      toast.showError("Please choose a valid PDF file (.pdf).");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      toast.showError("WALTA Act PDF must be 20 MB or smaller.");
+      return;
+    }
+    try {
+      setWaltaPdfBusy(true);
+      setError("");
+      const res = await uploadWaltaActPdf(file);
+      if (res.success && res.data?.setting) {
+        setWaltaPdf(extractWaltaPdf([res.data.setting]));
+        toast.showSuccess("WALTA Act PDF uploaded! Now visible in the Expert Profile section.");
+      } else {
+        throw new Error(res.message || "Upload failed");
+      }
+    } catch (err) {
+      const msg = err?.response?.data?.message || err.message || "Failed to upload WALTA Act PDF.";
+      setError(msg);
+      toast.showError(msg);
+    } finally {
+      setWaltaPdfBusy(false);
+    }
+  };
+
+  const handleWaltaPdfRemove = async () => {
+    try {
+      setWaltaPdfBusy(true);
+      setError("");
+      const res = await deleteWaltaActPdf();
+      if (res.success) {
+        setWaltaPdf(null);
+        toast.showSuccess("WALTA Act PDF removed.");
+      } else {
+        throw new Error(res.message || "Failed to remove PDF");
+      }
+    } catch (err) {
+      const msg = err?.response?.data?.message || err.message || "Failed to remove WALTA Act PDF.";
+      setError(msg);
+      toast.showError(msg);
+    } finally {
+      setWaltaPdfBusy(false);
+    }
+  };
 
   const saveSection = async (section) => {
     setSectionState((prev) => ({ ...prev, [section]: { saving: true, saved: false } }));
@@ -549,6 +607,77 @@ export default function AdminPolicies({ defaultTab = "hub" }) {
               <PolicyBlock label="Terms of Service" description="General legal terms shown during survey flow and booking confirmation." value={policySettings.terms_of_service} onChange={(v) => patch("terms_of_service", v)} placeholder="Write your terms of service here…" />
               <div className="border-t border-dashed border-slate-200" />
               <PolicyBlock label="WALTA Act Disclaimer" description="Groundwater regulations disclaimer shown to users and experts." value={policySettings.walta_policy} onChange={(v) => patch("walta_policy", v)} placeholder="Write the WALTA Act disclaimer here…" />
+
+              <div className="rounded-2xl border border-teal-200/80 bg-teal-50/50 p-4 sm:p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                      <IoDocumentTextOutline className="text-teal-600 text-base" />
+                      WALTA Act Official PDF Document
+                    </h4>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Upload the official WALTA Act PDF (max 20 MB). Once uploaded, experts can view &amp; download it directly from their Expert Profile section and WALTA Act page.
+                    </p>
+                  </div>
+                  <input
+                    ref={waltaPdfInputRef}
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    onChange={handleWaltaPdfSelect}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={waltaPdfBusy}
+                    onClick={() => waltaPdfInputRef.current?.click()}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    <IoCloudUploadOutline className="text-base" />
+                    {waltaPdfBusy ? "Uploading..." : waltaPdf ? "Replace PDF" : "Upload WALTA Act PDF"}
+                  </button>
+                </div>
+
+                {waltaPdf ? (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-white border border-teal-200 p-3.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="h-10 w-10 rounded-xl bg-teal-50 border border-teal-100 text-teal-600 flex items-center justify-center shrink-0">
+                        <IoDocumentTextOutline className="text-xl" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-800 truncate">{waltaPdf.fileName}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {[
+                            formatPdfFileSize(waltaPdf.fileSize),
+                            waltaPdf.uploadedAt ? `Uploaded ${new Date(waltaPdf.uploadedAt).toLocaleDateString()}` : null,
+                          ].filter(Boolean).join(" • ") || "Attached PDF document"}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={waltaPdf.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
+                      >
+                        <IoOpenOutline className="text-sm" /> Preview PDF
+                      </a>
+                      <button
+                        type="button"
+                        disabled={waltaPdfBusy}
+                        onClick={handleWaltaPdfRemove}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <IoTrashOutline className="text-sm" /> Remove
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-500 italic bg-white/70 border border-dashed border-slate-300 rounded-xl px-3.5 py-2.5">
+                    No WALTA Act PDF uploaded yet. You can upload the PDF here anytime and it will automatically activate in the Expert Profile section.
+                  </p>
+                )}
+              </div>
             </SectionCard>
           )}
 

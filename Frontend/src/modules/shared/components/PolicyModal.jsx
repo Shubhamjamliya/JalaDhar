@@ -6,14 +6,16 @@ import {
   IoShieldCheckmarkOutline, 
   IoRefreshCircleOutline,
   IoCheckmarkCircle,
-  IoDocumentTextOutline
+  IoDocumentTextOutline,
+  IoOpenOutline
 } from "react-icons/io5";
 import { getPublicSettings } from "../../../services/settingsApi";
-import { WALTA_TITLE, WALTA_DEFAULT } from "../../../utils/waltaDefault";
+import { WALTA_TITLE, WALTA_DEFAULT, extractWaltaPdf } from "../../../utils/waltaDefault";
 
 const PolicyModal = ({ type, onClose, onAgree, loadingAction = false }) => {
   const [loading, setLoading] = useState(true);
   const [policyData, setPolicyData] = useState(null);
+  const [waltaPdf, setWaltaPdf] = useState(null);
 
     // Lock body scroll & handle Escape key when modal is active
   useEffect(() => {
@@ -53,6 +55,9 @@ const PolicyModal = ({ type, onClose, onAgree, loadingAction = false }) => {
           const policyItem = settings.find(s => s.key === key);
           if (policyItem && policyItem.value && policyItem.value.trim().length > 30) {
             setPolicyData(policyItem.value);
+          }
+          if (type === 'walta') {
+            setWaltaPdf(extractWaltaPdf(settings));
           }
         }
       } catch (error) {
@@ -390,6 +395,22 @@ const PolicyModal = ({ type, onClose, onAgree, loadingAction = false }) => {
                 )}
               </div>
             ))
+          )}
+          {!loading && type === 'walta' && waltaPdf && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-teal-50/80 border border-teal-200 p-3.5">
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-teal-900">Official WALTA Act PDF</p>
+                <p className="text-[11px] text-teal-700 truncate">{waltaPdf.fileName}</p>
+              </div>
+              <a
+                href={waltaPdf.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shrink-0 transition-colors"
+              >
+                <IoOpenOutline className="text-sm" /> View PDF
+              </a>
+            </div>
           )}
         </div>
 

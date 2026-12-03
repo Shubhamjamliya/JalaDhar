@@ -38,9 +38,12 @@ import {
     IoSwapHorizontalOutline,
     IoWarningOutline,
     IoOpenOutline,
+    IoDownloadOutline,
     IoLanguageOutline
 } from "react-icons/io5";
 import { useVendorAuth } from "../../../contexts/VendorAuthContext";
+import { getPublicSettings } from "../../../services/settingsApi";
+import { extractWaltaPdf, formatPdfFileSize } from "../../../utils/waltaDefault";
 import {
     getVendorProfile,
     updateVendorProfile,
@@ -207,6 +210,7 @@ export default function VendorProfile() {
 
     const [activeZones, setActiveZones] = useState([]);
     const [activeCities, setActiveCities] = useState([]);
+    const [waltaPdf, setWaltaPdf] = useState(null);
 
     const findMatchingCity = (cities, { matchedZone, cityOrDistrict, state }) => {
         if (!Array.isArray(cities) || cities.length === 0) return null;
@@ -232,9 +236,13 @@ export default function VendorProfile() {
         Promise.all([
             getActiveZones().catch(() => null),
             getActiveCities().catch(() => null),
-        ]).then(([zonesRes, citiesRes]) => {
+            getPublicSettings("policy").catch(() => null),
+        ]).then(([zonesRes, citiesRes, policyRes]) => {
             if (zonesRes?.success) setActiveZones(zonesRes.data?.zones || []);
             if (citiesRes?.success) setActiveCities(citiesRes.data?.cities || []);
+            if (policyRes?.success && policyRes.data?.settings) {
+                setWaltaPdf(extractWaltaPdf(policyRes.data.settings));
+            }
         });
     }, []);
 
@@ -3013,6 +3021,75 @@ export default function VendorProfile() {
 
 
 
+                    {/* WALTA Act Official PDF Card */}
+                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
+                                <IoDocumentTextOutline className="text-teal-600 text-sm" /> Statutory Compliance
+                            </h4>
+                            <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${waltaPdf ? "bg-teal-50 text-teal-700 border-teal-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}>
+                                {waltaPdf ? "PDF Available" : "Pending Upload"}
+                            </span>
+                        </div>
+                        <div className="flex items-start gap-3">
+                            <div className="h-11 w-11 rounded-xl bg-teal-50 border border-teal-100 text-teal-600 flex items-center justify-center shrink-0 text-xl">
+                                <IoDocumentTextOutline />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <p className="text-sm font-extrabold text-gray-800 leading-snug">
+                                    WALTA Act Official Document (PDF)
+                                </p>
+                                {waltaPdf ? (
+                                    <p className="text-[11px] text-gray-500 mt-0.5 truncate">
+                                        {[waltaPdf.fileName, formatPdfFileSize(waltaPdf.fileSize)].filter(Boolean).join(" • ")}
+                                    </p>
+                                ) : (
+                                    <p className="text-[11px] text-gray-500 mt-0.5 leading-relaxed">
+                                        Official WALTA Act PDF will appear here once uploaded by Jaladhaara Admin.
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                        {waltaPdf ? (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setPreviewDocIndex(0);
+                                        setPreviewDocModal({
+                                            title: "WALTA Act & Groundwater Regulations (PDF)",
+                                            url: waltaPdf.url,
+                                            urls: [waltaPdf.url],
+                                            uploadedAt: waltaPdf.uploadedAt,
+                                            category: "Statutory Groundwater Act",
+                                            isPdf: true
+                                        });
+                                    }}
+                                    className="flex-1 min-w-[110px] py-2.5 px-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-extrabold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                                >
+                                    <IoEyeOutline className="text-sm" /> View PDF
+                                </button>
+                                <a
+                                    href={waltaPdf.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    download={waltaPdf.fileName}
+                                    className="py-2.5 px-3.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-xs font-extrabold transition-colors flex items-center justify-center gap-1.5"
+                                >
+                                    <IoDownloadOutline className="text-sm" /> Download
+                                </a>
+                            </div>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => navigate("/vendor/walta-act")}
+                                className="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                                <IoOpenOutline className="text-sm" /> Read WALTA Act Disclaimer
+                            </button>
+                        )}
+                    </div>
+
                     {/* Help and Support Actions */}
                     <div className="space-y-3">
                         <ActionRow
@@ -3751,7 +3828,7 @@ export default function VendorProfile() {
                                     : previewDocModal.url;
 
                                 if (currentUrl) {
-                                    const isPdf = currentUrl.toLowerCase().includes('.pdf');
+                                    const isPdf = Boolean(previewDocModal.isPdf) || currentUrl.toLowerCase().includes('.pdf');
                                     return (
                                         <div className="w-full flex flex-col items-center justify-center">
                                             {isPdf ? (

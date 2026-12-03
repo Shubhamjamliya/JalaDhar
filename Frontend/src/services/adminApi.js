@@ -92,6 +92,29 @@ export const updateMultipleSettings = async (settings) => {
 };
 
 /**
+ * Upload official WALTA Act PDF for policy and expert profile display
+ * @param {File} file
+ * @returns {Promise}
+ */
+export const uploadWaltaActPdf = async (file) => {
+  const formData = new FormData();
+  formData.append('pdf', file);
+  const response = await api.post('/admin/settings/policy/walta-pdf', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data;
+};
+
+/**
+ * Remove uploaded WALTA Act PDF
+ * @returns {Promise}
+ */
+export const deleteWaltaActPdf = async () => {
+  const response = await api.delete('/admin/settings/policy/walta-pdf');
+  return response.data;
+};
+
+/**
  * Get WhatsApp Service Provider Status
  */
 export const getWhatsAppStatusApi = async () => {

@@ -73,15 +73,22 @@ const vendorProfileRoutes = require('../../routes/vendor-routes/profile.routes')
 const vendorAgreementRoutes = require('../../routes/vendor-routes/expertAgreement.routes');
 const adminVendorRoutes = require('../../routes/admin-routes/vendorApproval.routes');
 const adminNotificationRoutes = require('../../routes/admin-routes/adminNotification.routes');
+const adminSettingsRoutes = require('../../routes/admin-routes/settings.routes');
+const publicSettingsRoutes = require('../../routes/settings.routes');
+const path = require('path');
+const fs = require('fs');
 
 function buildApp() {
   const app = express();
   app.use(express.json());
+  app.use('/public', express.static(path.join(__dirname, '..', '..', 'public')));
   app.use('/api/vendors/auth', vendorAuthRoutes);
   app.use('/api/vendors/agreement', vendorAgreementRoutes);
   app.use('/api/vendors', vendorProfileRoutes);
+  app.use('/api/admin/settings', adminSettingsRoutes);
   app.use('/api/admin', adminVendorRoutes);
   app.use('/api/admin/notifications', adminNotificationRoutes);
+  app.use('/api/settings', publicSettingsRoutes);
   return app;
 }
 
@@ -427,6 +434,59 @@ async function run() {
       profileAfterAccept.body.data.hasAcceptedBooking === true &&
       profileAfterAccept.body.data.vendor.hasAcceptedBooking === true,
       'GET /api/vendors/profile reports hasAcceptedBooking=true once expert accepts a booking'
+    );
+
+    // 10. Admin WALTA Act PDF Upload, Public Retrieval, & Cleanup
+    const invalidPdfRes = await request(app)
+      .post('/api/admin/settings/policy/walta-pdf')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('pdf', Buffer.from('not-a-pdf'), { filename: 'walta.txt', contentType: 'text/plain' });
+    check(invalidPdfRes.status === 400, 'WALTA PDF upload rejects non-PDF files');
+
+    const fakePdfRes = await request(app)
+      .post('/api/admin/settings/policy/walta-pdf')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('pdf', Buffer.from('fake-bytes-header'), { filename: 'spoof.pdf', contentType: 'application/pdf' });
+    check(fakePdfRes.status === 400, 'WALTA PDF upload rejects spoofed .pdf without %PDF- signature');
+
+    const samplePdfBytes = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n');
+    const uploadPdfRes = await request(app)
+      .post('/api/admin/settings/policy/walta-pdf')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('pdf', samplePdfBytes, { filename: 'Telangana-WALTA-Act.pdf', contentType: 'application/pdf' });
+    const uploadedPdfUrl = uploadPdfRes.body?.data?.pdf?.url;
+    check(
+      uploadPdfRes.status === 200 &&
+      uploadPdfRes.body.success === true &&
+      typeof uploadedPdfUrl === 'string' &&
+      uploadedPdfUrl.startsWith('/public/policies/') &&
+      uploadPdfRes.body.data.pdf.fileName === 'Telangana-WALTA-Act.pdf',
+      'Admin can upload WALTA Act PDF for policy settings'
+    );
+
+    const publicPolicyRes = await request(app).get('/api/settings?category=policy');
+    const exposedWaltaPdf = publicPolicyRes.body?.data?.settings?.find((s) => s.key === 'walta_policy_pdf');
+    check(
+      publicPolicyRes.status === 200 &&
+      exposedWaltaPdf?.value?.url === uploadedPdfUrl,
+      'GET /api/settings?category=policy exposes walta_policy_pdf to Expert Profile'
+    );
+
+    const servedPdfRes = await request(app).get(uploadedPdfUrl);
+    check(servedPdfRes.status === 200 && Buffer.from(servedPdfRes.body).toString('utf8').startsWith('%PDF-1.4'), 'Uploaded WALTA Act PDF is served via /public/policies');
+
+    const deletePdfRes = await request(app)
+      .delete('/api/admin/settings/policy/walta-pdf')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const deletedLocalPath = path.join(__dirname, '..', '..', uploadedPdfUrl);
+    await new Promise((r) => setTimeout(r, 50));
+    const publicPolicyAfterDelete = await request(app).get('/api/settings?category=policy');
+    const waltaPdfAfterDelete = publicPolicyAfterDelete.body?.data?.settings?.find((s) => s.key === 'walta_policy_pdf');
+    check(
+      deletePdfRes.status === 200 &&
+      !waltaPdfAfterDelete &&
+      !fs.existsSync(deletedLocalPath),
+      'DELETE /api/admin/settings/policy/walta-pdf clears setting and removes stored file'
     );
 
     console.log(`\nALL ${passed} INTEGRATION CHECKS PASSED!`);

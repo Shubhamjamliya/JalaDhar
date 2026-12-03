@@ -1,6 +1,72 @@
+const fs = require('fs');
+const path = require('path');
+const multer = require('multer');
 const Settings = require('../../models/Settings');
 const { setSetting, getSetting, getSettings } = require('../../services/settingsService');
+const { uploadToCloudinary, deleteFromCloudinary } = require('../../services/cloudinaryService');
 const { logAdminActivity } = require('../../services/auditLogger');
+
+const WALTA_PDF_SETTING_KEY = 'walta_policy_pdf';
+const WALTA_POLICIES_DIR = path.join(__dirname, '..', '..', 'public', 'policies');
+
+const waltaPdfUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (file.mimetype === 'application/pdf' || ext === '.pdf') {
+      return cb(null, true);
+    }
+    return cb(new Error('Only PDF files (.pdf) are allowed'));
+  }
+}).single('pdf');
+
+const uploadWaltaPdfMiddleware = (req, res, next) => {
+  waltaPdfUpload(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({
+        success: false,
+        message: err.message || 'Invalid PDF upload'
+      });
+    }
+    next();
+  });
+};
+
+const cleanupStoredWaltaPdf = async (existingValue) => {
+  if (!existingValue || typeof existingValue !== 'object') return;
+  const { url, publicId } = existingValue;
+  if (publicId && process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET) {
+    try {
+      await deleteFromCloudinary(publicId, { resource_type: 'raw' });
+    } catch (err) {
+      console.warn('[WALTA PDF] Could not delete old Cloudinary asset:', err.message);
+    }
+  }
+  if (typeof url === 'string' && url.startsWith('/public/policies/')) {
+    const relName = path.basename(url);
+    const resolved = path.resolve(WALTA_POLICIES_DIR, relName);
+    if (resolved.startsWith(WALTA_POLICIES_DIR + path.sep) && fs.existsSync(resolved)) {
+      fs.unlink(resolved, () => {});
+    }
+  }
+};
+
+const broadcastSettingsUpdate = (settingsList) => {
+  try {
+    const { getIO } = require('../../sockets');
+    const io = getIO();
+    if (io) {
+      io.emit('platform_settings_updated', {
+        settings: settingsList,
+        keys: settingsList.map(s => s?.key).filter(Boolean),
+        timestamp: new Date()
+      });
+    }
+  } catch (socketErr) {
+    console.warn('[Socket] Could not broadcast settings update:', socketErr.message);
+  }
+};
 
 /**
  * Get all settings
@@ -240,12 +306,154 @@ const testSendWhatsApp = async (req, res) => {
   }
 };
 
+/**
+ * Upload official WALTA Act PDF (Admin only)
+ */
+const uploadWaltaPdf = async (req, res) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({
+        success: false,
+        message: 'PDF file is required'
+      });
+    }
+
+    const header = req.file.buffer.subarray(0, 5).toString('utf8');
+    if (header !== '%PDF-') {
+      return res.status(400).json({
+        success: false,
+        message: 'Uploaded file is not a valid PDF document'
+      });
+    }
+
+    const existingSetting = await Settings.findOne({ key: WALTA_PDF_SETTING_KEY });
+    const previousValue = existingSetting?.value || null;
+
+    let url = '';
+    let publicId = null;
+    const hasCloudinary = Boolean(
+      process.env.CLOUDINARY_CLOUD_NAME &&
+      process.env.CLOUDINARY_API_KEY &&
+      process.env.CLOUDINARY_API_SECRET
+    );
+
+    if (hasCloudinary) {
+      try {
+        const result = await uploadToCloudinary(req.file.buffer, 'policies/walta', {
+          resource_type: 'raw',
+          format: 'pdf'
+        });
+        url = result.secure_url;
+        publicId = result.public_id || null;
+      } catch (cloudErr) {
+        console.warn('[WALTA PDF] Cloudinary upload failed, falling back to local public storage:', cloudErr.message);
+      }
+    }
+
+    if (!url) {
+      await fs.promises.mkdir(WALTA_POLICIES_DIR, { recursive: true });
+      const diskFileName = `walta-act-${Date.now()}.pdf`;
+      await fs.promises.writeFile(path.join(WALTA_POLICIES_DIR, diskFileName), req.file.buffer);
+      url = `/public/policies/${diskFileName}`;
+    }
+
+    const originalName = path.basename(req.file.originalname || 'walta-act.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const pdfMeta = {
+      url,
+      fileName: originalName.toLowerCase().endsWith('.pdf') ? originalName : `${originalName}.pdf`,
+      fileSize: req.file.size,
+      publicId,
+      uploadedAt: new Date().toISOString()
+    };
+
+    const setting = await setSetting(
+      WALTA_PDF_SETTING_KEY,
+      pdfMeta,
+      'WALTA Act Official PDF',
+      'Official WALTA Act PDF document displayed in the Expert Profile and legal disclaimer views',
+      'json',
+      'policy',
+      req.userId
+    );
+
+    await cleanupStoredWaltaPdf(previousValue);
+
+    logAdminActivity({
+      req,
+      adminId: req.userId,
+      action: 'WALTA_PDF_UPLOADED',
+      module: 'SETTINGS',
+      targetEntity: 'Settings',
+      targetId: WALTA_PDF_SETTING_KEY,
+      targetLabel: pdfMeta.fileName,
+      notes: `Uploaded WALTA Act PDF (${pdfMeta.fileName}, ${pdfMeta.fileSize} bytes)`
+    }).catch(err => console.error('Error recording WALTA PDF audit log:', err));
+
+    broadcastSettingsUpdate([setting]);
+
+    return res.json({
+      success: true,
+      message: 'WALTA Act PDF uploaded successfully',
+      data: { setting, pdf: pdfMeta }
+    });
+  } catch (error) {
+    console.error('Upload WALTA PDF error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to upload WALTA Act PDF',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * Delete WALTA Act PDF (Admin only)
+ */
+const deleteWaltaPdf = async (req, res) => {
+  try {
+    const existingSetting = await Settings.findOne({ key: WALTA_PDF_SETTING_KEY });
+    if (existingSetting?.value) {
+      await cleanupStoredWaltaPdf(existingSetting.value);
+    }
+
+    await Settings.deleteOne({ key: WALTA_PDF_SETTING_KEY });
+
+    logAdminActivity({
+      req,
+      adminId: req.userId,
+      action: 'WALTA_PDF_DELETED',
+      module: 'SETTINGS',
+      targetEntity: 'Settings',
+      targetId: WALTA_PDF_SETTING_KEY,
+      targetLabel: 'WALTA Act Official PDF',
+      notes: 'Removed WALTA Act PDF from platform policy settings'
+    }).catch(err => console.error('Error recording WALTA PDF delete audit log:', err));
+
+    broadcastSettingsUpdate([{ key: WALTA_PDF_SETTING_KEY, value: null, category: 'policy' }]);
+
+    return res.json({
+      success: true,
+      message: 'WALTA Act PDF removed successfully'
+    });
+  } catch (error) {
+    console.error('Delete WALTA PDF error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to remove WALTA Act PDF',
+      error: error.message
+    });
+  }
+};
+
 module.exports = {
   getAllSettings,
   getSettingByKey,
   updateSetting,
   updateMultipleSettings,
   getWhatsAppStatus,
-  testSendWhatsApp
+  testSendWhatsApp,
+  uploadWaltaPdfMiddleware,
+  uploadWaltaPdf,
+  deleteWaltaPdf
 };
 
