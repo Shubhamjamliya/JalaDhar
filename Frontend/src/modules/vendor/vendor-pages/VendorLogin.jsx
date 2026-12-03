@@ -4,6 +4,7 @@ import {
     IoCallOutline,
     IoShieldCheckmarkOutline,
     IoPersonOutline,
+    IoMailOutline,
     IoLocationOutline,
     IoArrowBackOutline,
     IoCheckmarkCircleOutline,
@@ -124,7 +125,7 @@ export default function VendorLogin() {
 
             if (result.success && result.requiresProfileBasics) {
                 setOtpStep("basics");
-                toast.showSuccess("Mobile verified! Add your name and location to continue.");
+                toast.showSuccess("Mobile verified! Add your name, email, and location to continue.");
                 return;
             }
 
@@ -246,7 +247,12 @@ export default function VendorLogin() {
             return;
         }
 
-        if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) {
+        const cleanEmail = email.trim().toLowerCase();
+        if (!cleanEmail) {
+            toast.showError("Please enter your email address");
+            return;
+        }
+        if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
             toast.showError("Please enter a valid email address");
             return;
         }
@@ -258,7 +264,7 @@ export default function VendorLogin() {
                 token: otpToken,
                 otp: otp.replace(/\D/g, ""),
                 name: name.trim(),
-                email: email.trim(),
+                email: cleanEmail,
                 state: selectedState,
                 district: selectedDistrict.trim(),
                 city: selectedDistrict.trim(),
@@ -311,7 +317,7 @@ export default function VendorLogin() {
                                 ? "Enter your mobile number to login or join as an Expert."
                                 : otpStep === "otp"
                                 ? `Enter the 6-digit OTP sent to +91 ${phone}`
-                                : "Tell us your name and service city to get started."}
+                                : "Tell us your name, email, and service city to get started."}
                         </p>
                     </div>
 
@@ -426,15 +432,19 @@ export default function VendorLogin() {
                                 />
                             </div>
 
-                            <input
-                                className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 px-4 text-slate-800 text-sm font-medium shadow-2xs focus:border-[#0A84FF] focus:ring-4 focus:ring-blue-100 transition-all outline-none"
-                                placeholder="Email Address (Optional)"
-                                type="email"
-                                autoComplete="email"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                disabled={loading}
-                            />
+                            <div className="relative">
+                                <IoMailOutline className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-slate-400 text-lg" />
+                                <input
+                                    className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-11 pr-4 text-slate-800 text-sm font-medium shadow-2xs focus:border-[#0A84FF] focus:ring-4 focus:ring-blue-100 transition-all outline-none"
+                                    placeholder="Email Address *"
+                                    type="email"
+                                    autoComplete="email"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    disabled={loading}
+                                    required
+                                />
+                            </div>
 
                             <div className="space-y-2.5">
                                 <div className="flex flex-wrap items-center justify-between gap-1">

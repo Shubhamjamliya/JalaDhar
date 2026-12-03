@@ -6,8 +6,8 @@ const { getSetting } = require('./settingsService');
 
 const hasText = (val) => Boolean(val && String(val).trim().length > 0);
 
-// Fields an admin may switch to optional. Everything else is always compulsory.
-const CONFIGURABLE_FIELDS = ['email', 'gender', 'dob', 'bloodGroup', 'designation', 'equipmentPhoto', 'surveyPhotos'];
+// Fields an admin may switch to optional. Everything else (including email) is always compulsory.
+const CONFIGURABLE_FIELDS = ['gender', 'dob', 'bloodGroup', 'designation', 'equipmentPhoto', 'surveyPhotos'];
 
 async function getOptionalExpertFields() {
   const value = await getSetting('EXPERT_OPTIONAL_FIELDS', []);
@@ -58,7 +58,7 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
   // 1. Basic Info
   const basicMissing = [];
   if (!hasText(vendor.name)) basicMissing.push('Full Name');
-  if (isRequired('email') && !hasText(vendor.email)) basicMissing.push('Email Address');
+  if (!hasText(vendor.email)) basicMissing.push('Email Address');
   if (!hasText(vendor.phone)) basicMissing.push('Mobile Number');
   if (isRequired('gender') && !hasText(vendor.gender)) basicMissing.push('Gender');
   if (isRequired('dob') && !hasText(vendor.dob)) basicMissing.push('Date of Birth');

@@ -5,7 +5,6 @@ import { useToast } from "../../../hooks/useToast";
 const SETTING_KEY = "EXPERT_OPTIONAL_FIELDS";
 
 const FIELDS = [
-    { key: "email", label: "Email Address" },
     { key: "gender", label: "Gender" },
     { key: "dob", label: "Date of Birth" },
     { key: "bloodGroup", label: "Blood Group" },
@@ -25,7 +24,7 @@ export default function ExpertRequiredFieldsSettings() {
             .then((res) => {
                 if (!res.success) return setLoadFailed(true);
                 const value = res.data?.settings?.find((s) => s.key === SETTING_KEY)?.value;
-                setOptional(Array.isArray(value) ? value : []);
+                setOptional(Array.isArray(value) ? value.filter((k) => k !== "email") : []);
             })
             .catch(() => setLoadFailed(true));
     }, []);

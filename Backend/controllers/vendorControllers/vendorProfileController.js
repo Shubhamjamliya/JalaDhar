@@ -332,16 +332,17 @@ const updateProfile = async (req, res) => {
 
     if (req.body.email !== undefined) {
       const rawEmail = String(req.body.email || '').trim().toLowerCase();
-      if (rawEmail) {
-        if (!/^\S+@\S+\.\S+$/.test(rawEmail)) {
-          return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
-        }
-        const existingEmailVendor = await Vendor.findOne({ email: rawEmail, _id: { $ne: vendorId } }).select('_id');
-        if (existingEmailVendor) {
-          return res.status(400).json({ success: false, message: 'Email address is already registered with another account' });
-        }
-        vendor.email = rawEmail;
+      if (!rawEmail) {
+        return res.status(400).json({ success: false, message: 'Email address is required' });
       }
+      if (!/^\S+@\S+\.\S+$/.test(rawEmail)) {
+        return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+      }
+      const existingEmailVendor = await Vendor.findOne({ email: rawEmail, _id: { $ne: vendorId } }).select('_id');
+      if (existingEmailVendor) {
+        return res.status(400).json({ success: false, message: 'Email address is already registered with another account' });
+      }
+      vendor.email = rawEmail;
     }
 
     // Update allowed fields

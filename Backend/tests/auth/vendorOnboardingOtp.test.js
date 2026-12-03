@@ -125,8 +125,8 @@ async function run() {
       .send({ token: loginToken, otp: devOtp });
     check(step1Verify.status === 200 && step1Verify.body.requiresProfileBasics === true, 'verify-login-otp asks for Name & Location when new');
 
-    // 3. Verify OTP with Name & Quick Location -> creates INCOMPLETE Vendor & returns JWT
-    const step2Verify = await request(app)
+    // 3a. Verify OTP with Name & Location but missing Email -> rejected without burning OTP
+    const missingEmailVerify = await request(app)
       .post('/api/vendors/auth/verify-login-otp')
       .send({
         token: loginToken,
@@ -135,7 +135,34 @@ async function run() {
         state: 'Maharashtra',
         district: 'Pune'
       });
-    check(step2Verify.status === 200 && step2Verify.body.success === true, 'verify-login-otp creates new vendor with Name + Location');
+    check(missingEmailVerify.status === 400 && missingEmailVerify.body.success === false, 'verify-login-otp rejects new expert sign-up when email is missing');
+
+    // 3b. Verify OTP with invalid Email -> rejected without burning OTP
+    const invalidEmailVerify = await request(app)
+      .post('/api/vendors/auth/verify-login-otp')
+      .send({
+        token: loginToken,
+        otp: devOtp,
+        name: 'Ramesh Hydro',
+        email: 'not-an-email',
+        state: 'Maharashtra',
+        district: 'Pune'
+      });
+    check(invalidEmailVerify.status === 400 && invalidEmailVerify.body.success === false, 'verify-login-otp rejects invalid email without burning OTP');
+
+    // 3c. Verify OTP with Name, Email & Quick Location -> creates INCOMPLETE Vendor & returns JWT
+    const step2Verify = await request(app)
+      .post('/api/vendors/auth/verify-login-otp')
+      .send({
+        token: loginToken,
+        otp: devOtp,
+        name: 'Ramesh Hydro',
+        email: 'ramesh.hydro@example.com',
+        state: 'Maharashtra',
+        district: 'Pune'
+      });
+    check(step2Verify.status === 200 && step2Verify.body.success === true, 'verify-login-otp creates new vendor with Name + Email + Location');
+    check(step2Verify.body.data.vendor.email === 'ramesh.hydro@example.com', 'new expert has normalized email stored on account');
     check(step2Verify.body.data.vendor.verificationStatus === VENDOR_VERIFICATION_STATUS.INCOMPLETE, 'new expert starts with verificationStatus INCOMPLETE');
     check(step2Verify.body.data.vendor.isApproved === false && step2Verify.body.data.vendor.isOnline === false, 'new expert starts unapproved and offline');
     check(step2Verify.body.data.vendor.profileCompletion.percentage === 0, 'initial profileCompletion is 0%');
@@ -189,6 +216,21 @@ async function run() {
     check(earlySubmit.status === 400 && Array.isArray(earlySubmit.body.data.profileCompletion.missingFields), 'submit-application blocks incomplete submission with missingFields');
 
     // 7. Progressive step saves via PUT /api/vendors/profile + docs/gallery -> submit succeeds
+    const clearEmailRes = await request(app)
+      .put('/api/vendors/profile')
+      .set('Authorization', `Bearer ${vendorJwt}`)
+      .send({ email: '' });
+    check(clearEmailRes.status === 400 && clearEmailRes.body.success === false, 'PUT /api/vendors/profile rejects clearing email to empty');
+
+    const { computeVendorProfileCompletion, getOptionalExpertFields } = require('../../services/vendorOnboardingService');
+    const Settings = require('../../models/Settings');
+    await Settings.create({ key: 'EXPERT_OPTIONAL_FIELDS', value: ['email', 'gender'], label: 'Optional Expert Registration Fields', type: 'json', category: 'general' });
+    const activeOptional = await getOptionalExpertFields();
+    check(!activeOptional.includes('email') && activeOptional.includes('gender'), 'getOptionalExpertFields never allows email to become optional');
+    await Settings.deleteOne({ key: 'EXPERT_OPTIONAL_FIELDS' });
+    const noEmailCompletion = computeVendorProfileCompletion({ name: 'Test', phone: '9000000000' }, null, [], { optionalFields: ['email'] });
+    check(noEmailCompletion.missingFields.includes('Email Address'), 'computeVendorProfileCompletion always requires Email Address even if email is in optionalFields');
+
     const stepBasicSave = await request(app)
       .put('/api/vendors/profile')
       .set('Authorization', `Bearer ${vendorJwt}`)

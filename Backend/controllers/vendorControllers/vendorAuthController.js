@@ -1856,7 +1856,7 @@ const verifyLoginOTP = async (req, res) => {
           success: true,
           isNewVendor: true,
           requiresProfileBasics: true,
-          message: 'OTP verified. Please enter your name and location to continue.',
+          message: 'OTP verified. Please enter your name, email, and location to continue.',
           data: {
             token: tokenDoc.token,
             phone: tokenDoc.phone
@@ -1864,15 +1864,16 @@ const verifyLoginOTP = async (req, res) => {
         });
       }
 
-      // Optional email: validate before the OTP is used up, so the expert can correct it
+      // Mandatory email: validate before the OTP is used up, so the expert can correct it
       const cleanEmail = email ? String(email).trim().toLowerCase() : '';
-      if (cleanEmail) {
-        if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-          return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
-        }
-        if (await Vendor.exists({ email: cleanEmail })) {
-          return res.status(400).json({ success: false, message: 'Email address is already registered with another account' });
-        }
+      if (!cleanEmail) {
+        return res.status(400).json({ success: false, message: 'Email address is required' });
+      }
+      if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
+        return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+      }
+      if (await Vendor.exists({ email: cleanEmail })) {
+        return res.status(400).json({ success: false, message: 'Email address is already registered with another account' });
       }
 
       const claimedToken = await Token.findOneAndUpdate(
@@ -1896,7 +1897,7 @@ const verifyLoginOTP = async (req, res) => {
         vendor = await Vendor.create({
           name: cleanName,
           phone: cleanPhone,
-          ...(cleanEmail ? { email: cleanEmail } : {}),
+          email: cleanEmail,
           state: cleanState,
           district: cleanDistrict,
           address: {

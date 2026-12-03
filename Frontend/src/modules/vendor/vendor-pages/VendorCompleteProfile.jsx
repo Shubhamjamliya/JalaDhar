@@ -386,7 +386,8 @@ export default function VendorCompleteProfile() {
 
         if (activeTab === "basic") {
             if (!form.name.trim()) { toast.showError("Full Name is required"); return false; }
-            if (form.email.trim() ? !/^\S+@\S+\.\S+$/.test(form.email.trim()) : isRequired("email")) {
+            const cleanEmail = form.email.trim().toLowerCase();
+            if (!cleanEmail || !/^\S+@\S+\.\S+$/.test(cleanEmail)) {
                 toast.showError("Please enter a valid Email Address");
                 return false;
             }
@@ -397,7 +398,7 @@ export default function VendorCompleteProfile() {
 
             payload = {
                 name: form.name.trim(),
-                email: form.email.trim().toLowerCase(),
+                email: cleanEmail,
                 gender: form.gender,
                 dob: form.dob,
                 bloodGroup: form.bloodGroup,
@@ -729,7 +730,7 @@ export default function VendorCompleteProfile() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">Email Address{mark("email")}</label>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Email Address *</label>
                                 <input
                                     type="email"
                                     placeholder="expert@example.com"
