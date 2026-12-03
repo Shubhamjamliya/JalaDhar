@@ -805,7 +805,7 @@ export default function VendorProfile() {
                 educationalQualifications: profileData.education ? [{
                     degree: profileData.education,
                     institution: profileData.institution || 'Verified on File',
-                    year: profileData.graduationYear ? parseInt(profileData.graduationYear, 10) : new Date().getFullYear(),
+                    ...(profileData.graduationYear ? { year: parseInt(profileData.graduationYear, 10) } : {}),
                     specialization: profileData.specialization || ''
                 }] : (vendor?.educationalQualifications || []),
                 cityId: profileData.cityId || null,
@@ -1397,7 +1397,7 @@ export default function VendorProfile() {
                                     onChange={(val) => setProfileData({ ...profileData, designation: val })}
                                     icon={IoBriefcaseOutline}
                                     type="select"
-                                    options={['Hydrogeologist', 'Geophysicist', 'Earth Scientist', 'Groundwater Professional']}
+                                    options={['Hydrogeologist', 'Geophysicist', 'Earth Scientist', 'Surveyor']}
                                 />
                                 <InfoField
                                     label="Gender"
@@ -1941,15 +1941,15 @@ export default function VendorProfile() {
                                             options={['Geology', 'Geophysics', 'Earth Science', 'Diploma', 'Hydrogeology']}
                                         />
                                         <InfoField
-                                            label="University / Institution *"
+                                            label="College / University / Institution *"
                                             value={profileData.institution}
                                             isEditing={true}
                                             onChange={(val) => setProfileData({ ...profileData, institution: val })}
                                             icon={IoSchoolOutline}
-                                            placeholder="Enter university or college name"
+                                            placeholder="Enter college, university or institution name"
                                         />
                                         <InfoField
-                                            label="Graduation Year *"
+                                            label="Graduation Year (Optional)"
                                             value={profileData.graduationYear}
                                             isEditing={true}
                                             onChange={(val) => setProfileData({ ...profileData, graduationYear: val })}
@@ -2860,24 +2860,24 @@ export default function VendorProfile() {
                                                     });
                                                 }}
                                             />
-                                            <DocumentCard
-                                                verified={Boolean(vendor?.isApproved)}
-                                                title="Cancelled Cheque / Passbook"
-                                                category="Financial Proof"
-                                                doc={{ ...(chequeDoc || {}), url: chequeUrl }}
-                                                uploading={docUploadState.loading && docUploadState.docType === "CHEQUE"}
-                                                onReupload={canReuploadDoc({ ...(chequeDoc || {}), url: chequeUrl }) ? (file) => handleReuploadKycDoc("CHEQUE", file) : undefined}
-                                                onPreview={() => {
-                                                    setPreviewDocIndex(0);
-                                                    setPreviewDocModal({
-                                                        title: "Cancelled Cheque / Passbook Copy",
-                                                        url: chequeUrl,
-                                                        urls: chequeUrl ? [chequeUrl] : [],
-                                                        uploadedAt: chequeDoc?.uploadedAt,
-                                                        category: "Bank Account Verification"
-                                                    });
-                                                }}
-                                            />
+                                            {(chequeDoc || chequeUrl) && (
+                                                <DocumentCard
+                                                    verified={Boolean(vendor?.isApproved)}
+                                                    title="Cancelled Cheque / Passbook"
+                                                    category="Financial Proof"
+                                                    doc={{ ...(chequeDoc || {}), url: chequeUrl }}
+                                                    onPreview={() => {
+                                                        setPreviewDocIndex(0);
+                                                        setPreviewDocModal({
+                                                            title: "Cancelled Cheque / Passbook Copy",
+                                                            url: chequeUrl,
+                                                            urls: chequeUrl ? [chequeUrl] : [],
+                                                            uploadedAt: chequeDoc?.uploadedAt,
+                                                            category: "Bank Account Verification"
+                                                        });
+                                                    }}
+                                                />
+                                            )}
                                             {(gwDoc || gwUrl) && (
                                                 <DocumentCard
                                                 verified={Boolean(vendor?.isApproved)}

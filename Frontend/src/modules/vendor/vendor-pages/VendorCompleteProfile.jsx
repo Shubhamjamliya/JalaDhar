@@ -56,7 +56,7 @@ const DESIGNATION_OPTIONS = [
     "Hydrogeologist",
     "Geophysicist",
     "Earth Scientist",
-    "Groundwater Professional"
+    "Surveyor"
 ].map((d) => ({ value: d, label: d }));
 
 const SERVICE_RADIUS_OPTIONS = [
@@ -411,8 +411,12 @@ export default function VendorCompleteProfile() {
         } else if (activeTab === "qualification") {
             if (!form.education.trim()) { toast.showError("Highest Qualification is required"); return false; }
             if (!form.specialization.trim()) { toast.showError("Specialization is required"); return false; }
-            if (!form.institution.trim()) { toast.showError("University / Institution is required"); return false; }
-            if (!form.graduationYear.trim()) { toast.showError("Graduation Year is required"); return false; }
+            if (!form.institution.trim()) { toast.showError("College / University / Institution is required"); return false; }
+            const cleanGradYear = form.graduationYear.trim();
+            if (cleanGradYear && !/^\d{4}$/.test(cleanGradYear)) {
+                toast.showError("Please enter a valid 4-digit Graduation Year");
+                return false;
+            }
             if (form.experience === "" || Number(form.experience) < 0) {
                 toast.showError("Years of Experience is required");
                 return false;
@@ -422,7 +426,7 @@ export default function VendorCompleteProfile() {
                 education: form.education.trim(),
                 specialization: form.specialization.trim(),
                 institution: form.institution.trim(),
-                graduationYear: form.graduationYear.trim(),
+                graduationYear: cleanGradYear || null,
                 experience: Number(form.experience),
                 experienceDetails: form.experienceDetails.trim()
             };
@@ -621,7 +625,6 @@ export default function VendorCompleteProfile() {
     const equipDoc = docs.equipmentPhoto;
     const panDoc = docs.panCard;
     const aadharDoc = docs.aadharCard || docs.aadharCards?.[0];
-    const chequeDoc = docs.cancelledCheque;
     const gallery = Array.isArray(vendorData?.gallery) ? vendorData.gallery : [];
     const pct = completion?.percentage ?? 0;
     const stepsDone = completion?.steps || {};
@@ -826,16 +829,17 @@ export default function VendorCompleteProfile() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">University / Institution *</label>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">College / University / Institution *</label>
                                 <input
                                     type="text"
+                                    placeholder="e.g. Osmania University / ABC College"
                                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
                                     value={form.institution}
                                     onChange={(e) => setForm((p) => ({ ...p, institution: e.target.value }))}
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">Graduation Year *</label>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Graduation Year (Optional)</label>
                                 <input
                                     type="text"
                                     maxLength={4}
@@ -1164,14 +1168,6 @@ export default function VendorCompleteProfile() {
                                     />
                                 </div>
                             </div>
-
-                            <FileUploadRow
-                                label="Cancelled Cheque (Optional)"
-                                existingUrl={chequeDoc?.url}
-                                existingLabel="Cheque Uploaded"
-                                uploading={uploadingKey === "CHEQUE"}
-                                onUpload={(file) => handleUploadDoc("CHEQUE", file, "Cancelled Cheque")}
-                            />
                         </div>
 
                         <div className="flex justify-between pt-2">

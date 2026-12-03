@@ -118,9 +118,6 @@ export default function VendorOTPVerification() {
             if (registrationData.panCard) {
                 formDataToSend.append('panCard', registrationData.panCard);
             }
-            if (registrationData.cancelledCheque) {
-                formDataToSend.append('cancelledCheque', registrationData.cancelledCheque);
-            }
             if (registrationData.groundwaterRegDetails) {
                 formDataToSend.append('groundwaterRegDetails', registrationData.groundwaterRegDetails);
             }
@@ -160,11 +157,12 @@ export default function VendorOTPVerification() {
             formDataToSend.append('bankDetails[branchName]', registrationData.branchName || '');
 
             // Educational qualifications
+            const parsedGradYear = registrationData.graduationYear ? parseInt(registrationData.graduationYear, 10) : NaN;
             const educationalQualifications = (registrationData.education && registrationData.institution) ? [{
                 degree: registrationData.education,
                 specialization: registrationData.specialization,
                 institution: registrationData.institution,
-                year: parseInt(registrationData.graduationYear) || new Date().getFullYear(),
+                ...(Number.isFinite(parsedGradYear) ? { year: parsedGradYear } : {}),
                 percentage: null
             }] : [];
             formDataToSend.append('educationalQualifications', JSON.stringify(educationalQualifications));

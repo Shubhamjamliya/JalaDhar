@@ -550,10 +550,11 @@ const register = async (req, res) => {
       }
     } else if (education) {
       // Construct from separate fields
+      const parsedYear = graduationYear ? parseInt(graduationYear, 10) : NaN;
       parsedQualifications = [{
         degree: education,
         institution: institution || 'Not Specified',
-        year: new Date().getFullYear(), // Default as not asked in form
+        ...(Number.isFinite(parsedYear) ? { year: parsedYear } : {}),
         percentage: 0 // Default
       }];
     }

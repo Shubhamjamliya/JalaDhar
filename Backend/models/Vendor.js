@@ -131,7 +131,7 @@ const vendorSchema = new mongoose.Schema({
     },
     year: {
       type: Number,
-      required: true
+      required: false
     },
     percentage: {
       type: Number,

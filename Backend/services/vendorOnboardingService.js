@@ -71,8 +71,7 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
   const qualMissing = [];
   if (!hasText(vendor.education)) qualMissing.push('Highest Qualification');
   if (!hasText(vendor.specialization)) qualMissing.push('Specialization');
-  if (!hasText(vendor.institution)) qualMissing.push('University / Institution');
-  if (!hasText(vendor.graduationYear)) qualMissing.push('Graduation Year');
+  if (!hasText(vendor.institution)) qualMissing.push('College / University / Institution');
   if (vendor.experience === undefined || vendor.experience === null || Number(vendor.experience) < 0) {
     qualMissing.push('Years of Experience');
   }

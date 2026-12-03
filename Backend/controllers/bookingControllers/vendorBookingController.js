@@ -248,7 +248,7 @@ const acceptBooking = async (req, res) => {
 
     // 1. Create In-App Notification (Database & Real-time Socket) — Independent of Email
     try {
-      const expertCategory = booking.vendor?.designation || 'Groundwater Professional';
+      const expertCategory = booking.vendor?.designation || 'Surveyor';
       const vendorName = booking.vendor?.name ? `${booking.vendor.name} (${expertCategory})` : `a specialized ${expertCategory.toLowerCase()}`;
 
       await sendNotification({
@@ -612,7 +612,7 @@ const markAsEnRoute = async (req, res) => {
         io = getIO();
       } catch (e) {}
 
-      const expertCategory = booking.vendor?.designation || 'Groundwater Professional';
+      const expertCategory = booking.vendor?.designation || 'Surveyor';
       const vendorName = booking.vendor?.name ? `${booking.vendor.name} (${expertCategory})` : `Your assigned expert`;
 
       await sendNotification({

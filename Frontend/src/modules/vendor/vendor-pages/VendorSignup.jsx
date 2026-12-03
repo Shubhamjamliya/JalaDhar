@@ -283,7 +283,6 @@ export default function VendorSignup() {
             confirmAccountNumber: initialData?.confirmAccountNumber || d.confirmAccountNumber || "",
             ifscCode: initialData?.ifscCode || d.ifscCode || "",
             branchName: initialData?.branchName || d.branchName || "",
-            cancelledCheque: initialData?.cancelledCheque || null,
 
             // Address & Service Area
             address: initialData?.address || d.address || {},
@@ -863,8 +862,11 @@ export default function VendorSignup() {
     const validateQualification = () => {
         if (!formData.education) { toast.showError("Highest Qualification is required"); return false; }
         if (!formData.specialization) { toast.showError("Specialization is required"); return false; }
-        if (!formData.institution) { toast.showError("University/Institution is required"); return false; }
-        if (!formData.graduationYear) { toast.showError("Graduation Year is required"); return false; }
+        if (!formData.institution) { toast.showError("College / University / Institution is required"); return false; }
+        if (formData.graduationYear && !/^\d{4}$/.test(String(formData.graduationYear).trim())) {
+            toast.showError("Please enter a valid 4-digit Graduation Year");
+            return false;
+        }
         if (!formData.experience) { toast.showError("Years of Experience is required"); return false; }
         if (!formData.degreeCertificate) { toast.showError("Degree Certificate is required"); return false; }
         return true;
@@ -1103,7 +1105,6 @@ export default function VendorSignup() {
                                 registrationCertificate: formData.registrationCertificate,
                                 trainingCertificates: formData.trainingCertificates,
                                 certificates: formData.certificates,
-                                cancelledCheque: formData.cancelledCheque,
                                 accountHolderName: formData.accountHolderName,
                                 accountNumber: formData.accountNumber,
                                 ifscCode: formData.ifscCode,
@@ -1325,7 +1326,7 @@ export default function VendorSignup() {
                                             { value: "Hydrogeologist", label: "Hydrogeologist" },
                                             { value: "Geophysicist", label: "Geophysicist" },
                                             { value: "Earth Scientist", label: "Earth Scientist" },
-                                            { value: "Groundwater Professional", label: "Groundwater Professional" }
+                                            { value: "Surveyor", label: "Surveyor" }
                                         ]}
                                         value={formData.designation}
                                         onChange={handleInputChange}
@@ -1407,10 +1408,10 @@ export default function VendorSignup() {
                                     />
 
                                     <InputBox
-                                        label="University/Institution *"
+                                        label="College / University / Institution *"
                                         name="institution"
                                         type="text"
-                                        placeholder="Enter institution name"
+                                        placeholder="Enter college, university or institution name"
                                         value={formData.institution}
                                         onChange={handleInputChange}
                                         disabled={loading}
@@ -1418,7 +1419,7 @@ export default function VendorSignup() {
 
                                     <div className="grid grid-cols-2 gap-3 mb-3.5">
                                         <InputBox
-                                            label="Graduation Year *"
+                                            label="Graduation Year (Optional)"
                                             name="graduationYear"
                                             type="number"
                                             placeholder="e.g. 2018"
@@ -1859,12 +1860,6 @@ export default function VendorSignup() {
                                             placeholder="Re-enter full account number"
                                             value={formData.confirmAccountNumber}
                                             onChange={handleInputChange}
-                                            disabled={loading}
-                                        />
-                                        <FileBox
-                                            label="Cancelled Cheque or Passbook (Either one)"
-                                            onChange={(e) => handleFileChange('cancelledCheque', e)}
-                                            file={formData.cancelledCheque}
                                             disabled={loading}
                                         />
                                     </div>

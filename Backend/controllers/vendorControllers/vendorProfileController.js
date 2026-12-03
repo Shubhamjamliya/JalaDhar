@@ -231,10 +231,11 @@ const getProfile = async (req, res) => {
 
     // Ensure educationalQualifications has items if education is stored
     if ((!vendor.educationalQualifications || vendor.educationalQualifications.length === 0) && vendor.education) {
+      const parsedYear = vendor.graduationYear ? parseInt(vendor.graduationYear, 10) : NaN;
       vendor.educationalQualifications = [{
         degree: vendor.education,
         institution: vendor.institution || 'Verified on File',
-        year: vendor.graduationYear ? parseInt(vendor.graduationYear) : new Date().getFullYear(),
+        ...(Number.isFinite(parsedYear) ? { year: parsedYear } : {}),
         specialization: vendor.specialization || ''
       }];
     }

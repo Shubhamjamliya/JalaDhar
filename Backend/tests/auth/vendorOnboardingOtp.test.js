@@ -230,6 +230,11 @@ async function run() {
     await Settings.deleteOne({ key: 'EXPERT_OPTIONAL_FIELDS' });
     const noEmailCompletion = computeVendorProfileCompletion({ name: 'Test', phone: '9000000000' }, null, [], { optionalFields: ['email'] });
     check(noEmailCompletion.missingFields.includes('Email Address'), 'computeVendorProfileCompletion always requires Email Address even if email is in optionalFields');
+    check(
+      noEmailCompletion.missingFields.includes('College / University / Institution') &&
+      !noEmailCompletion.missingFields.includes('Graduation Year'),
+      'qualification requires College / University / Institution and keeps Graduation Year optional'
+    );
 
     const stepBasicSave = await request(app)
       .put('/api/vendors/profile')
@@ -250,8 +255,7 @@ async function run() {
       .send({
         education: 'M.Sc Geology',
         specialization: 'Hydrogeology',
-        institution: 'Pune University',
-        graduationYear: '2014',
+        institution: 'Pune University / Fergusson College',
         experience: 8,
         machineType: 'PQWT',
         servicePrice: 3500,

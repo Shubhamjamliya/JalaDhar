@@ -623,7 +623,7 @@ export default function AdminVendorDetails() {
                                         <p className="font-bold text-[#3A3A3A] mb-1">{qual.degree}</p>
                                         <p className="text-gray-600">{qual.institution}</p>
                                         <div className="flex gap-4 mt-1 text-xs text-gray-500">
-                                            <span>Year: {qual.year}</span>
+                                            {qual.year && <span>Year: {qual.year}</span>}
                                             {qual.percentage && <span>Score: {qual.percentage}%</span>}
                                         </div>
                                     </div>
@@ -972,13 +972,13 @@ export default function AdminVendorDetails() {
                                 ) : <p className="text-xs text-red-500 italic">Not uploaded</p>}
                             </div>
 
-                            {/* Cheque */}
-                            <div>
-                                <p className="text-sm font-semibold mb-2 flex items-center gap-2">
-                                    Cancelled Cheque
-                                    {vendor.documents?.cancelledCheque ? <IoCheckmarkCircleOutline className="text-green-500" /> : <IoCloseCircleOutline className="text-red-500" />}
-                                </p>
-                                {vendor.documents?.cancelledCheque ? (
+                            {/* Legacy Cheque (shown only if previously uploaded) */}
+                            {vendor.documents?.cancelledCheque && (
+                                <div>
+                                    <p className="text-sm font-semibold mb-2 flex items-center gap-2">
+                                        Cancelled Cheque
+                                        <IoCheckmarkCircleOutline className="text-green-500" />
+                                    </p>
                                     <a href={vendor.documents.cancelledCheque.url} target="_blank" rel="noopener noreferrer" className="block">
                                         <img
                                             src={vendor.documents.cancelledCheque.url}
@@ -986,8 +986,8 @@ export default function AdminVendorDetails() {
                                             className="w-full h-40 object-contain bg-gray-50 rounded-lg border border-gray-200 hover:opacity-90 transition-opacity"
                                         />
                                     </a>
-                                ) : <p className="text-xs text-red-500 italic">Not uploaded</p>}
-                            </div>
+                                </div>
+                            )}
                         </div>
                     </div>
 
