@@ -89,9 +89,9 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
   if (vendor.documents && typeof vendor.documents === 'object') {
     if (vendor.documents.profilePicture?.url) docTypes.add('PROFILE_PICTURE');
     if (vendor.documents.aadharCard?.url || vendor.documents.aadharCards?.length) docTypes.add('AADHAR');
-    if (vendor.documents.panCard?.url) docTypes.add('PAN');
+    if (vendor.documents.panCard?.url || vendor.documents.panCards?.length) docTypes.add('PAN');
     if (vendor.documents.certificates?.length) docTypes.add('CERTIFICATE');
-    if (vendor.documents.equipmentPhoto?.url) docTypes.add('EQUIPMENT_PHOTO');
+    if (vendor.documents.equipmentPhoto?.url || vendor.documents.equipmentPhotos?.length) docTypes.add('EQUIPMENT_PHOTO');
   }
 
   const missingFields = [];
@@ -313,6 +313,15 @@ function formatVendorDocuments(documents = [], vendor = {}) {
   }
   if (!formatted.equipmentPhotos?.length && formatted.equipmentPhoto) {
     formatted.equipmentPhotos = [formatted.equipmentPhoto];
+  }
+  if (!formatted.sampleReports?.length && formatted.sampleReport) {
+    formatted.sampleReports = [formatted.sampleReport];
+  }
+  if (!formatted.professionalMemberships?.length && formatted.professionalMembership) {
+    formatted.professionalMemberships = [formatted.professionalMembership];
+  }
+  if (!formatted.registrationCertificates?.length && formatted.registrationCertificate) {
+    formatted.registrationCertificates = [formatted.registrationCertificate];
   }
 
   return formatted;

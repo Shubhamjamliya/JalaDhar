@@ -49,6 +49,18 @@ const uploadDocument = multer({
   }
 });
 
+const wrapMulter = (multerMiddleware) => (req, res, next) => {
+  multerMiddleware(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({
+        success: false,
+        message: err.message || 'Invalid file upload'
+      });
+    }
+    next();
+  });
+};
+
 // Validation rules
 const updateProfileValidation = [
   body('name').optional({ checkFalsy: true }).trim().notEmpty().withMessage('Name cannot be empty'),
@@ -71,10 +83,10 @@ router.patch('/online-status', authenticate, isVendor, toggleOnlineStatus);
 router.patch('/profile/online-status', authenticate, isVendor, toggleOnlineStatus);
 
 // Upload profile picture
-router.post('/profile/picture', authenticate, isVendor, upload.single('image'), uploadProfilePicture);
+router.post('/profile/picture', authenticate, isVendor, wrapMulter(upload.single('image')), uploadProfilePicture);
 
 // Upload/re-upload KYC document (supports image and PDF)
-router.post('/documents', authenticate, isVendor, uploadDocument.single('document'), uploadKycDocument);
+router.post('/documents', authenticate, isVendor, wrapMulter(uploadDocument.single('document')), uploadKycDocument);
 router.delete('/documents/:documentId', authenticate, isVendor, deleteKycDocument);
 
 // Gallery management

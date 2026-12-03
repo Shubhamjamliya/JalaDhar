@@ -496,7 +496,6 @@ async function run() {
       .delete('/api/admin/settings/policy/walta-pdf')
       .set('Authorization', `Bearer ${adminToken}`);
     const deletedLocalPath = path.join(__dirname, '..', '..', uploadedPdfUrl);
-    await new Promise((r) => setTimeout(r, 50));
     const publicPolicyAfterDelete = await request(app).get('/api/settings?category=policy');
     const waltaPdfAfterDelete = publicPolicyAfterDelete.body?.data?.settings?.find((s) => s.key === 'walta_policy_pdf');
     check(
@@ -534,6 +533,13 @@ async function run() {
       Boolean(multiDocProfile.body.data.vendor.documents.panCard?.url),
       'GET /api/vendors/profile returns multi-document arrays alongside singular fallbacks'
     );
+
+    const invalidDocMimeRes = await request(app)
+      .post('/api/vendors/documents')
+      .set('Authorization', `Bearer ${vendorJwt}`)
+      .field('documentType', 'CERTIFICATE')
+      .attach('document', Buffer.from('not-an-image'), { filename: 'script.js', contentType: 'application/javascript' });
+    check(invalidDocMimeRes.status === 400, 'POST /api/vendors/documents returns 400 on unsupported file types');
 
     const invalidDeleteRes = await request(app)
       .delete('/api/vendors/documents/not-a-valid-id')

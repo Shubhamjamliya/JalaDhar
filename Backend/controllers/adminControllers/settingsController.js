@@ -46,8 +46,14 @@ const cleanupStoredWaltaPdf = async (existingValue) => {
   if (typeof url === 'string' && url.startsWith('/public/policies/')) {
     const relName = path.basename(url);
     const resolved = path.resolve(WALTA_POLICIES_DIR, relName);
-    if (resolved.startsWith(WALTA_POLICIES_DIR + path.sep) && fs.existsSync(resolved)) {
-      fs.unlink(resolved, () => {});
+    if (resolved.startsWith(WALTA_POLICIES_DIR + path.sep)) {
+      try {
+        await fs.promises.unlink(resolved);
+      } catch (unlinkErr) {
+        if (unlinkErr.code !== 'ENOENT') {
+          console.warn('[WALTA PDF] Could not delete old local PDF:', unlinkErr.message);
+        }
+      }
     }
   }
 };

@@ -398,6 +398,17 @@ export default function VendorCompleteProfile() {
     const handleUploadDocs = async (documentType, files, customName = "") => {
         const list = Array.isArray(files) ? files : [files];
         if (list.length === 0) return;
+        for (const file of list) {
+            const isImageOrPdf = file.type.startsWith("image/") || file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+            if (!isImageOrPdf) {
+                toast.showError(`${file.name}: Only JPG, PNG, or PDF files are allowed.`);
+                return;
+            }
+            if (file.size > 10 * 1024 * 1024) {
+                toast.showError(`${file.name}: File must be 10 MB or smaller.`);
+                return;
+            }
+        }
         setUploadingKey(documentType);
         const loadingToast = toast.showLoading(list.length > 1 ? `Uploading ${list.length} documents...` : "Uploading document...");
         try {

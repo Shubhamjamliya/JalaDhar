@@ -2826,12 +2826,23 @@ export default function VendorProfile() {
                                         ...(vendor?.documentsList || []).filter(d => d.documentType === 'EQUIPMENT_PHOTO')
                                     ];
                                     const uniqueEquipDocs = equipDocsList.filter((d, idx, arr) => d?.url && arr.findIndex(x => x?.url === d.url) === idx);
+                                    const pickTypeDocs = (arrayKey, docType, singleFallback) => {
+                                        const combined = [
+                                            ...(Array.isArray(vendor?.documents?.[arrayKey]) ? vendor.documents[arrayKey] : []),
+                                            ...(vendor?.documentsList || []).filter(d => d.documentType === docType),
+                                            ...(singleFallback ? [singleFallback] : [])
+                                        ];
+                                        return combined.filter((d, idx, arr) => {
+                                            const u = resolveDocUrl(d);
+                                            return Boolean(u) && arr.findIndex(x => resolveDocUrl(x) === u) === idx;
+                                        });
+                                    };
                                     const complianceDocs = [
-                                        { key: 'EQUIPMENT_PHOTO', label: 'Equipment Photo', category: 'Equipment Verification', docObj: vendor?.documents?.equipmentPhoto || (vendor?.documentsList || []).find(d => d.documentType === 'EQUIPMENT_PHOTO') },
-                                        { key: 'SAMPLE_REPORT', label: 'Sample Survey Report', category: 'Technical Sample', docObj: vendor?.documents?.sampleReport || (vendor?.documentsList || []).find(d => d.documentType === 'SAMPLE_REPORT') },
-                                        { key: 'PROFESSIONAL_MEMBERSHIP', label: 'Professional Membership', category: 'Accreditation', docObj: vendor?.documents?.professionalMembership || (vendor?.documentsList || []).find(d => d.documentType === 'PROFESSIONAL_MEMBERSHIP') },
-                                        { key: 'REGISTRATION_CERTIFICATE', label: 'Registration Certificate', category: 'Compliance Certificate', docObj: vendor?.documents?.registrationCertificate || (vendor?.documentsList || []).find(d => d.documentType === 'REGISTRATION_CERTIFICATE') }
-                                    ].map(item => ({ ...item, url: resolveDocUrl(item.docObj) })).filter(item => item.url || vendor?.verificationStatus === 'MORE_DOCS_NEEDED');
+                                        { key: 'EQUIPMENT_PHOTO', label: 'Equipment Photo', category: 'Equipment Verification', docObj: vendor?.documents?.equipmentPhoto || (vendor?.documentsList || []).find(d => d.documentType === 'EQUIPMENT_PHOTO'), list: uniqueEquipDocs },
+                                        { key: 'SAMPLE_REPORT', label: 'Sample Survey Report', category: 'Technical Sample', docObj: vendor?.documents?.sampleReport || (vendor?.documentsList || []).find(d => d.documentType === 'SAMPLE_REPORT'), list: pickTypeDocs('sampleReports', 'SAMPLE_REPORT', vendor?.documents?.sampleReport) },
+                                        { key: 'PROFESSIONAL_MEMBERSHIP', label: 'Professional Membership', category: 'Accreditation', docObj: vendor?.documents?.professionalMembership || (vendor?.documentsList || []).find(d => d.documentType === 'PROFESSIONAL_MEMBERSHIP'), list: pickTypeDocs('professionalMemberships', 'PROFESSIONAL_MEMBERSHIP', vendor?.documents?.professionalMembership) },
+                                        { key: 'REGISTRATION_CERTIFICATE', label: 'Registration Certificate', category: 'Compliance Certificate', docObj: vendor?.documents?.registrationCertificate || (vendor?.documentsList || []).find(d => d.documentType === 'REGISTRATION_CERTIFICATE'), list: pickTypeDocs('registrationCertificates', 'REGISTRATION_CERTIFICATE', vendor?.documents?.registrationCertificate) }
+                                    ].map(item => ({ ...item, url: resolveDocUrl(item.docObj) })).filter(item => item.url || item.list.length > 0 || vendor?.verificationStatus === 'MORE_DOCS_NEEDED');
 
                                     const handleReuploadKycDoc = async (docType, file, replaceDocId = null) => {
                                         if (!file) return;
@@ -2853,6 +2864,17 @@ export default function VendorProfile() {
                                     const handleAddMoreKycFiles = async (docType, files) => {
                                         const list = Array.from(files || []);
                                         if (list.length === 0) return;
+                                        for (const f of list) {
+                                            const isImageOrPdf = f.type.startsWith("image/") || f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
+                                            if (!isImageOrPdf) {
+                                                toast.showError(`${f.name}: Only JPG, PNG, or PDF files are allowed.`);
+                                                return;
+                                            }
+                                            if (f.size > 10 * 1024 * 1024) {
+                                                toast.showError(`${f.name}: File must be 10 MB or smaller.`);
+                                                return;
+                                            }
+                                        }
                                         try {
                                             setDocUploadState({ loading: true, docType: "ADD_MORE" });
                                             let ok = 0;
@@ -3073,11 +3095,13 @@ export default function VendorProfile() {
                                                     }}
                                                 />
                                             ))}
-                                            {complianceDocs.map((item) => (
+                                            {complianceDocs.map((item) => {
+                                                const itemUrls = item.list.length > 0 ? item.list.map(d => resolveDocUrl(d)).filter(Boolean) : (item.url ? [item.url] : []);
+                                                return (
                                                 <DocumentCard
                                                 verified={Boolean(vendor?.isApproved)}
                                                     key={item.key}
-                                                    title={item.label}
+                                                    title={itemUrls.length > 1 ? `${item.label} (${itemUrls.length} files)` : item.label}
                                                     category={item.category}
                                                     doc={{ ...(item.docObj || {}), url: item.url }}
                                                     uploading={docUploadState.loading && docUploadState.docType === item.key}
@@ -3087,13 +3111,14 @@ export default function VendorProfile() {
                                                         setPreviewDocModal({
                                                             title: item.label,
                                                             url: item.url,
-                                                            urls: item.url ? [item.url] : [],
+                                                            urls: itemUrls,
                                                             uploadedAt: item.docObj?.uploadedAt,
                                                             category: item.category
                                                         });
                                                     }}
                                                 />
-                                            ))}
+                                                );
+                                            })}
                                             </div>
                                         </div>
                                     );
