@@ -47,7 +47,7 @@ async function hasVendorAcceptedBooking(vendorId, vendorDoc = null) {
 const hasText = (val) => Boolean(val && String(val).trim().length > 0);
 
 // Fields an admin may switch to optional. Everything else (including email) is always compulsory.
-const CONFIGURABLE_FIELDS = ['gender', 'dob', 'bloodGroup', 'designation', 'equipmentPhoto', 'surveyPhotos'];
+const CONFIGURABLE_FIELDS = ['gender', 'dob', 'bloodGroup', 'designation', 'profilePicture', 'equipmentPhoto', 'surveyPhotos'];
 
 async function getOptionalExpertFields() {
   const value = await getSetting('EXPERT_OPTIONAL_FIELDS', []);
@@ -87,6 +87,7 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
 
   // Fallback support for legacy embedded documents object
   if (vendor.documents && typeof vendor.documents === 'object') {
+    if (vendor.documents.profilePicture?.url) docTypes.add('PROFILE_PICTURE');
     if (vendor.documents.aadharCard?.url || vendor.documents.aadharCards?.length) docTypes.add('AADHAR');
     if (vendor.documents.panCard?.url) docTypes.add('PAN');
     if (vendor.documents.certificates?.length) docTypes.add('CERTIFICATE');
@@ -104,6 +105,8 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
   if (isRequired('dob') && !hasText(vendor.dob)) basicMissing.push('Date of Birth');
   if (isRequired('bloodGroup') && !hasText(vendor.bloodGroup)) basicMissing.push('Blood Group');
   if (isRequired('designation') && !hasText(vendor.designation)) basicMissing.push('Designation');
+  const hasProfilePhoto = hasText(vendor.profilePicture) || docTypes.has('PROFILE_PICTURE');
+  if (isRequired('profilePicture') && !hasProfilePhoto) basicMissing.push('Passport Photo or Selfie');
   const basicComplete = basicMissing.length === 0;
   missingFields.push(...basicMissing);
 

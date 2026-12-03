@@ -761,10 +761,15 @@ const uploadProfilePicture = async (req, res) => {
       isActive: true
     });
 
-    // Delete old profile picture from Cloudinary if exists
-    if (existingProfilePic && existingProfilePic.publicId) {
-      await deleteFromCloudinary(existingProfilePic.publicId);
-      // Mark old document as inactive
+    // Delete old profile picture from Cloudinary if exists and mark inactive
+    if (existingProfilePic) {
+      if (existingProfilePic.publicId) {
+        try {
+          await deleteFromCloudinary(existingProfilePic.publicId);
+        } catch (delErr) {
+          console.warn('Could not delete old profile picture from Cloudinary:', delErr.message);
+        }
+      }
       existingProfilePic.isActive = false;
       await existingProfilePic.save();
     }
@@ -1079,6 +1084,7 @@ const uploadKycDocument = async (req, res) => {
 
     const rawType = String(req.body.documentType || '').trim().toUpperCase();
     const allowedTypes = [
+      'PROFILE_PICTURE',
       'AADHAR',
       'PAN',
       'CERTIFICATE',
@@ -1106,6 +1112,7 @@ const uploadKycDocument = async (req, res) => {
     }
 
     const folderMap = {
+      PROFILE_PICTURE: 'vendor-documents/profile',
       AADHAR: 'vendor-documents/aadhar',
       PAN: 'vendor-documents/pan',
       CHEQUE: 'vendor-documents/cheque',
@@ -1152,8 +1159,16 @@ const uploadKycDocument = async (req, res) => {
       version: existingDoc ? existingDoc.version + 1 : 1
     });
 
+    let vendorChanged = false;
+    if (rawType === 'PROFILE_PICTURE') {
+      vendor.profilePicture = newDoc.url;
+      vendorChanged = true;
+    }
     if (vendor.verificationStatus === 'MORE_DOCS_NEEDED') {
       vendor.verificationStatus = 'APPLICATION_SUBMITTED';
+      vendorChanged = true;
+    }
+    if (vendorChanged) {
       await vendor.save();
     }
 

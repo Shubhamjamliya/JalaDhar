@@ -9,6 +9,7 @@ const FIELDS = [
     { key: "dob", label: "Date of Birth" },
     { key: "bloodGroup", label: "Blood Group" },
     { key: "designation", label: "Designation" },
+    { key: "profilePicture", label: "Latest Passport Photo / Selfie" },
     { key: "equipmentPhoto", label: "Equipment Photo" },
     { key: "surveyPhotos", label: "Survey Photos (minimum 3)" }
 ];

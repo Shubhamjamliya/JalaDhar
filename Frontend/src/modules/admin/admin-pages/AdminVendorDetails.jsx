@@ -279,12 +279,28 @@ export default function AdminVendorDetails() {
 
                 {/* Header */}
                 <div className="bg-white rounded-[12px] p-6 mb-6 shadow-[0px_4px_10px_rgba(0,0,0,0.05)]">
-                    <div className="flex items-start justify-between mb-4">
-                        <div>
-                            <h1 className="text-2xl md:text-3xl font-bold text-gray-800 mb-2">
-                                {vendor.name}
-                            </h1>
-                            <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-start justify-between gap-4 mb-4">
+                        <div className="flex items-center gap-4">
+                            {(vendor.documents?.profilePicture?.url || vendor.profilePicture) && (
+                                <a
+                                    href={vendor.documents?.profilePicture?.url || vendor.profilePicture}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="View Expert Passport Photo / Selfie"
+                                    className="shrink-0"
+                                >
+                                    <img
+                                        src={vendor.documents?.profilePicture?.url || vendor.profilePicture}
+                                        alt={vendor.name}
+                                        className="w-16 h-16 rounded-xl object-cover border border-gray-200 shadow-xs hover:opacity-90 transition-opacity"
+                                    />
+                                </a>
+                            )}
+                            <div>
+                                <h1 className="text-2xl md:text-3xl font-bold text-gray-800 mb-2">
+                                    {vendor.name}
+                                </h1>
+                        <div className="flex items-center gap-2 flex-wrap">
                                 {(() => {
                                     const expertId = vendor.expertId || (vendor._id ? `EXP-${vendor._id.toString().slice(-6).toUpperCase()}` : null);
                                     return expertId ? (
@@ -342,7 +358,8 @@ export default function AdminVendorDetails() {
                                         Email Verified
                                     </span>
                                 )}
-                            </div>
+                                </div>
+                        </div>
                         </div>
                     </div>
 
@@ -938,6 +955,23 @@ export default function AdminVendorDetails() {
                             Identity & Bank Documents
                         </h3>
                         <div className="space-y-6">
+                            {/* Latest Passport Photo / Selfie */}
+                            <div>
+                                <p className="text-sm font-semibold mb-2 flex items-center gap-2">
+                                    Latest Passport Photo / Selfie
+                                    {(vendor.documents?.profilePicture?.url || vendor.profilePicture) ? <IoCheckmarkCircleOutline className="text-green-500" /> : <IoCloseCircleOutline className="text-red-500" />}
+                                </p>
+                                {(vendor.documents?.profilePicture?.url || vendor.profilePicture) ? (
+                                    <a href={vendor.documents?.profilePicture?.url || vendor.profilePicture} target="_blank" rel="noopener noreferrer" className="block">
+                                        <img
+                                            src={vendor.documents?.profilePicture?.url || vendor.profilePicture}
+                                            alt="Expert Passport Photo / Selfie"
+                                            className="w-full h-40 object-contain bg-gray-50 rounded-lg border border-gray-200 hover:opacity-90 transition-opacity"
+                                        />
+                                    </a>
+                                ) : <p className="text-xs text-red-500 italic">Not uploaded</p>}
+                            </div>
+
                             {/* Aadhaar */}
                             <div>
                                 <p className="text-sm font-semibold mb-2 flex items-center gap-2">

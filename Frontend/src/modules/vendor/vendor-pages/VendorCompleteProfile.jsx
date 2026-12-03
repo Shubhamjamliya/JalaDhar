@@ -11,13 +11,15 @@ import {
     IoTrashOutline,
     IoArrowForwardOutline,
     IoArrowBackOutline,
-    IoDocumentTextOutline
+    IoDocumentTextOutline,
+    IoCameraOutline
 } from "react-icons/io5";
 import { IoLockClosedOutline } from "react-icons/io5";
 import { useVendorAuth } from "../../../contexts/VendorAuthContext";
 import {
     getVendorProfile,
     updateVendorProfile,
+    uploadProfilePicture,
     uploadVendorDocument,
     uploadGalleryImages,
     deleteGalleryImage,
@@ -310,6 +312,40 @@ export default function VendorCompleteProfile() {
         setSearchParams({ step: tabId }, { replace: true });
     };
 
+    const handleUploadProfilePhoto = async (file) => {
+        if (!file) return;
+        if (!file.type.startsWith("image/")) {
+            toast.showError("Please choose an image file (JPG or PNG).");
+            return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            toast.showError("Photo must be 10 MB or smaller.");
+            return;
+        }
+        setUploadingKey("PROFILE_PICTURE");
+        const loadingToast = toast.showLoading("Uploading passport photo / selfie...");
+        try {
+            const res = await uploadProfilePicture(file);
+            toast.dismissToast(loadingToast);
+            if (res.success) {
+                toast.showSuccess("Photo uploaded!");
+                const refreshed = await refreshVendorProfile();
+                const latestProfile = await getVendorProfile();
+                if (latestProfile.success && latestProfile.data?.vendor) {
+                    setVendorData(latestProfile.data.vendor);
+                    setCompletion(latestProfile.data.profileCompletion || refreshed?.profileCompletion);
+                }
+            } else {
+                toast.showError(res.message || "Photo upload failed");
+            }
+        } catch (err) {
+            toast.dismissToast(loadingToast);
+            toast.showError(err.response?.data?.message || "Photo upload failed");
+        } finally {
+            setUploadingKey("");
+        }
+    };
+
     const handleUploadDoc = async (documentType, file, customName = "") => {
         setUploadingKey(documentType);
         const loadingToast = toast.showLoading("Uploading document...");
@@ -396,6 +432,11 @@ export default function VendorCompleteProfile() {
             if (isRequired("dob") && !form.dob) { toast.showError("Date of Birth is required"); return false; }
             if (isRequired("bloodGroup") && !form.bloodGroup) { toast.showError("Blood Group is required"); return false; }
             if (isRequired("designation") && !form.designation) { toast.showError("Designation is required"); return false; }
+            const hasPhoto = Boolean(vendorData?.documents?.profilePicture?.url || vendorData?.profilePicture);
+            if (isRequired("profilePicture") && !hasPhoto) {
+                toast.showError("Please upload your latest passport photo or take a selfie");
+                return false;
+            }
 
             payload = {
                 name: form.name.trim(),
@@ -621,6 +662,7 @@ export default function VendorCompleteProfile() {
     }
 
     const docs = vendorData?.documents || {};
+    const profilePhotoUrl = docs.profilePicture?.url || vendorData?.profilePicture || null;
     const degreeDoc = docs.certificates?.[0];
     const equipDoc = docs.equipmentPhoto;
     const panDoc = docs.panCard;
@@ -714,6 +756,70 @@ export default function VendorCompleteProfile() {
                 {activeTab === "basic" && (
                     <div className="space-y-4">
                         <h2 className="text-base font-extrabold text-slate-900">1. Basic Information</h2>
+
+                        {/* Latest Passport Photo or Selfie */}
+                        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+                            <div className="relative h-20 w-20 rounded-2xl border-2 border-white shadow-sm bg-white overflow-hidden flex items-center justify-center shrink-0">
+                                {profilePhotoUrl ? (
+                                    <img
+                                        src={profilePhotoUrl}
+                                        alt="Expert Passport Photo"
+                                        className="w-full h-full object-cover"
+                                    />
+                                ) : (
+                                    <IoPersonOutline className="text-3xl text-slate-300" />
+                                )}
+                            </div>
+                            <div className="flex-1 min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <p className="text-xs font-extrabold text-slate-800">
+                                        Latest Passport Size Photo or Selfie{mark("profilePicture")}
+                                    </p>
+                                    {profilePhotoUrl && (
+                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                            <IoCheckmarkCircle className="text-xs" /> Uploaded
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="text-[11px] text-slate-500 leading-relaxed">
+                                    Prefer a clear, latest passport-size photo against a plain background (JPG/PNG, max 10 MB). You can also take a selfie.
+                                </p>
+                                <div className="flex flex-wrap gap-2 pt-1.5">
+                                    <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0A84FF] hover:bg-blue-600 text-white text-xs font-bold cursor-pointer shadow-2xs transition-colors">
+                                        <IoCloudUploadOutline className="text-sm" />
+                                        <span>{uploadingKey === "PROFILE_PICTURE" ? "Uploading..." : profilePhotoUrl ? "Change Passport Photo" : "Upload Passport Photo"}</span>
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            className="hidden"
+                                            disabled={uploadingKey === "PROFILE_PICTURE"}
+                                            onChange={(e) => {
+                                                const file = e.target.files?.[0];
+                                                if (file) handleUploadProfilePhoto(file);
+                                                e.target.value = "";
+                                            }}
+                                        />
+                                    </label>
+                                    <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-[#0A84FF] text-slate-700 hover:text-[#0A84FF] text-xs font-bold cursor-pointer shadow-2xs transition-colors">
+                                        <IoCameraOutline className="text-sm" />
+                                        <span>Take Selfie</span>
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            capture="user"
+                                            className="hidden"
+                                            disabled={uploadingKey === "PROFILE_PICTURE"}
+                                            onChange={(e) => {
+                                                const file = e.target.files?.[0];
+                                                if (file) handleUploadProfilePhoto(file);
+                                                e.target.value = "";
+                                            }}
+                                        />
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-xs font-bold text-slate-600 mb-1">Full Name *</label>

@@ -2753,13 +2753,15 @@ export default function VendorProfile() {
                                     </div>
                                     <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-xl">
                                         {(() => {
+                                            const profilePhotoDoc = vendor?.documents?.profilePicture || (vendor?.documentsList || []).find(d => d.documentType === 'PROFILE_PICTURE') || null;
                                             const aadharDoc = vendor?.documents?.aadharCard || vendor?.documents?.aadharCards?.[0] || (vendor?.documentsList || []).find(d => d.documentType === 'AADHAR') || null;
                                             const panDoc = vendor?.documents?.panCard || (vendor?.documentsList || []).find(d => d.documentType === 'PAN') || null;
                                             const chequeDoc = vendor?.documents?.cancelledCheque || (vendor?.documentsList || []).find(d => d.documentType === 'CHEQUE') || null;
                                             const gwDoc = vendor?.documents?.groundwaterRegDetails || (vendor?.documentsList || []).find(d => d.documentType === 'GROUNDWATER_REG') || null;
                                             const certs = vendor?.documents?.certificates || (vendor?.documentsList || []).filter(d => d.documentType === 'CERTIFICATE') || [];
                                             const trainings = vendor?.documents?.trainingCertificates || (vendor?.documentsList || []).filter(d => d.documentType === 'TRAINING_CERTIFICATE') || [];
-                                            return [aadharDoc, panDoc, chequeDoc, gwDoc, ...certs, ...trainings].filter(Boolean).length;
+                                            const hasPhoto = profilePhotoDoc || vendor?.profilePicture;
+                                            return [hasPhoto ? (profilePhotoDoc || { url: vendor.profilePicture }) : null, aadharDoc, panDoc, chequeDoc, gwDoc, ...certs, ...trainings].filter(Boolean).length;
                                         })()} {"File(s) Attached"}
                                     </span>
                                 </div>
@@ -2792,6 +2794,9 @@ export default function VendorProfile() {
                                     const uniqueAadharUrls = [...new Set(rawAadharUrls)];
                                     const aadharUrl = uniqueAadharUrls[0] || null;
 
+                                    const profilePhotoDoc = vendor?.documents?.profilePicture || (vendor?.documentsList || []).find(d => d.documentType === 'PROFILE_PICTURE') || null;
+                                    const profilePhotoUrl = resolveDocUrl(profilePhotoDoc, vendor?.profilePicture, vendor?.documents?.profilePicture);
+
                                     const panDoc = vendor?.documents?.panCard || (vendor?.documentsList || []).find(d => d.documentType === 'PAN') || null;
                                     const panUrl = resolveDocUrl(panDoc, vendor?.panCard, vendor?.documents?.panCard);
 
@@ -2814,9 +2819,11 @@ export default function VendorProfile() {
                                         if (!file) return;
                                         try {
                                             setDocUploadState({ loading: true, docType });
-                                            const res = await uploadVendorDocument(docType, file);
+                                            const res = docType === "PROFILE_PICTURE"
+                                                ? await uploadProfilePicture(file)
+                                                : await uploadVendorDocument(docType, file);
                                             if (res.success) {
-                                                toast.showSuccess("Document uploaded and submitted for verification");
+                                                toast.showSuccess(docType === "PROFILE_PICTURE" ? "Passport photo / selfie updated!" : "Document uploaded and submitted for verification");
                                                 await loadProfile();
                                             }
                                         } catch (err) {
@@ -2832,6 +2839,24 @@ export default function VendorProfile() {
 
                                     return (
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <DocumentCard
+                                                verified={Boolean(vendor?.isApproved)}
+                                                title="Passport Photo / Selfie"
+                                                category="Identity Photo (Prefer Latest Passport Photo)"
+                                                doc={{ ...(profilePhotoDoc || {}), url: profilePhotoUrl }}
+                                                uploading={docUploadState.loading && docUploadState.docType === "PROFILE_PICTURE"}
+                                                onReupload={canReuploadDoc({ ...(profilePhotoDoc || {}), url: profilePhotoUrl }) ? (file) => handleReuploadKycDoc("PROFILE_PICTURE", file) : undefined}
+                                                onPreview={() => {
+                                                    setPreviewDocIndex(0);
+                                                    setPreviewDocModal({
+                                                        title: "Latest Passport Size Photo / Selfie",
+                                                        url: profilePhotoUrl,
+                                                        urls: profilePhotoUrl ? [profilePhotoUrl] : [],
+                                                        uploadedAt: profilePhotoDoc?.uploadedAt,
+                                                        category: "Identity Verification Photo"
+                                                    });
+                                                }}
+                                            />
                                             <DocumentCard
                                                 verified={Boolean(vendor?.isApproved)}
                                                 title="Aadhar Card"

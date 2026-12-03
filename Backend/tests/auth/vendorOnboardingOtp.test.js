@@ -243,7 +243,7 @@ async function run() {
       'qualification requires College / University / Institution and keeps Graduation Year optional'
     );
 
-    const stepBasicSave = await request(app)
+    const stepBasicWithoutPhoto = await request(app)
       .put('/api/vendors/profile')
       .set('Authorization', `Bearer ${vendorJwt}`)
       .send({
@@ -254,7 +254,24 @@ async function run() {
         bloodGroup: 'O+',
         designation: 'Hydrogeologist'
       });
-    check(stepBasicSave.status === 200 && stepBasicSave.body.data.profileCompletion.steps.basic === true, 'saving Basic tab marks basic step complete (20%)');
+    check(
+      stepBasicWithoutPhoto.status === 200 &&
+      stepBasicWithoutPhoto.body.data.profileCompletion.steps.basic === false &&
+      stepBasicWithoutPhoto.body.data.profileCompletion.stepMissing.basic.includes('Passport Photo or Selfie'),
+      'Basic step requires Passport Photo or Selfie by default'
+    );
+
+    await VendorDocument.create({
+      vendor: vendorId,
+      documentType: 'PROFILE_PICTURE',
+      url: 'https://example.com/passport-photo.jpg',
+      publicId: 'test_profile_photo',
+      status: 'PENDING'
+    });
+    const stepBasicWithPhoto = await request(app)
+      .get('/api/vendors/profile')
+      .set('Authorization', `Bearer ${vendorJwt}`);
+    check(stepBasicWithPhoto.status === 200 && stepBasicWithPhoto.body.data.profileCompletion.steps.basic === true, 'saving Basic tab + Passport Photo marks basic step complete (20%)');
 
     await request(app)
       .put('/api/vendors/profile')
