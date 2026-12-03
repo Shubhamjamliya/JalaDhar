@@ -560,20 +560,32 @@ export const getPlatformAvailabilitySettings = async () => {
 };
 
 /**
- * Upload or replace a KYC document (for MORE_DOCS_NEEDED or updating docs)
- * @param {string} documentType - Document type enum (AADHAR, PAN, CHEQUE, CERTIFICATE, etc.)
+ * Upload or add a KYC / qualification document
+ * @param {string} documentType - Document type enum (AADHAR, PAN, CERTIFICATE, etc.)
  * @param {File} file - Document file
  * @param {string} [name] - Optional label/certificate name
+ * @param {string} [replaceDocId] - Optional document ID to replace in place
  * @returns {Promise}
  */
-export const uploadVendorDocument = async (documentType, file, name = '') => {
+export const uploadVendorDocument = async (documentType, file, name = '', replaceDocId = null) => {
   const formData = new FormData();
   formData.append('documentType', documentType);
   formData.append('document', file);
   if (name) formData.append('name', name);
+  if (replaceDocId) formData.append('replaceDocId', replaceDocId);
   const response = await api.post('/vendors/documents', formData, {
     headers: { 'Content-Type': 'multipart/form-data' }
   });
+  return response.data;
+};
+
+/**
+ * Remove a previously uploaded KYC / qualification document
+ * @param {string} documentId
+ * @returns {Promise}
+ */
+export const deleteVendorDocument = async (documentId) => {
+  const response = await api.delete(`/vendors/documents/${documentId}`);
   return response.data;
 };
 

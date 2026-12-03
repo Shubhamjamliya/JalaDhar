@@ -976,34 +976,48 @@ export default function AdminVendorDetails() {
                             <div>
                                 <p className="text-sm font-semibold mb-2 flex items-center gap-2">
                                     Aadhaar Card
-                                    {vendor.documents?.aadharCard ? <IoCheckmarkCircleOutline className="text-green-500" /> : <IoCloseCircleOutline className="text-red-500" />}
+                                    {(vendor.documents?.aadharCards?.length || vendor.documents?.aadharCard) ? <IoCheckmarkCircleOutline className="text-green-500" /> : <IoCloseCircleOutline className="text-red-500" />}
                                 </p>
-                                {vendor.documents?.aadharCard ? (
-                                    <a href={vendor.documents.aadharCard.url} target="_blank" rel="noopener noreferrer" className="block">
-                                        <img
-                                            src={vendor.documents.aadharCard.url}
-                                            alt="Aadhaar"
-                                            className="w-full h-40 object-contain bg-gray-50 rounded-lg border border-gray-200 hover:opacity-90 transition-opacity"
-                                        />
-                                    </a>
-                                ) : <p className="text-xs text-red-500 italic">Not uploaded</p>}
+                                {(() => {
+                                    const aadharList = vendor.documents?.aadharCards?.length ? vendor.documents.aadharCards : (vendor.documents?.aadharCard ? [vendor.documents.aadharCard] : []);
+                                    return aadharList.length > 0 ? (
+                                        <div className={aadharList.length > 1 ? "grid grid-cols-2 gap-3" : ""}>
+                                            {aadharList.map((doc, idx) => (
+                                                <a key={doc._id || idx} href={doc.url} target="_blank" rel="noopener noreferrer" className="block">
+                                                    <img
+                                                        src={doc.url}
+                                                        alt={doc.name || `Aadhaar ${idx + 1}`}
+                                                        className="w-full h-40 object-contain bg-gray-50 rounded-lg border border-gray-200 hover:opacity-90 transition-opacity"
+                                                    />
+                                                </a>
+                                            ))}
+                                        </div>
+                                    ) : <p className="text-xs text-red-500 italic">Not uploaded</p>;
+                                })()}
                             </div>
 
                             {/* PAN */}
                             <div>
                                 <p className="text-sm font-semibold mb-2 flex items-center gap-2">
                                     PAN Card
-                                    {vendor.documents?.panCard ? <IoCheckmarkCircleOutline className="text-green-500" /> : <IoCloseCircleOutline className="text-red-500" />}
+                                    {(vendor.documents?.panCards?.length || vendor.documents?.panCard) ? <IoCheckmarkCircleOutline className="text-green-500" /> : <IoCloseCircleOutline className="text-red-500" />}
                                 </p>
-                                {vendor.documents?.panCard ? (
-                                    <a href={vendor.documents.panCard.url} target="_blank" rel="noopener noreferrer" className="block">
-                                        <img
-                                            src={vendor.documents.panCard.url}
-                                            alt="PAN"
-                                            className="w-full h-40 object-contain bg-gray-50 rounded-lg border border-gray-200 hover:opacity-90 transition-opacity"
-                                        />
-                                    </a>
-                                ) : <p className="text-xs text-red-500 italic">Not uploaded</p>}
+                                {(() => {
+                                    const panList = vendor.documents?.panCards?.length ? vendor.documents.panCards : (vendor.documents?.panCard ? [vendor.documents.panCard] : []);
+                                    return panList.length > 0 ? (
+                                        <div className={panList.length > 1 ? "grid grid-cols-2 gap-3" : ""}>
+                                            {panList.map((doc, idx) => (
+                                                <a key={doc._id || idx} href={doc.url} target="_blank" rel="noopener noreferrer" className="block">
+                                                    <img
+                                                        src={doc.url}
+                                                        alt={doc.name || `PAN ${idx + 1}`}
+                                                        className="w-full h-40 object-contain bg-gray-50 rounded-lg border border-gray-200 hover:opacity-90 transition-opacity"
+                                                    />
+                                                </a>
+                                            ))}
+                                        </div>
+                                    ) : <p className="text-xs text-red-500 italic">Not uploaded</p>;
+                                })()}
                             </div>
 
                             {/* Legacy Cheque (shown only if previously uploaded) */}
@@ -1036,17 +1050,34 @@ export default function AdminVendorDetails() {
                             <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
                                 <p className="text-sm font-bold text-blue-800 mb-2 flex items-center gap-2">
                                     Groundwater Registration
-                                    {vendor.documents?.groundwaterRegDetails ? <IoCheckmarkCircleOutline className="text-green-600" /> : <IoCloseCircleOutline className="text-red-500" />}
+                                    {(vendor.documents?.groundwaterRegDocs?.length || vendor.documents?.groundwaterRegDetails) ? <IoCheckmarkCircleOutline className="text-green-600" /> : <IoCloseCircleOutline className="text-red-500" />}
                                 </p>
-                                {vendor.documents?.groundwaterRegDetails ? (
-                                    <a href={vendor.documents.groundwaterRegDetails.url} target="_blank" rel="noopener noreferrer" className="block">
-                                        <img
-                                            src={vendor.documents.groundwaterRegDetails.url}
-                                            alt="Groundwater Reg"
-                                            className="w-full h-40 object-contain bg-white rounded-lg border border-blue-200 hover:opacity-90 transition-opacity"
-                                        />
-                                    </a>
-                                ) : <p className="text-xs text-red-500 italic">Not uploaded</p>}
+                                {(() => {
+                                    const gwList = vendor.documents?.groundwaterRegDocs?.length ? vendor.documents.groundwaterRegDocs : (vendor.documents?.groundwaterRegDetails ? [vendor.documents.groundwaterRegDetails] : []);
+                                    return gwList.length > 0 ? (
+                                        <div className={gwList.length > 1 ? "grid grid-cols-2 gap-3" : ""}>
+                                            {gwList.map((doc, idx) => {
+                                                const isPdf = doc.url?.toLowerCase().includes('.pdf');
+                                                return (
+                                                    <a key={doc._id || idx} href={doc.url} target="_blank" rel="noopener noreferrer" className="block">
+                                                        {isPdf ? (
+                                                            <div className="w-full h-32 flex flex-col items-center justify-center bg-white rounded-lg border border-blue-200 text-xs font-semibold text-blue-700 p-2">
+                                                                <IoDocumentTextOutline className="text-2xl mb-1" />
+                                                                {doc.name || `Open PDF ${idx + 1}`}
+                                                            </div>
+                                                        ) : (
+                                                            <img
+                                                                src={doc.url}
+                                                                alt={doc.name || `Groundwater Reg ${idx + 1}`}
+                                                                className="w-full h-40 object-contain bg-white rounded-lg border border-blue-200 hover:opacity-90 transition-opacity"
+                                                            />
+                                                        )}
+                                                    </a>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : <p className="text-xs text-red-500 italic">Not uploaded</p>;
+                                })()}
                             </div>
 
                             {/* Certificates */}
@@ -1096,21 +1127,33 @@ export default function AdminVendorDetails() {
                             </div>
 
                             {/* Additional Uploaded Equipment & Compliance Documents */}
-                            {(vendor.documents?.equipmentPhoto || vendor.documents?.sampleReport || vendor.documents?.professionalMembership || vendor.documents?.registrationCertificate) && (
-                                <div className="pt-3 border-t border-gray-100 space-y-3">
-                                    <p className="text-sm font-semibold">Additional Compliance & Equipment Docs</p>
-                                    <div className="grid grid-cols-2 gap-3">
-                                        {[
-                                            { label: "Equipment Photo", doc: vendor.documents?.equipmentPhoto },
-                                            { label: "Sample Report", doc: vendor.documents?.sampleReport },
-                                            { label: "Professional Membership", doc: vendor.documents?.professionalMembership },
-                                            { label: "Registration Certificate", doc: vendor.documents?.registrationCertificate }
-                                        ]
-                                            .filter((item) => item.doc?.url)
-                                            .map((item) => {
+                            {(() => {
+                                const pickList = (arrKey, singleKey, label) => {
+                                    const arr = Array.isArray(vendor.documents?.[arrKey]) && vendor.documents[arrKey].length > 0
+                                        ? vendor.documents[arrKey]
+                                        : (vendor.documents?.[singleKey]?.url ? [vendor.documents[singleKey]] : []);
+                                    return arr.map((doc, idx) => ({
+                                        key: `${arrKey}-${doc._id || idx}`,
+                                        label: arr.length > 1 ? `${label} #${idx + 1}` : label,
+                                        doc
+                                    }));
+                                };
+                                const extraComplianceItems = [
+                                    ...pickList("equipmentPhotos", "equipmentPhoto", "Equipment Photo"),
+                                    ...pickList("sampleReports", "sampleReport", "Sample Report"),
+                                    ...pickList("professionalMemberships", "professionalMembership", "Professional Membership"),
+                                    ...pickList("registrationCertificates", "registrationCertificate", "Registration Certificate")
+                                ].filter((item) => item.doc?.url);
+
+                                if (extraComplianceItems.length === 0) return null;
+                                return (
+                                    <div className="pt-3 border-t border-gray-100 space-y-3">
+                                        <p className="text-sm font-semibold">Additional Compliance &amp; Equipment Docs</p>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            {extraComplianceItems.map((item) => {
                                                 const isPdf = item.doc.url.toLowerCase().includes('.pdf');
                                                 return (
-                                                    <a key={item.label} href={item.doc.url} target="_blank" rel="noopener noreferrer" className="block group">
+                                                    <a key={item.key} href={item.doc.url} target="_blank" rel="noopener noreferrer" className="block group">
                                                         <div className="relative rounded-lg overflow-hidden border border-gray-200 bg-gray-50">
                                                             {isPdf ? (
                                                                 <div className="w-full h-24 flex flex-col items-center justify-center text-xs font-semibold text-blue-700 p-2 text-center">
@@ -1125,15 +1168,16 @@ export default function AdminVendorDetails() {
                                                                 />
                                                             )}
                                                             <div className="bg-black/65 px-2 py-1">
-                                                                <p className="text-[10px] text-white truncate text-center">{item.label}</p>
+                                                                <p className="text-[10px] text-white truncate text-center">{item.doc.name || item.label}</p>
                                                             </div>
                                                         </div>
                                                     </a>
                                                 );
                                             })}
+                                        </div>
                                     </div>
-                                </div>
-                            )}
+                                );
+                            })()}
                         </div>
                     </div>
                 </div>

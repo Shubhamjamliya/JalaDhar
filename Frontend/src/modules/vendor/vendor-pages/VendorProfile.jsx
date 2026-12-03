@@ -154,6 +154,7 @@ export default function VendorProfile() {
     const [previewDocIndex, setPreviewDocIndex] = useState(0);
     const [deleteGuardModal, setDeleteGuardModal] = useState(false);
     const [docUploadState, setDocUploadState] = useState({ loading: false, docType: null });
+    const [extraDocType, setExtraDocType] = useState("CERTIFICATE");
 
     const [fullAddress, setFullAddress] = useState("");
     const [gettingLocation, setGettingLocation] = useState(false);
@@ -2753,13 +2754,15 @@ export default function VendorProfile() {
                                     </div>
                                     <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-xl">
                                         {(() => {
-                                            const profilePhotoDoc = vendor?.documents?.profilePicture || (vendor?.documentsList || []).find(d => d.documentType === 'PROFILE_PICTURE') || null;
-                                            const aadharDoc = vendor?.documents?.aadharCard || vendor?.documents?.aadharCards?.[0] || (vendor?.documentsList || []).find(d => d.documentType === 'AADHAR') || null;
-                                            const panDoc = vendor?.documents?.panCard || (vendor?.documentsList || []).find(d => d.documentType === 'PAN') || null;
-                                            const chequeDoc = vendor?.documents?.cancelledCheque || (vendor?.documentsList || []).find(d => d.documentType === 'CHEQUE') || null;
-                                            const gwDoc = vendor?.documents?.groundwaterRegDetails || (vendor?.documentsList || []).find(d => d.documentType === 'GROUNDWATER_REG') || null;
-                                            const certs = vendor?.documents?.certificates || (vendor?.documentsList || []).filter(d => d.documentType === 'CERTIFICATE') || [];
-                                            const trainings = vendor?.documents?.trainingCertificates || (vendor?.documentsList || []).filter(d => d.documentType === 'TRAINING_CERTIFICATE') || [];
+                                            const activeList = (vendor?.documentsList || []).filter(d => d && d.isActive !== false && d.url);
+                                            if (activeList.length > 0) return activeList.length;
+                                            const profilePhotoDoc = vendor?.documents?.profilePicture || null;
+                                            const aadharDoc = vendor?.documents?.aadharCard || vendor?.documents?.aadharCards?.[0] || null;
+                                            const panDoc = vendor?.documents?.panCard || null;
+                                            const chequeDoc = vendor?.documents?.cancelledCheque || null;
+                                            const gwDoc = vendor?.documents?.groundwaterRegDetails || null;
+                                            const certs = vendor?.documents?.certificates || [];
+                                            const trainings = vendor?.documents?.trainingCertificates || [];
                                             const hasPhoto = profilePhotoDoc || vendor?.profilePicture;
                                             return [hasPhoto ? (profilePhotoDoc || { url: vendor.profilePicture }) : null, aadharDoc, panDoc, chequeDoc, gwDoc, ...certs, ...trainings].filter(Boolean).length;
                                         })()} {"File(s) Attached"}
@@ -2798,16 +2801,31 @@ export default function VendorProfile() {
                                     const profilePhotoUrl = resolveDocUrl(profilePhotoDoc, vendor?.profilePicture, vendor?.documents?.profilePicture);
 
                                     const panDoc = vendor?.documents?.panCard || (vendor?.documentsList || []).find(d => d.documentType === 'PAN') || null;
+                                    const panDocsList = [
+                                        ...(Array.isArray(vendor?.documents?.panCards) ? vendor.documents.panCards : []),
+                                        ...(vendor?.documentsList || []).filter(d => d.documentType === 'PAN')
+                                    ];
+                                    const uniquePanDocs = panDocsList.filter((d, idx, arr) => d?.url && arr.findIndex(x => x?.url === d.url) === idx);
                                     const panUrl = resolveDocUrl(panDoc, vendor?.panCard, vendor?.documents?.panCard);
 
                                     const chequeDoc = vendor?.documents?.cancelledCheque || (vendor?.documentsList || []).find(d => d.documentType === 'CHEQUE') || null;
                                     const chequeUrl = resolveDocUrl(chequeDoc, vendor?.cancelledCheque, vendor?.documents?.cancelledCheque);
 
                                     const gwDoc = vendor?.documents?.groundwaterRegDetails || (vendor?.documentsList || []).find(d => d.documentType === 'GROUNDWATER_REG') || null;
+                                    const gwDocsList = [
+                                        ...(Array.isArray(vendor?.documents?.groundwaterRegDocs) ? vendor.documents.groundwaterRegDocs : []),
+                                        ...(vendor?.documentsList || []).filter(d => d.documentType === 'GROUNDWATER_REG')
+                                    ];
+                                    const uniqueGwDocs = gwDocsList.filter((d, idx, arr) => d?.url && arr.findIndex(x => x?.url === d.url) === idx);
                                     const gwUrl = resolveDocUrl(gwDoc, vendor?.groundwaterRegDetails, vendor?.documents?.groundwaterRegDetails);
 
                                     const certs = vendor?.documents?.certificates || (vendor?.documentsList || []).filter(d => d.documentType === 'CERTIFICATE') || [];
                                     const trainings = vendor?.documents?.trainingCertificates || (vendor?.documentsList || []).filter(d => d.documentType === 'TRAINING_CERTIFICATE') || [];
+                                    const equipDocsList = [
+                                        ...(Array.isArray(vendor?.documents?.equipmentPhotos) ? vendor.documents.equipmentPhotos : []),
+                                        ...(vendor?.documentsList || []).filter(d => d.documentType === 'EQUIPMENT_PHOTO')
+                                    ];
+                                    const uniqueEquipDocs = equipDocsList.filter((d, idx, arr) => d?.url && arr.findIndex(x => x?.url === d.url) === idx);
                                     const complianceDocs = [
                                         { key: 'EQUIPMENT_PHOTO', label: 'Equipment Photo', category: 'Equipment Verification', docObj: vendor?.documents?.equipmentPhoto || (vendor?.documentsList || []).find(d => d.documentType === 'EQUIPMENT_PHOTO') },
                                         { key: 'SAMPLE_REPORT', label: 'Sample Survey Report', category: 'Technical Sample', docObj: vendor?.documents?.sampleReport || (vendor?.documentsList || []).find(d => d.documentType === 'SAMPLE_REPORT') },
@@ -2815,13 +2833,13 @@ export default function VendorProfile() {
                                         { key: 'REGISTRATION_CERTIFICATE', label: 'Registration Certificate', category: 'Compliance Certificate', docObj: vendor?.documents?.registrationCertificate || (vendor?.documentsList || []).find(d => d.documentType === 'REGISTRATION_CERTIFICATE') }
                                     ].map(item => ({ ...item, url: resolveDocUrl(item.docObj) })).filter(item => item.url || vendor?.verificationStatus === 'MORE_DOCS_NEEDED');
 
-                                    const handleReuploadKycDoc = async (docType, file) => {
+                                    const handleReuploadKycDoc = async (docType, file, replaceDocId = null) => {
                                         if (!file) return;
                                         try {
                                             setDocUploadState({ loading: true, docType });
                                             const res = docType === "PROFILE_PICTURE"
                                                 ? await uploadProfilePicture(file)
-                                                : await uploadVendorDocument(docType, file);
+                                                : await uploadVendorDocument(docType, file, file.name, replaceDocId);
                                             if (res.success) {
                                                 toast.showSuccess(docType === "PROFILE_PICTURE" ? "Passport photo / selfie updated!" : "Document uploaded and submitted for verification");
                                                 await loadProfile();
@@ -2832,13 +2850,74 @@ export default function VendorProfile() {
                                             setDocUploadState({ loading: false, docType: null });
                                         }
                                     };
+                                    const handleAddMoreKycFiles = async (docType, files) => {
+                                        const list = Array.from(files || []);
+                                        if (list.length === 0) return;
+                                        try {
+                                            setDocUploadState({ loading: true, docType: "ADD_MORE" });
+                                            let ok = 0;
+                                            for (const f of list) {
+                                                const res = await uploadVendorDocument(docType, f, f.name);
+                                                if (res.success) ok += 1;
+                                            }
+                                            if (ok > 0) {
+                                                toast.showSuccess(ok > 1 ? `${ok} documents added!` : "Document added!");
+                                                await loadProfile();
+                                            }
+                                        } catch (err) {
+                                            toast.showError(err?.response?.data?.message || "Failed to upload document(s)");
+                                        } finally {
+                                            setDocUploadState({ loading: false, docType: null });
+                                        }
+                                    };
                                     const canReuploadDoc = (docObj) =>
                                         vendor?.verificationStatus === "MORE_DOCS_NEEDED" ||
                                         docObj?.status === "REJECTED" ||
                                         !docObj?.url;
 
                                     return (
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div className="space-y-4">
+                                            {/* Add More Documents Bar */}
+                                            <div className="rounded-2xl border border-blue-100 bg-blue-50/50 p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="text-xs font-extrabold text-slate-800">Add More Documents</p>
+                                                    <p className="text-[11px] text-slate-500">Attach additional certificates, Aadhaar back side, equipment photos, or compliance docs.</p>
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                                    <select
+                                                        value={extraDocType}
+                                                        onChange={(e) => setExtraDocType(e.target.value)}
+                                                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
+                                                    >
+                                                        <option value="CERTIFICATE">Degree / Academic Certificate</option>
+                                                        <option value="TRAINING_CERTIFICATE">Training Certificate</option>
+                                                        <option value="AADHAR">Aadhaar Card (Additional Side)</option>
+                                                        <option value="PAN">PAN Card</option>
+                                                        <option value="EQUIPMENT_PHOTO">Equipment Photo</option>
+                                                        <option value="GROUNDWATER_REG">Groundwater Registration</option>
+                                                        <option value="SAMPLE_REPORT">Sample Survey Report</option>
+                                                        <option value="PROFESSIONAL_MEMBERSHIP">Professional Membership</option>
+                                                        <option value="REGISTRATION_CERTIFICATE">Registration Certificate</option>
+                                                    </select>
+                                                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0A84FF] hover:bg-blue-600 text-white text-xs font-extrabold cursor-pointer shadow-2xs transition-colors">
+                                                        <IoCloudUploadOutline className="text-sm" />
+                                                        <span>{docUploadState.loading && docUploadState.docType === "ADD_MORE" ? "Uploading..." : "+ Add More"}</span>
+                                                        <input
+                                                            type="file"
+                                                            accept="image/*,.pdf"
+                                                            multiple
+                                                            className="hidden"
+                                                            disabled={docUploadState.loading}
+                                                            onChange={(e) => {
+                                                                if (e.target.files?.length) handleAddMoreKycFiles(extraDocType, e.target.files);
+                                                                e.target.value = "";
+                                                            }}
+                                                        />
+                                                    </label>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                             <DocumentCard
                                                 verified={Boolean(vendor?.isApproved)}
                                                 title="Passport Photo / Selfie"
@@ -2859,7 +2938,7 @@ export default function VendorProfile() {
                                             />
                                             <DocumentCard
                                                 verified={Boolean(vendor?.isApproved)}
-                                                title="Aadhar Card"
+                                                title={uniqueAadharUrls.length > 1 ? `Aadhar Card (${uniqueAadharUrls.length} files)` : "Aadhar Card"}
                                                 category="Mandatory KYC"
                                                 doc={{ ...(aadharDoc || {}), url: aadharUrl }}
                                                 uploading={docUploadState.loading && docUploadState.docType === "AADHAR"}
@@ -2877,17 +2956,17 @@ export default function VendorProfile() {
                                             />
                                             <DocumentCard
                                                 verified={Boolean(vendor?.isApproved)}
-                                                title="PAN Card"
+                                                title={uniquePanDocs.length > 1 ? `PAN Card (${uniquePanDocs.length} files)` : "PAN Card"}
                                                 category="Mandatory KYC"
                                                 doc={{ ...(panDoc || {}), url: panUrl }}
                                                 uploading={docUploadState.loading && docUploadState.docType === "PAN"}
-                                                onReupload={canReuploadDoc({ ...(panDoc || {}), url: panUrl }) ? (file) => handleReuploadKycDoc("PAN", file) : undefined}
+                                                onReupload={canReuploadDoc({ ...(panDoc || {}), url: panUrl }) ? (file) => handleReuploadKycDoc("PAN", file, panDoc?._id) : undefined}
                                                 onPreview={() => {
                                                     setPreviewDocIndex(0);
                                                     setPreviewDocModal({
                                                         title: "PAN Card (Tax & Identity Proof)",
                                                         url: panUrl,
-                                                        urls: panUrl ? [panUrl] : [],
+                                                        urls: uniquePanDocs.length > 0 ? uniquePanDocs.map(d => d.url) : (panUrl ? [panUrl] : []),
                                                         uploadedAt: panDoc?.uploadedAt,
                                                         category: "Mandatory Tax ID"
                                                     });
@@ -2914,17 +2993,17 @@ export default function VendorProfile() {
                                             {(gwDoc || gwUrl) && (
                                                 <DocumentCard
                                                 verified={Boolean(vendor?.isApproved)}
-                                                    title="Groundwater Reg. Certificate"
+                                                    title={uniqueGwDocs.length > 1 ? `Groundwater Reg. Certificate (${uniqueGwDocs.length} files)` : "Groundwater Reg. Certificate"}
                                                     category="Official License"
                                                     doc={{ ...(gwDoc || {}), url: gwUrl }}
                                                     uploading={docUploadState.loading && docUploadState.docType === "GROUNDWATER_REG"}
-                                                    onReupload={canReuploadDoc({ ...(gwDoc || {}), url: gwUrl }) ? (file) => handleReuploadKycDoc("GROUNDWATER_REG", file) : undefined}
+                                                    onReupload={canReuploadDoc({ ...(gwDoc || {}), url: gwUrl }) ? (file) => handleReuploadKycDoc("GROUNDWATER_REG", file, gwDoc?._id) : undefined}
                                                     onPreview={() => {
                                                         setPreviewDocIndex(0);
                                                         setPreviewDocModal({
                                                             title: "Groundwater Dept. Registration",
                                                             url: gwUrl,
-                                                            urls: gwUrl ? [gwUrl] : [],
+                                                            urls: uniqueGwDocs.length > 0 ? uniqueGwDocs.map(d => d.url) : (gwUrl ? [gwUrl] : []),
                                                             uploadedAt: gwDoc?.uploadedAt,
                                                             category: "Government Department License"
                                                         });
@@ -2975,6 +3054,25 @@ export default function VendorProfile() {
                                                     />
                                                 );
                                             })}
+                                            {uniqueEquipDocs.slice(1).map((eqDoc, idx) => (
+                                                <DocumentCard
+                                                    verified={Boolean(vendor?.isApproved)}
+                                                    key={`equip-extra-${eqDoc._id || idx}`}
+                                                    title={eqDoc.name || `Equipment Photo #${idx + 2}`}
+                                                    category="Equipment Verification"
+                                                    doc={eqDoc}
+                                                    onPreview={() => {
+                                                        setPreviewDocIndex(0);
+                                                        setPreviewDocModal({
+                                                            title: eqDoc.name || `Equipment Photo #${idx + 2}`,
+                                                            url: eqDoc.url,
+                                                            urls: [eqDoc.url],
+                                                            uploadedAt: eqDoc.uploadedAt,
+                                                            category: "Equipment Verification"
+                                                        });
+                                                    }}
+                                                />
+                                            ))}
                                             {complianceDocs.map((item) => (
                                                 <DocumentCard
                                                 verified={Boolean(vendor?.isApproved)}
@@ -2983,7 +3081,7 @@ export default function VendorProfile() {
                                                     category={item.category}
                                                     doc={{ ...(item.docObj || {}), url: item.url }}
                                                     uploading={docUploadState.loading && docUploadState.docType === item.key}
-                                                    onReupload={canReuploadDoc({ ...(item.docObj || {}), url: item.url }) ? (file) => handleReuploadKycDoc(item.key, file) : undefined}
+                                                    onReupload={canReuploadDoc({ ...(item.docObj || {}), url: item.url }) ? (file) => handleReuploadKycDoc(item.key, file, item.docObj?._id) : undefined}
                                                     onPreview={() => {
                                                         setPreviewDocIndex(0);
                                                         setPreviewDocModal({
@@ -2996,6 +3094,7 @@ export default function VendorProfile() {
                                                     }}
                                                 />
                                             ))}
+                                            </div>
                                         </div>
                                     );
                                 })()}

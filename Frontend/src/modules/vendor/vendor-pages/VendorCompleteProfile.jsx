@@ -21,6 +21,7 @@ import {
     updateVendorProfile,
     uploadProfilePicture,
     uploadVendorDocument,
+    deleteVendorDocument,
     uploadGalleryImages,
     deleteGalleryImage,
     submitVendorApplication
@@ -75,42 +76,90 @@ const SERVICE_RADIUS_OPTIONS = [
 
 const TRAVEL_MODES = ["Bus", "Car", "Bike", "Train"];
 
-function FileUploadRow({ label, required = false, existingUrl, existingLabel, accept = "image/*,.pdf", onUpload, uploading }) {
+function FileUploadRow({
+    label,
+    hint,
+    required = false,
+    documents = [],
+    allowMultiple = true,
+    accept = "image/*,.pdf",
+    onUploadFiles,
+    onDeleteDoc,
+    uploading
+}) {
+    const fileList = Array.isArray(documents) ? documents.filter((d) => d && d.url) : [];
+    const hasFiles = fileList.length > 0;
+
     return (
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-800">
-                    {label} {required && <span className="text-rose-500">*</span>}
-                </p>
-                {existingUrl ? (
-                    <a
-                        href={existingUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline mt-0.5"
-                    >
-                        <IoCheckmarkCircle className="text-emerald-600" />
-                        {existingLabel || "Uploaded — View File"}
-                    </a>
-                ) : (
-                    <p className="text-[11px] text-slate-500 mt-0.5">JPG, PNG or PDF (max 10 MB)</p>
-                )}
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800">
+                        {label} {required && <span className="text-rose-500">*</span>}
+                        {hasFiles && (
+                            <span className="ml-2 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                {fileList.length} uploaded
+                            </span>
+                        )}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                        {hint || "JPG, PNG or PDF (max 10 MB per file)."}
+                    </p>
+                </div>
+                <label className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold cursor-pointer shadow-2xs shrink-0 transition-colors ${
+                    hasFiles && allowMultiple
+                        ? "bg-white border-[#0A84FF] text-[#0A84FF] hover:bg-blue-50"
+                        : "bg-white border-slate-200 hover:border-[#0A84FF] text-slate-700 hover:text-[#0A84FF]"
+                }`}>
+                    <IoCloudUploadOutline className="text-base" />
+                    <span>{uploading ? "Uploading..." : hasFiles ? (allowMultiple ? "+ Add More" : "Replace") : "Upload"}</span>
+                    <input
+                        type="file"
+                        accept={accept}
+                        multiple={allowMultiple}
+                        className="hidden"
+                        disabled={uploading}
+                        onChange={(e) => {
+                            const files = e.target.files ? Array.from(e.target.files) : [];
+                            if (files.length > 0 && onUploadFiles) onUploadFiles(files);
+                            e.target.value = "";
+                        }}
+                    />
+                </label>
             </div>
-            <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-[#0A84FF] text-xs font-bold text-slate-700 hover:text-[#0A84FF] cursor-pointer shadow-2xs shrink-0 transition-colors">
-                <IoCloudUploadOutline className="text-base" />
-                <span>{uploading ? "Uploading..." : existingUrl ? "Replace" : "Upload"}</span>
-                <input
-                    type="file"
-                    accept={accept}
-                    className="hidden"
-                    disabled={uploading}
-                    onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) onUpload(file);
-                        e.target.value = "";
-                    }}
-                />
-            </label>
+
+            {hasFiles && (
+                <div className="space-y-1.5 pt-1 border-t border-slate-200/70">
+                    {fileList.map((doc, idx) => (
+                        <div
+                            key={doc._id || `${doc.url}-${idx}`}
+                            className="flex items-center justify-between gap-2 rounded-xl bg-white border border-slate-200/80 px-3 py-2"
+                        >
+                            <a
+                                href={doc.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 hover:underline min-w-0 truncate"
+                            >
+                                <IoCheckmarkCircle className="text-emerald-600 shrink-0 text-sm" />
+                                <span className="truncate">{doc.name || `Document ${idx + 1}`}</span>
+                            </a>
+                            {doc._id && onDeleteDoc && (
+                                <button
+                                    type="button"
+                                    disabled={uploading}
+                                    onClick={() => onDeleteDoc(doc._id)}
+                                    className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:text-rose-700 px-2 py-1 rounded-lg hover:bg-rose-50 cursor-pointer shrink-0 disabled:opacity-50"
+                                    title="Remove document"
+                                >
+                                    <IoTrashOutline />
+                                    <span className="hidden sm:inline">Remove</span>
+                                </button>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            )}
         </div>
     );
 }
@@ -346,14 +395,21 @@ export default function VendorCompleteProfile() {
         }
     };
 
-    const handleUploadDoc = async (documentType, file, customName = "") => {
+    const handleUploadDocs = async (documentType, files, customName = "") => {
+        const list = Array.isArray(files) ? files : [files];
+        if (list.length === 0) return;
         setUploadingKey(documentType);
-        const loadingToast = toast.showLoading("Uploading document...");
+        const loadingToast = toast.showLoading(list.length > 1 ? `Uploading ${list.length} documents...` : "Uploading document...");
         try {
-            const res = await uploadVendorDocument(documentType, file, customName);
+            let uploadedCount = 0;
+            for (const file of list) {
+                const label = customName || file.name;
+                const res = await uploadVendorDocument(documentType, file, label);
+                if (res.success) uploadedCount += 1;
+            }
             toast.dismissToast(loadingToast);
-            if (res.success) {
-                toast.showSuccess("Document uploaded!");
+            if (uploadedCount > 0) {
+                toast.showSuccess(uploadedCount > 1 ? `${uploadedCount} documents uploaded!` : "Document uploaded!");
                 const refreshed = await refreshVendorProfile();
                 const latestProfile = await getVendorProfile();
                 if (latestProfile.success && latestProfile.data?.vendor) {
@@ -361,11 +417,34 @@ export default function VendorCompleteProfile() {
                     setCompletion(latestProfile.data.profileCompletion || refreshed?.profileCompletion);
                 }
             } else {
-                toast.showError(res.message || "Upload failed");
+                toast.showError("Upload failed");
             }
         } catch (err) {
             toast.dismissToast(loadingToast);
             toast.showError(err.response?.data?.message || "Upload failed");
+        } finally {
+            setUploadingKey("");
+        }
+    };
+
+    const handleDeleteDoc = async (documentId) => {
+        if (!documentId) return;
+        setUploadingKey(`DELETE_${documentId}`);
+        try {
+            const res = await deleteVendorDocument(documentId);
+            if (res.success) {
+                toast.showSuccess("Document removed");
+                await refreshVendorProfile();
+                const latestProfile = await getVendorProfile();
+                if (latestProfile.success && latestProfile.data?.vendor) {
+                    setVendorData(latestProfile.data.vendor);
+                    setCompletion(latestProfile.data.profileCompletion);
+                }
+            } else {
+                toast.showError(res.message || "Could not remove document");
+            }
+        } catch (err) {
+            toast.showError(err.response?.data?.message || "Could not remove document");
         } finally {
             setUploadingKey("");
         }
@@ -662,11 +741,20 @@ export default function VendorCompleteProfile() {
     }
 
     const docs = vendorData?.documents || {};
+    const docsList = Array.isArray(vendorData?.documentsList) ? vendorData.documentsList : [];
+    const pickDocs = (docType, arrayKey, singleObj) => {
+        const fromList = docsList.filter((d) => d && d.documentType === docType && d.isActive !== false && d.url);
+        if (fromList.length > 0) return fromList;
+        if (Array.isArray(docs[arrayKey]) && docs[arrayKey].length > 0) return docs[arrayKey];
+        return singleObj?.url ? [singleObj] : [];
+    };
     const profilePhotoUrl = docs.profilePicture?.url || vendorData?.profilePicture || null;
-    const degreeDoc = docs.certificates?.[0];
-    const equipDoc = docs.equipmentPhoto;
-    const panDoc = docs.panCard;
-    const aadharDoc = docs.aadharCard || docs.aadharCards?.[0];
+    const degreeDocs = pickDocs("CERTIFICATE", "certificates", docs.certificates?.[0]);
+    const trainingDocs = pickDocs("TRAINING_CERTIFICATE", "trainingCertificates", docs.trainingCertificates?.[0]);
+    const equipDocs = pickDocs("EQUIPMENT_PHOTO", "equipmentPhotos", docs.equipmentPhoto);
+    const panDocs = pickDocs("PAN", "panCards", docs.panCard);
+    const aadharDocs = pickDocs("AADHAR", "aadharCards", docs.aadharCard);
+    const gwDocs = pickDocs("GROUNDWATER_REG", "groundwaterRegDocs", docs.groundwaterRegDetails);
     const gallery = Array.isArray(vendorData?.gallery) ? vendorData.gallery : [];
     const pct = completion?.percentage ?? 0;
     const stepsDone = completion?.steps || {};
@@ -978,12 +1066,24 @@ export default function VendorCompleteProfile() {
                         </div>
 
                         <FileUploadRow
-                            label="Degree / Qualification Certificate"
+                            label="Degree / Qualification Certificates"
+                            hint="Upload one or more degree/diploma certificates. Use + Add More for additional certificates."
                             required
-                            existingUrl={degreeDoc?.url}
-                            existingLabel={degreeDoc?.name}
+                            documents={degreeDocs}
+                            allowMultiple
                             uploading={uploadingKey === "CERTIFICATE"}
-                            onUpload={(file) => handleUploadDoc("CERTIFICATE", file, "Degree Certificate")}
+                            onUploadFiles={(files) => handleUploadDocs("CERTIFICATE", files)}
+                            onDeleteDoc={handleDeleteDoc}
+                        />
+
+                        <FileUploadRow
+                            label="Additional Training / Experience Certificates (Optional)"
+                            hint="Upload any extra hydrology training, workshop, or field certification documents."
+                            documents={trainingDocs}
+                            allowMultiple
+                            uploading={uploadingKey === "TRAINING_CERTIFICATE"}
+                            onUploadFiles={(files) => handleUploadDocs("TRAINING_CERTIFICATE", files)}
+                            onDeleteDoc={handleDeleteDoc}
                         />
 
                         <div className="flex justify-between pt-2">
@@ -1075,13 +1175,15 @@ export default function VendorCompleteProfile() {
                         </div>
 
                         <FileUploadRow
-                            label="Equipment Photo"
+                            label="Equipment Photos"
+                            hint="Upload clear photos of your survey instruments. Use + Add More for additional equipment."
                             required={isRequired("equipmentPhoto")}
                             accept="image/*"
-                            existingUrl={equipDoc?.url}
-                            existingLabel="Equipment Photo Uploaded"
+                            documents={equipDocs}
+                            allowMultiple
                             uploading={uploadingKey === "EQUIPMENT_PHOTO"}
-                            onUpload={(file) => handleUploadDoc("EQUIPMENT_PHOTO", file, "Equipment Photo")}
+                            onUploadFiles={(files) => handleUploadDocs("EQUIPMENT_PHOTO", files)}
+                            onDeleteDoc={handleDeleteDoc}
                         />
 
                         {/* Survey Photos Gallery (Min 3) */}
@@ -1193,22 +1295,35 @@ export default function VendorCompleteProfile() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3">
                             <FileUploadRow
                                 label="PAN Card"
+                                hint="Upload PAN Card copy. Use + Add More if adding supporting pages."
                                 required
-                                existingUrl={panDoc?.url}
-                                existingLabel="PAN Uploaded"
+                                documents={panDocs}
+                                allowMultiple
                                 uploading={uploadingKey === "PAN"}
-                                onUpload={(file) => handleUploadDoc("PAN", file, "PAN Card")}
+                                onUploadFiles={(files) => handleUploadDocs("PAN", files)}
+                                onDeleteDoc={handleDeleteDoc}
                             />
                             <FileUploadRow
-                                label="Aadhaar Card"
+                                label="Aadhaar Card (Front & Back / Multiple Pages)"
+                                hint="Upload Aadhaar front & back or combined PDF. Use + Add More to attach multiple sides."
                                 required
-                                existingUrl={aadharDoc?.url}
-                                existingLabel="Aadhaar Uploaded"
+                                documents={aadharDocs}
+                                allowMultiple
                                 uploading={uploadingKey === "AADHAR"}
-                                onUpload={(file) => handleUploadDoc("AADHAR", file, "Aadhaar Card")}
+                                onUploadFiles={(files) => handleUploadDocs("AADHAR", files)}
+                                onDeleteDoc={handleDeleteDoc}
+                            />
+                            <FileUploadRow
+                                label="Groundwater Dept. Registration / Supporting Docs (Optional)"
+                                hint="Upload state groundwater department registration or additional compliance documents."
+                                documents={gwDocs}
+                                allowMultiple
+                                uploading={uploadingKey === "GROUNDWATER_REG"}
+                                onUploadFiles={(files) => handleUploadDocs("GROUNDWATER_REG", files)}
+                                onDeleteDoc={handleDeleteDoc}
                             />
                         </div>
 

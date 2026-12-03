@@ -6,7 +6,7 @@ const Booking = require('../../models/Booking');
 const { validationResult } = require('express-validator');
 const { sendVendorApprovalEmail, sendVendorRejectionEmail } = require('../../services/emailService');
 const { logAdminActivity } = require('../../services/auditLogger');
-const { computeVendorProfileCompletion, getOptionalExpertFields } = require('../../services/vendorOnboardingService');
+const { computeVendorProfileCompletion, getOptionalExpertFields, formatVendorDocuments } = require('../../services/vendorOnboardingService');
 
 /**
  * Get all vendors with filters
@@ -230,156 +230,32 @@ const getVendorDetails = async (req, res) => {
       });
     }
 
-    // Get bank details and documents from separate collections
-    let [bankDetails, documents, totalServices, activeServices, totalBookings, completedBookings] = await Promise.all([
+    // Fetch active bank details and documents from separate collections
+    let [bankDetails, documents, totalServices, activeServices, totalBookings, completedBookings, activeCitiesCount, optionalFields] = await Promise.all([
       VendorBankDetails.findOne({ vendor: vendorId, isActive: { $ne: false } }).lean(),
       VendorDocument.find({ vendor: vendorId, isActive: { $ne: false } }).lean(),
       Service.countDocuments({ vendor: vendorId }),
       Service.countDocuments({ vendor: vendorId, isActive: true, status: 'APPROVED' }),
       Booking.countDocuments({ vendor: vendorId }),
-      Booking.countDocuments({ vendor: vendorId, status: 'COMPLETED' })
+      Booking.countDocuments({ vendor: vendorId, status: 'COMPLETED' }),
+      require('../../models/City').countDocuments({ isActive: true }),
+      getOptionalExpertFields()
     ]);
 
-    if (!documents || documents.length === 0) {
-      documents = await VendorDocument.find({ vendor: vendorId }).lean();
-    }
-    if (!bankDetails) {
-      bankDetails = await VendorBankDetails.findOne({ vendor: vendorId }).lean();
-    }
     if (!bankDetails && vendor.bankDetails) {
       bankDetails = vendor.bankDetails;
     }
 
-    // Format documents similar to old structure for backward compatibility
-    const formattedDocuments = {};
-    (documents || []).forEach(doc => {
-      if (doc.documentType === 'PROFILE_PICTURE') {
-        formattedDocuments.profilePicture = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          status: doc.status
-        };
-      } else if (doc.documentType === 'AADHAR') {
-        if (!formattedDocuments.aadharCards) {
-          formattedDocuments.aadharCards = [];
-        }
-        const aadharDoc = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name || 'Aadhaar Card',
-          status: doc.status
-        };
-        formattedDocuments.aadharCards.push(aadharDoc);
-        if (!formattedDocuments.aadharCard) {
-          formattedDocuments.aadharCard = aadharDoc;
-        }
-      } else if (doc.documentType === 'PAN') {
-        formattedDocuments.panCard = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          status: doc.status
-        };
-      } else if (doc.documentType === 'CHEQUE') {
-        formattedDocuments.cancelledCheque = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          status: doc.status
-        };
-      } else if (doc.documentType === 'GROUNDWATER_REG') {
-        formattedDocuments.groundwaterRegDetails = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          status: doc.status
-        };
-      } else if (doc.documentType === 'CERTIFICATE') {
-        if (!formattedDocuments.certificates) {
-          formattedDocuments.certificates = [];
-        }
-        formattedDocuments.certificates.push({
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name || doc.certificateName,
-          status: doc.status
-        });
-      } else if (doc.documentType === 'TRAINING_CERTIFICATE') {
-        if (!formattedDocuments.trainingCertificates) {
-          formattedDocuments.trainingCertificates = [];
-        }
-        formattedDocuments.trainingCertificates.push({
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name || doc.certificateName,
-          status: doc.status
-        });
-      } else if (doc.documentType === 'EQUIPMENT_PHOTO') {
-        formattedDocuments.equipmentPhoto = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name,
-          status: doc.status
-        };
-      } else if (doc.documentType === 'SAMPLE_REPORT') {
-        formattedDocuments.sampleReport = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name,
-          status: doc.status
-        };
-      } else if (doc.documentType === 'PROFESSIONAL_MEMBERSHIP') {
-        formattedDocuments.professionalMembership = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name,
-          status: doc.status
-        };
-      } else if (doc.documentType === 'REGISTRATION_CERTIFICATE') {
-        formattedDocuments.registrationCertificate = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name,
-          status: doc.status
-        };
-      }
-    });
+    const formattedDocuments = formatVendorDocuments(documents, vendor);
 
-    // Check embedded documents on vendor model (for legacy / signup fallback)
-    if (vendor.documents && typeof vendor.documents === 'object') {
-      ['profilePicture', 'aadharCard', 'panCard', 'cancelledCheque', 'groundwaterRegDetails', 'certificates', 'trainingCertificates', 'equipmentPhoto', 'sampleReport', 'professionalMembership', 'registrationCertificate'].forEach(k => {
-        if (!formattedDocuments[k] && vendor.documents[k]) {
-          formattedDocuments[k] = vendor.documents[k];
-        }
-      });
-    }
-
-    // Top-level field fallbacks on vendor document
-    if (!formattedDocuments.aadharCard && vendor.aadharCard) {
-      formattedDocuments.aadharCard = typeof vendor.aadharCard === 'string' ? { url: vendor.aadharCard } : vendor.aadharCard;
-    }
-    if (!formattedDocuments.panCard && vendor.panCard) {
-      formattedDocuments.panCard = typeof vendor.panCard === 'string' ? { url: vendor.panCard } : vendor.panCard;
-    }
-    if (!formattedDocuments.cancelledCheque && vendor.cancelledCheque) {
-      formattedDocuments.cancelledCheque = typeof vendor.cancelledCheque === 'string' ? { url: vendor.cancelledCheque } : vendor.cancelledCheque;
-    }
-    if (!formattedDocuments.groundwaterRegDetails && vendor.groundwaterRegDetails) {
-      formattedDocuments.groundwaterRegDetails = typeof vendor.groundwaterRegDetails === 'string' ? { url: vendor.groundwaterRegDetails } : vendor.groundwaterRegDetails;
-    }
-
-    // Add bankDetails and documents to vendor object
+    // Add bankDetails, documents, and profileCompletion to vendor object
     vendor.bankDetails = bankDetails || null;
     vendor.documents = formattedDocuments;
     vendor.documentsList = documents || [];
+    vendor.profileCompletion = computeVendorProfileCompletion(vendor, bankDetails, documents, {
+      hasActiveCities: activeCitiesCount > 0,
+      optionalFields
+    });
 
     res.json({
       success: true,
@@ -460,9 +336,9 @@ const approveVendor = async (req, res) => {
       }
     );
 
-    // Approve all pending documents
+    // Approve all active pending documents
     await VendorDocument.updateMany(
-      { vendor: vendor._id, status: 'PENDING' },
+      { vendor: vendor._id, status: 'PENDING', isActive: { $ne: false } },
       {
         status: 'APPROVED',
         approvedBy: adminId,

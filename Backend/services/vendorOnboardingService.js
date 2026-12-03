@@ -232,9 +232,96 @@ async function getVendorCompletionSummary(vendorId) {
   });
 }
 
+/**
+ * Formats VendorDocument rows (+ legacy embedded fallbacks) into vendor.documents
+ * preserving singular fields and plural arrays for multi-document uploads.
+ */
+function formatVendorDocuments(documents = [], vendor = {}) {
+  const formatted = {};
+  const listKeyMap = {
+    AADHAR: { listKey: 'aadharCards', singleKey: 'aadharCard', fallbackName: 'Aadhaar Card' },
+    PAN: { listKey: 'panCards', singleKey: 'panCard', fallbackName: 'PAN Card' },
+    CHEQUE: { listKey: null, singleKey: 'cancelledCheque' },
+    GROUNDWATER_REG: { listKey: 'groundwaterRegDocs', singleKey: 'groundwaterRegDetails', fallbackName: 'Groundwater Reg.' },
+    CERTIFICATE: { listKey: 'certificates', singleKey: null },
+    TRAINING_CERTIFICATE: { listKey: 'trainingCertificates', singleKey: null },
+    EQUIPMENT_PHOTO: { listKey: 'equipmentPhotos', singleKey: 'equipmentPhoto' },
+    SAMPLE_REPORT: { listKey: 'sampleReports', singleKey: 'sampleReport' },
+    PROFESSIONAL_MEMBERSHIP: { listKey: 'professionalMemberships', singleKey: 'professionalMembership' },
+    REGISTRATION_CERTIFICATE: { listKey: 'registrationCertificates', singleKey: 'registrationCertificate' }
+  };
+
+  (Array.isArray(documents) ? documents : []).forEach((doc) => {
+    if (!doc) return;
+    if (doc.documentType === 'PROFILE_PICTURE') {
+      formatted.profilePicture = {
+        _id: doc._id,
+        url: doc.url,
+        publicId: doc.publicId,
+        uploadedAt: doc.uploadedAt,
+        status: doc.status
+      };
+      return;
+    }
+    const cfg = listKeyMap[doc.documentType];
+    if (!cfg) return;
+    const entry = {
+      _id: doc._id,
+      url: doc.url,
+      publicId: doc.publicId,
+      uploadedAt: doc.uploadedAt,
+      name: doc.name || doc.certificateName || cfg.fallbackName || undefined,
+      status: doc.status
+    };
+    if (cfg.listKey) {
+      if (!formatted[cfg.listKey]) formatted[cfg.listKey] = [];
+      formatted[cfg.listKey].push(entry);
+    }
+    if (cfg.singleKey && !formatted[cfg.singleKey]) {
+      formatted[cfg.singleKey] = entry;
+    }
+  });
+
+  if (vendor?.documents && typeof vendor.documents === 'object') {
+    ['profilePicture', 'aadharCard', 'aadharCards', 'panCard', 'panCards', 'cancelledCheque', 'groundwaterRegDetails', 'groundwaterRegDocs', 'certificates', 'trainingCertificates', 'equipmentPhoto', 'equipmentPhotos', 'sampleReport', 'sampleReports', 'professionalMembership', 'professionalMemberships', 'registrationCertificate', 'registrationCertificates'].forEach((k) => {
+      if (!formatted[k] && vendor.documents[k]) {
+        formatted[k] = vendor.documents[k];
+      }
+    });
+  }
+
+  if (!formatted.aadharCard && vendor?.aadharCard) {
+    formatted.aadharCard = typeof vendor.aadharCard === 'string' ? { url: vendor.aadharCard } : vendor.aadharCard;
+  }
+  if (!formatted.aadharCards?.length && formatted.aadharCard) {
+    formatted.aadharCards = [formatted.aadharCard];
+  }
+  if (!formatted.panCard && vendor?.panCard) {
+    formatted.panCard = typeof vendor.panCard === 'string' ? { url: vendor.panCard } : vendor.panCard;
+  }
+  if (!formatted.panCards?.length && formatted.panCard) {
+    formatted.panCards = [formatted.panCard];
+  }
+  if (!formatted.cancelledCheque && vendor?.cancelledCheque) {
+    formatted.cancelledCheque = typeof vendor.cancelledCheque === 'string' ? { url: vendor.cancelledCheque } : vendor.cancelledCheque;
+  }
+  if (!formatted.groundwaterRegDetails && vendor?.groundwaterRegDetails) {
+    formatted.groundwaterRegDetails = typeof vendor.groundwaterRegDetails === 'string' ? { url: vendor.groundwaterRegDetails } : vendor.groundwaterRegDetails;
+  }
+  if (!formatted.groundwaterRegDocs?.length && formatted.groundwaterRegDetails) {
+    formatted.groundwaterRegDocs = [formatted.groundwaterRegDetails];
+  }
+  if (!formatted.equipmentPhotos?.length && formatted.equipmentPhoto) {
+    formatted.equipmentPhotos = [formatted.equipmentPhoto];
+  }
+
+  return formatted;
+}
+
 module.exports = {
   computeVendorProfileCompletion,
   getVendorCompletionSummary,
   getOptionalExpertFields,
-  hasVendorAcceptedBooking
+  hasVendorAcceptedBooking,
+  formatVendorDocuments
 };

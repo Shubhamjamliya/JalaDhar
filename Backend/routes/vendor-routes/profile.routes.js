@@ -7,6 +7,7 @@ const {
   updateProfile,
   uploadProfilePicture,
   uploadKycDocument,
+  deleteKycDocument,
   uploadGalleryImages,
   deleteGalleryImage,
   getPaymentStatus,
@@ -74,6 +75,7 @@ router.post('/profile/picture', authenticate, isVendor, upload.single('image'), 
 
 // Upload/re-upload KYC document (supports image and PDF)
 router.post('/documents', authenticate, isVendor, uploadDocument.single('document'), uploadKycDocument);
+router.delete('/documents/:documentId', authenticate, isVendor, deleteKycDocument);
 
 // Gallery management
 router.post('/gallery', authenticate, isVendor, upload.array('images', 10), uploadGalleryImages);

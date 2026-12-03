@@ -5,42 +5,9 @@ const VendorDocument = require('../../models/VendorDocument');
 const City = require('../../models/City');
 const { validationResult } = require('express-validator');
 const { validateAccountNumber, validateIFSC } = require('../../utils/bankValidator');
-const { computeVendorProfileCompletion, getVendorCompletionSummary, getOptionalExpertFields, hasVendorAcceptedBooking } = require('../../services/vendorOnboardingService');
+const { computeVendorProfileCompletion, getVendorCompletionSummary, getOptionalExpertFields, hasVendorAcceptedBooking, formatVendorDocuments } = require('../../services/vendorOnboardingService');
 const { VENDOR_VERIFICATION_STATUS } = require('../../utils/constants');
-const cloudinary = require('cloudinary').v2;
-const { Readable } = require('stream');
-
-// Configure Cloudinary
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET
-});
-
-// Helper function to upload buffer to Cloudinary
-const uploadToCloudinary = (buffer, folder = 'vendor-documents') => {
-  return new Promise((resolve, reject) => {
-    const uploadStream = cloudinary.uploader.upload_stream(
-      { folder },
-      (error, result) => {
-        if (error) reject(error);
-        else resolve(result);
-      }
-    );
-    Readable.from(buffer).pipe(uploadStream);
-  });
-};
-
-// Helper function to delete from Cloudinary
-const deleteFromCloudinary = async (publicId) => {
-  try {
-    await cloudinary.uploader.destroy(publicId);
-    return true;
-  } catch (error) {
-    console.error('Error deleting from Cloudinary:', error);
-    return false;
-  }
-};
+const { uploadToCloudinary, deleteFromCloudinary } = require('../../services/cloudinaryService');
 
 /**
  * Get vendor profile
@@ -59,141 +26,17 @@ const getProfile = async (req, res) => {
       });
     }
 
-    // Get bank details and documents from separate collections
+    // Get active bank details and documents from separate collections
     let [bankDetails, documents] = await Promise.all([
       VendorBankDetails.findOne({ vendor: req.userId, isActive: { $ne: false } }).lean(),
       VendorDocument.find({ vendor: req.userId, isActive: { $ne: false } }).lean()
     ]);
 
-    if (!documents || documents.length === 0) {
-      documents = await VendorDocument.find({ vendor: req.userId }).lean();
-    }
-
-    if (!bankDetails) {
-      bankDetails = await VendorBankDetails.findOne({ vendor: req.userId }).lean();
-    }
     if (!bankDetails && vendor.bankDetails) {
       bankDetails = vendor.bankDetails;
     }
 
-    // Format documents similar to old structure for backward compatibility
-    const formattedDocuments = {};
-    (documents || []).forEach(doc => {
-      if (doc.documentType === 'PROFILE_PICTURE') {
-        formattedDocuments.profilePicture = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt
-        };
-      } else if (doc.documentType === 'AADHAR') {
-        if (!formattedDocuments.aadharCards) {
-          formattedDocuments.aadharCards = [];
-        }
-        const aadharDoc = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name || 'Aadhaar Card'
-        };
-        formattedDocuments.aadharCards.push(aadharDoc);
-        if (!formattedDocuments.aadharCard) {
-          formattedDocuments.aadharCard = aadharDoc;
-        }
-      } else if (doc.documentType === 'PAN') {
-        formattedDocuments.panCard = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt
-        };
-      } else if (doc.documentType === 'CHEQUE') {
-        formattedDocuments.cancelledCheque = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt
-        };
-      } else if (doc.documentType === 'CERTIFICATE') {
-        if (!formattedDocuments.certificates) {
-          formattedDocuments.certificates = [];
-        }
-        formattedDocuments.certificates.push({
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name || doc.certificateName
-        });
-      } else if (doc.documentType === 'GROUNDWATER_REG') {
-        formattedDocuments.groundwaterRegDetails = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt
-        };
-      } else if (doc.documentType === 'TRAINING_CERTIFICATE') {
-        if (!formattedDocuments.trainingCertificates) {
-          formattedDocuments.trainingCertificates = [];
-        }
-        formattedDocuments.trainingCertificates.push({
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name || doc.certificateName
-        });
-      } else if (doc.documentType === 'EQUIPMENT_PHOTO') {
-        formattedDocuments.equipmentPhoto = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name,
-          status: doc.status
-        };
-      } else if (doc.documentType === 'SAMPLE_REPORT') {
-        formattedDocuments.sampleReport = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name,
-          status: doc.status
-        };
-      } else if (doc.documentType === 'PROFESSIONAL_MEMBERSHIP') {
-        formattedDocuments.professionalMembership = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name,
-          status: doc.status
-        };
-      } else if (doc.documentType === 'REGISTRATION_CERTIFICATE') {
-        formattedDocuments.registrationCertificate = {
-          url: doc.url,
-          publicId: doc.publicId,
-          uploadedAt: doc.uploadedAt,
-          name: doc.name,
-          status: doc.status
-        };
-      }
-    });
-
-    // Check embedded documents on vendor model (for legacy / signup fallback)
-    if (vendor.documents && typeof vendor.documents === 'object') {
-      ['profilePicture', 'aadharCard', 'panCard', 'cancelledCheque', 'groundwaterRegDetails', 'certificates', 'trainingCertificates', 'equipmentPhoto', 'sampleReport', 'professionalMembership', 'registrationCertificate'].forEach(k => {
-        if (!formattedDocuments[k] && vendor.documents[k]) {
-          formattedDocuments[k] = vendor.documents[k];
-        }
-      });
-    }
-
-    // Top-level field fallbacks on vendor document
-    if (!formattedDocuments.aadharCard && vendor.aadharCard) {
-      formattedDocuments.aadharCard = typeof vendor.aadharCard === 'string' ? { url: vendor.aadharCard } : vendor.aadharCard;
-    }
-    if (!formattedDocuments.panCard && vendor.panCard) {
-      formattedDocuments.panCard = typeof vendor.panCard === 'string' ? { url: vendor.panCard } : vendor.panCard;
-    }
-    if (!formattedDocuments.cancelledCheque && vendor.cancelledCheque) {
-      formattedDocuments.cancelledCheque = typeof vendor.cancelledCheque === 'string' ? { url: vendor.cancelledCheque } : vendor.cancelledCheque;
-    }
-    if (!formattedDocuments.groundwaterRegDetails && vendor.groundwaterRegDetails) {
-      formattedDocuments.groundwaterRegDetails = typeof vendor.groundwaterRegDetails === 'string' ? { url: vendor.groundwaterRegDetails } : vendor.groundwaterRegDetails;
-    }
+    const formattedDocuments = formatVendorDocuments(documents, vendor);
 
     // Add bankDetails and documents to vendor object
     vendor.bankDetails = bankDetails || null;
@@ -754,27 +597,15 @@ const uploadProfilePicture = async (req, res) => {
       });
     }
 
-    // Find existing profile picture document
-    const existingProfilePic = await VendorDocument.findOne({
+    // Find existing active profile picture document(s) before uploading
+    const existingProfilePics = await VendorDocument.find({
       vendor: req.userId,
       documentType: 'PROFILE_PICTURE',
-      isActive: true
-    });
+      isActive: { $ne: false }
+    }).sort({ uploadedAt: -1 });
+    const latestExistingPic = existingProfilePics[0] || null;
 
-    // Delete old profile picture from Cloudinary if exists and mark inactive
-    if (existingProfilePic) {
-      if (existingProfilePic.publicId) {
-        try {
-          await deleteFromCloudinary(existingProfilePic.publicId);
-        } catch (delErr) {
-          console.warn('Could not delete old profile picture from Cloudinary:', delErr.message);
-        }
-      }
-      existingProfilePic.isActive = false;
-      await existingProfilePic.save();
-    }
-
-    // Upload new profile picture
+    // Upload new profile picture first so failed uploads never orphan/delete existing photo
     const result = await uploadToCloudinary(req.file.buffer, 'vendor-documents/profile');
 
     // Create new profile picture document
@@ -784,9 +615,25 @@ const uploadProfilePicture = async (req, res) => {
       url: result.secure_url,
       publicId: result.public_id,
       uploadedAt: new Date(),
-      status: existingProfilePic?.status || 'PENDING', // Keep previous status if exists
-      version: existingProfilePic ? existingProfilePic.version + 1 : 1
+      status: latestExistingPic?.status || 'PENDING', // Keep previous status if exists
+      version: latestExistingPic ? (latestExistingPic.version || 1) + 1 : 1
     });
+
+    if (existingProfilePics.length > 0) {
+      await VendorDocument.updateMany(
+        { _id: { $in: existingProfilePics.map((d) => d._id) } },
+        { $set: { isActive: false } }
+      );
+      for (const oldPic of existingProfilePics) {
+        if (oldPic.publicId) {
+          try {
+            await deleteFromCloudinary(oldPic.publicId);
+          } catch (delErr) {
+            console.warn('Could not delete old profile picture from Cloudinary:', delErr.message);
+          }
+        }
+      }
+    }
 
     vendor.profilePicture = profilePictureDoc.url;
     await vendor.save();
@@ -1125,28 +972,27 @@ const uploadKycDocument = async (req, res) => {
       REGISTRATION_CERTIFICATE: 'vendor-documents/registrations'
     };
 
-    const existingDoc = await VendorDocument.findOne({
+    const replaceDocId = req.body.replaceDocId ? String(req.body.replaceDocId).trim() : null;
+    const shouldReplaceSingle = rawType === 'PROFILE_PICTURE' || req.body.replace === 'true' || Boolean(replaceDocId);
+
+    const existingDocs = await VendorDocument.find({
       vendor: req.userId,
       documentType: rawType,
-      isActive: true
-    });
+      isActive: { $ne: false }
+    }).sort({ uploadedAt: -1 });
 
-    if (existingDoc && existingDoc.publicId && rawType !== 'CERTIFICATE' && rawType !== 'TRAINING_CERTIFICATE' && rawType !== 'AADHAR') {
-      try {
-        const resType = existingDoc.url?.toLowerCase().includes('.pdf') ? 'raw' : 'image';
-        await deleteFromCloudinary(existingDoc.publicId, { resource_type: resType });
-      } catch (delErr) {
-        console.warn('Could not delete previous KYC document from Cloudinary:', delErr.message);
-      }
-      existingDoc.isActive = false;
-      await existingDoc.save();
-    }
-
+    // Upload first so a failed upload never deletes an existing valid document
     const result = await uploadToCloudinary(
       req.file.buffer,
       folderMap[rawType] || 'vendor-documents',
       { resource_type: 'auto' }
     );
+
+    const docsToDeactivate = rawType === 'PROFILE_PICTURE'
+      ? existingDocs
+      : shouldReplaceSingle
+        ? (replaceDocId ? existingDocs.filter((d) => String(d._id) === replaceDocId) : existingDocs.slice(0, 1))
+        : [];
 
     const newDoc = await VendorDocument.create({
       vendor: req.userId,
@@ -1156,8 +1002,25 @@ const uploadKycDocument = async (req, res) => {
       name: req.body.name || req.file.originalname,
       uploadedAt: new Date(),
       status: 'PENDING',
-      version: existingDoc ? existingDoc.version + 1 : 1
+      version: existingDocs.length + 1
     });
+
+    if (docsToDeactivate.length > 0) {
+      await VendorDocument.updateMany(
+        { _id: { $in: docsToDeactivate.map((d) => d._id) } },
+        { $set: { isActive: false } }
+      );
+      for (const oldDoc of docsToDeactivate) {
+        if (oldDoc.publicId) {
+          try {
+            const resType = oldDoc.url?.toLowerCase().includes('.pdf') ? 'raw' : 'image';
+            await deleteFromCloudinary(oldDoc.publicId, { resource_type: resType });
+          } catch (delErr) {
+            console.warn('Could not delete previous KYC document from Cloudinary:', delErr.message);
+          }
+        }
+      }
+    }
 
     let vendorChanged = false;
     if (rawType === 'PROFILE_PICTURE') {
@@ -1184,6 +1047,70 @@ const uploadKycDocument = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to upload document',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * Delete a specific uploaded document by ID
+ * DELETE /api/vendors/documents/:documentId
+ */
+const deleteKycDocument = async (req, res) => {
+  try {
+    const { documentId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(documentId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid document ID'
+      });
+    }
+
+    const doc = await VendorDocument.findOne({
+      _id: documentId,
+      vendor: req.userId,
+      isActive: { $ne: false }
+    });
+
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Document not found'
+      });
+    }
+
+    if (doc.publicId) {
+      try {
+        const resType = doc.url?.toLowerCase().includes('.pdf') ? 'raw' : 'image';
+        await deleteFromCloudinary(doc.publicId, { resource_type: resType });
+      } catch (delErr) {
+        console.warn('Could not delete KYC document from Cloudinary:', delErr.message);
+      }
+    }
+
+    doc.isActive = false;
+    await doc.save();
+
+    if (doc.documentType === 'PROFILE_PICTURE') {
+      const nextPic = await VendorDocument.findOne({
+        vendor: req.userId,
+        documentType: 'PROFILE_PICTURE',
+        isActive: { $ne: false }
+      }).sort({ uploadedAt: -1 });
+      await Vendor.findByIdAndUpdate(req.userId, { $set: { profilePicture: nextPic?.url || null } });
+    }
+
+    const profileCompletion = await getVendorCompletionSummary(req.userId);
+    return res.json({
+      success: true,
+      message: 'Document removed successfully',
+      data: { profileCompletion }
+    });
+  } catch (error) {
+    console.error('Delete KYC document error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to remove document',
       error: error.message
     });
   }
@@ -1301,6 +1228,7 @@ module.exports = {
   updateProfile,
   uploadProfilePicture,
   uploadKycDocument,
+  deleteKycDocument,
   uploadGalleryImages,
   deleteGalleryImage,
   getPaymentStatus,

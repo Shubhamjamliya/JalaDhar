@@ -506,6 +506,88 @@ async function run() {
       'DELETE /api/admin/settings/policy/walta-pdf clears setting and removes stored file'
     );
 
+    // 11. Multi-Document Retrieval & Individual Delete API
+    const extraCert = await VendorDocument.create({
+      vendor: vendorId,
+      documentType: 'CERTIFICATE',
+      url: 'https://example.com/extra-cert.pdf',
+      publicId: 'test_extra_cert',
+      name: 'Hydrogeology Diploma.pdf',
+      status: 'PENDING'
+    });
+    const extraPan = await VendorDocument.create({
+      vendor: vendorId,
+      documentType: 'PAN',
+      url: 'https://example.com/pan-back.jpg',
+      publicId: 'test_pan_back',
+      name: 'PAN-Back.jpg',
+      status: 'PENDING'
+    });
+
+    const multiDocProfile = await request(app)
+      .get('/api/vendors/profile')
+      .set('Authorization', `Bearer ${vendorJwt}`);
+    check(
+      multiDocProfile.status === 200 &&
+      multiDocProfile.body.data.vendor.documents.certificates.length >= 2 &&
+      multiDocProfile.body.data.vendor.documents.panCards.length >= 2 &&
+      Boolean(multiDocProfile.body.data.vendor.documents.panCard?.url),
+      'GET /api/vendors/profile returns multi-document arrays alongside singular fallbacks'
+    );
+
+    const invalidDeleteRes = await request(app)
+      .delete('/api/vendors/documents/not-a-valid-id')
+      .set('Authorization', `Bearer ${vendorJwt}`);
+    check(invalidDeleteRes.status === 400, 'DELETE /api/vendors/documents/:documentId rejects invalid ObjectId with 400');
+
+    const deleteExtraRes = await request(app)
+      .delete(`/api/vendors/documents/${extraCert._id}`)
+      .set('Authorization', `Bearer ${vendorJwt}`);
+    const afterDeleteProfile = await request(app)
+      .get('/api/vendors/profile')
+      .set('Authorization', `Bearer ${vendorJwt}`);
+    check(
+      deleteExtraRes.status === 200 &&
+      afterDeleteProfile.body.data.vendor.documents.certificates.length === 1 &&
+      extraPan._id !== undefined,
+      'DELETE /api/vendors/documents/:documentId removes one uploaded document while preserving others'
+    );
+
+    // Ensure soft-deleted documents are NOT resurrected even when active count reaches 0
+    const tempNoDocVendor = await Vendor.create({
+      name: 'Temp Vendor',
+      email: 'tempnodoc@example.com',
+      phone: '9888877777',
+      verificationStatus: 'INCOMPLETE'
+    });
+    const tempJwt = generateAccessToken({ userId: tempNoDocVendor._id, role: 'VENDOR', email: tempNoDocVendor.email });
+    const tempDoc = await VendorDocument.create({
+      vendor: tempNoDocVendor._id,
+      documentType: 'CERTIFICATE',
+      url: 'https://example.com/temp-cert.pdf',
+      publicId: 'test_temp_cert',
+      status: 'PENDING'
+    });
+    await request(app).delete(`/api/vendors/documents/${tempDoc._id}`).set('Authorization', `Bearer ${tempJwt}`);
+    const tempAfterDelete = await request(app).get('/api/vendors/profile').set('Authorization', `Bearer ${tempJwt}`);
+    check(
+      tempAfterDelete.status === 200 &&
+      tempAfterDelete.body.data.vendor.documentsList.length === 0 &&
+      !tempAfterDelete.body.data.vendor.documents.certificates,
+      'Soft-deleted documents stay excluded when vendor has zero active documents'
+    );
+
+    const adminDetailRes = await request(app)
+      .get(`/api/admin/vendors/${vendorId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    check(
+      adminDetailRes.status === 200 &&
+      adminDetailRes.body.data.vendor.documents.panCards.length >= 2 &&
+      adminDetailRes.body.data.vendor.documents.certificates.length === 1 &&
+      Boolean(adminDetailRes.body.data.vendor.profileCompletion?.steps),
+      'GET /api/admin/vendors/:vendorId returns multi-document arrays and profileCompletion consistently'
+    );
+
     console.log(`\nALL ${passed} INTEGRATION CHECKS PASSED!`);
   } finally {
     await mongoose.disconnect();
