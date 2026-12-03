@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
     IoCallOutline,
     IoGlobeOutline,
@@ -9,7 +9,7 @@ import { sendUserLoginOTP } from "../../../services/authApi";
 import { useToast } from "../../../hooks/useToast";
 import { useLanguage } from "../../../contexts/LanguageContext";
 import { useAuth } from "../../../contexts/AuthContext";
-import PolicyModal from "../../shared/components/PolicyModal";
+import AuthPolicyLinks from "../../shared/components/AuthPolicyLinks";
 
 import logo from "@/assets/AppLogo.png";
 
@@ -210,25 +210,8 @@ export default function UserLogin() {
                         </button>
                     </form>
 
-                    {/* Terms & Privacy Notice */}
-                    <div className="mt-6 pt-4 border-t border-slate-100 text-center">
-                        <p className="text-xs text-slate-500 font-medium leading-relaxed">
-                            By continuing, you agree to our{" "}
-                            <Link
-                                to="/user/terms-and-conditions"
-                                className="font-bold text-[#0A84FF] hover:underline cursor-pointer"
-                            >
-                                Terms & Conditions
-                            </Link>
-                            {" "}and{" "}
-                            <Link
-                                to="/user/privacy-policy"
-                                className="font-bold text-[#0A84FF] hover:underline cursor-pointer"
-                            >
-                                Privacy Policy
-                            </Link>.
-                        </p>
-                    </div>
+                    {/* Terms, Privacy, WALTA Act & Platform Policies */}
+                    <AuthPolicyLinks />
                 </main>
             </div>
         </div>

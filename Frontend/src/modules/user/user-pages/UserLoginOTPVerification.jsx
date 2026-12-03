@@ -14,6 +14,7 @@ import { useLanguage } from "../../../contexts/LanguageContext";
 import { sendUserLoginOTP } from "../../../services/authApi";
 import { useToast } from "../../../hooks/useToast";
 import { handleApiError } from "../../../utils/toastHelper";
+import AuthPolicyLinks from "../../shared/components/AuthPolicyLinks";
 
 import logo from "@/assets/AppLogo.png";
 
@@ -501,6 +502,9 @@ export default function UserLoginOTPVerification() {
                             </div>
                         </form>
                     )}
+
+                    {/* Terms, Privacy, WALTA Act & Platform Policies */}
+                    <AuthPolicyLinks />
                 </main>
             </div>
         </div>

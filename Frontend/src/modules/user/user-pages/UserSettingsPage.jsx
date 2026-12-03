@@ -243,6 +243,20 @@ export default function UserSettingsPage() {
                             <span className="text-xs font-bold text-gray-800">Privacy Policy</span>
                             <IoChevronForwardOutline className="text-gray-400" />
                         </Link>
+                        <div
+                            onClick={() => setActivePolicy("cancellation")}
+                            className="p-4 bg-gray-50/80 hover:bg-gray-100 rounded-2xl border border-gray-100 flex items-center justify-between cursor-pointer transition-colors"
+                        >
+                            <span className="text-xs font-bold text-gray-800">Cancellation &amp; Refund Policy</span>
+                            <IoChevronForwardOutline className="text-gray-400" />
+                        </div>
+                        <Link
+                            to="/data-deletion"
+                            className="p-4 bg-gray-50/80 hover:bg-gray-100 rounded-2xl border border-gray-100 flex items-center justify-between cursor-pointer transition-colors"
+                        >
+                            <span className="text-xs font-bold text-gray-800">User Data Deletion</span>
+                            <IoChevronForwardOutline className="text-gray-400" />
+                        </Link>
                     </div>
                 </div>
             </div>

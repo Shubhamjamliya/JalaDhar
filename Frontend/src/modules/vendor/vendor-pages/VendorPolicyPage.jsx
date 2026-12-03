@@ -58,10 +58,9 @@ export default function VendorPolicyPage() {
         return "agreement"; // default to agreement
     };
 
-    const [activeTab, setActiveTab] = useState(getTabFromPath(location.pathname));
+    const activeTab = getTabFromPath(location.pathname);
 
     const handleTabChange = (tabKey) => {
-        setActiveTab(tabKey);
         navigate(`/vendor/${tabKey}`);
     };
 

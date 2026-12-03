@@ -9,18 +9,25 @@ import {
   IoDocumentTextOutline
 } from "react-icons/io5";
 import { getPublicSettings } from "../../../services/settingsApi";
+import { WALTA_TITLE, WALTA_DEFAULT } from "../../../utils/waltaDefault";
 
 const PolicyModal = ({ type, onClose, onAgree, loadingAction = false }) => {
   const [loading, setLoading] = useState(true);
   const [policyData, setPolicyData] = useState(null);
 
-  // Lock body scroll when modal is active
+    // Lock body scroll & handle Escape key when modal is active
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = 'unset';
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
     };
-  }, []);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow || 'unset';
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose]);
 
   useEffect(() => {
     const fetchPolicy = async () => {
@@ -38,6 +45,9 @@ const PolicyModal = ({ type, onClose, onAgree, loadingAction = false }) => {
           else if (type === 'terms') key = 'terms_of_service';
           else if (type === 'privacy') key = 'privacy_policy';
           else if (type === 'user_agreement' || type === 'agreement') key = 'user_agreement';
+          else if (type === 'expert_agreement') key = 'expert_agreement';
+          else if (type === 'walta') key = 'walta_policy';
+          else if (type === 'data_deletion' || type === 'deletion') key = 'data_deletion_policy';
           else if (type === 'checkout') key = 'checkout_policy';
 
           const policyItem = settings.find(s => s.key === key);
@@ -234,6 +244,47 @@ const PolicyModal = ({ type, onClose, onAgree, loadingAction = false }) => {
           ]
         }
       ]
+    },
+    walta: {
+      title: WALTA_TITLE,
+      icon: <IoDocumentTextOutline className="text-teal-600 text-2xl" />,
+      rawHtml: WALTA_DEFAULT,
+      sections: [
+        {
+          heading: "Statutory Groundwater Compliance",
+          points: [
+            "Jaladhaara provides general awareness on groundwater conservation, borewell regulations, and applicable laws including the Telangana Water, Land and Trees (WALTA) Act, 2002.",
+            "Survey information is for technical reference only and does not constitute legal advice, statutory approval, or drilling authorization.",
+            "Users and experts must comply with applicable state/local groundwater laws and obtain required government permissions before borewell drilling or groundwater extraction."
+          ]
+        }
+      ]
+    },
+    data_deletion: {
+      title: "User Data Deletion Policy",
+      icon: <IoShieldCheckmarkOutline className="text-rose-500 text-2xl" />,
+      sections: [
+        {
+          heading: "1. How to Request Account & Data Deletion",
+          points: [
+            "Send an email from your registered email or mention your registered mobile number to info@jaladhaaraapp.com with subject: Data Deletion Request.",
+            "Upon verification, profile details, GPS pins, uploaded media, and notification tokens are permanently deleted, subject to mandatory statutory financial audit retention."
+          ]
+        }
+      ]
+    },
+    expert_agreement: {
+      title: "Expert Service Agreement",
+      icon: <IoDocumentTextOutline className="text-blue-600 text-2xl" />,
+      sections: [
+        {
+          heading: "1. Professional Standards & Compliance",
+          points: [
+            "Registered experts act as independent hydrogeological consultants using calibrated instruments and objective field observations.",
+            "Experts must honor assigned bookings, protect customer confidentiality, avoid off-platform solicitation, and comply with applicable groundwater laws including the WALTA Act."
+          ]
+        }
+      ]
     }
   };
 
@@ -273,6 +324,8 @@ const PolicyModal = ({ type, onClose, onAgree, loadingAction = false }) => {
   };
 
   const displaySections = policyData ? parseHTMLToSections(policyData) : activePolicy.sections;
+  const rawProseHtml = policyData || activePolicy.rawHtml || null;
+  const hasStructuredPoints = displaySections.some((section) => section.points.length > 0);
 
   const modalContent = (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-fadeIn">
@@ -293,6 +346,14 @@ const PolicyModal = ({ type, onClose, onAgree, loadingAction = false }) => {
               </p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close policy modal"
+            className="p-2 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+          >
+            <IoClose className="text-xl" />
+          </button>
         </div>
 
         {/* Policy Content Area */}
@@ -302,6 +363,11 @@ const PolicyModal = ({ type, onClose, onAgree, loadingAction = false }) => {
               <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
               <span className="text-xs font-semibold">Loading document...</span>
             </div>
+          ) : rawProseHtml && !hasStructuredPoints ? (
+            <div
+              className="bg-gray-50/80 rounded-2xl p-4 border border-gray-100 text-xs text-gray-700 leading-relaxed space-y-2.5 break-words [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+              dangerouslySetInnerHTML={{ __html: rawProseHtml }}
+            />
           ) : (
             /* Professional Point-by-Point Sections */
             displaySections.map((section, idx) => (

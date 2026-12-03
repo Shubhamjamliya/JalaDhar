@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
     IoCallOutline,
     IoShieldCheckmarkOutline,
@@ -16,6 +16,7 @@ import { sendVendorLoginOTP } from "../../../services/vendorAuthApi";
 import { useToast } from "../../../hooks/useToast";
 import CustomDropdown from "../../shared/components/CustomDropdown";
 import { getStatesList, getDistrictsList, findStateForDistrict } from "../../../utils/indianStatesDistricts";
+import AuthPolicyLinks from "../../shared/components/AuthPolicyLinks";
 import logo from "@/assets/AppLogo.png";
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
@@ -497,24 +498,7 @@ export default function VendorLogin() {
                     )}
 
                     {/* Footer Policies */}
-                    <div className="mt-6 pt-4 border-t border-slate-100 text-center">
-                        <p className="text-xs text-slate-500 font-medium">
-                            By continuing, you agree to our{" "}
-                            <Link
-                                to="/terms-and-conditions"
-                                className="font-bold text-[#0A84FF] underline hover:text-blue-700 transition-colors cursor-pointer"
-                            >
-                                Terms &amp; Conditions
-                            </Link>
-                            {" "}and{" "}
-                            <Link
-                                to="/privacy-policy"
-                                className="font-bold text-[#0A84FF] underline hover:text-blue-700 transition-colors cursor-pointer"
-                            >
-                                Privacy Policy
-                            </Link>
-                        </p>
-                    </div>
+                    <AuthPolicyLinks role="vendor" />
                 </div>
             </div>
         </div>

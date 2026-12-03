@@ -28,6 +28,7 @@ import { useToast } from "../../../hooks/useToast";
 import PageContainer from "../../shared/components/PageContainer";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
 import CustomDropdown from "../../shared/components/CustomDropdown";
+import AuthPolicyLinks from "../../shared/components/AuthPolicyLinks";
 import MultipleStatesDropdown from "../../shared/components/MultipleStatesDropdown";
 import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
 import { getStatesList, getDistrictsList } from "../../../utils/indianStatesDistricts";
@@ -1380,7 +1381,7 @@ export default function VendorCompleteProfile() {
                                 { key: "certifyTrue", label: "I certify that all information and documents provided are accurate and genuine." },
                                 { key: "responsibility", label: "I take professional responsibility for groundwater survey reports submitted under my profile." },
                                 { key: "timeframe", label: "I agree to respond to assigned bookings within the 30-minute acceptance window." },
-                                { key: "agreement", label: "I accept the Jaladhaara Expert Terms, Privacy Policy, and Settlement Rules." }
+                                { key: "agreement", label: "I accept the Jaladhaara Expert Terms, Privacy Policy, WALTA Act Disclaimer, and Settlement Rules." }
                             ].map((item) => (
                                 <label key={item.key} className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
                                     <input
@@ -1392,6 +1393,7 @@ export default function VendorCompleteProfile() {
                                     <span>{item.label}</span>
                                 </label>
                             ))}
+                            <AuthPolicyLinks role="vendor" className="!mt-2 !pt-2 border-blue-100 text-left" />
                         </div>
 
                         <div className="flex flex-col sm:flex-row justify-between gap-2 pt-2">

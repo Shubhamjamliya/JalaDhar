@@ -391,6 +391,14 @@ function App() {
                                             </Suspense>
                                         }
                                     />
+                                    <Route
+                                        path="/user/walta-act"
+                                        element={
+                                            <Suspense fallback={<LoadingSpinner />}>
+                                                <WaltaPage />
+                                            </Suspense>
+                                        }
+                                    />
 
                                     <Route path="/notifications" element={<NotificationsRedirect />} />
                                     <Route path="/notification" element={<NotificationsRedirect />} />
