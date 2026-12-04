@@ -23,6 +23,7 @@ import { getStatesList, getDistrictsList } from "../../../utils/indianStatesDist
 import { useToast } from "../../../hooks/useToast";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
 import CustomDropdown from "../../shared/components/CustomDropdown";
+import ConfirmModal from "../../shared/components/ConfirmModal";
 
 const VENDOR_SEGMENTS = [
     { value: "INCOMPLETE", label: "Incomplete Profile (Leads)" },
@@ -87,6 +88,8 @@ const BUILTIN_STARTERS = [
     }
 ];
 
+const HISTORY_PAGE_SIZE = 10;
+
 export default function AdminCustomNotifications() {
     const [searchParams, setSearchParams] = useSearchParams();
     const toast = useToast();
@@ -123,22 +126,45 @@ export default function AdminCustomNotifications() {
     const [preview, setPreview] = useState(null);
     const [previewLoading, setPreviewLoading] = useState(false);
     const [sending, setSending] = useState(false);
+    const [confirmCount, setConfirmCount] = useState(null);
+    const [checking, setChecking] = useState(false);
 
     const [campaigns, setCampaigns] = useState([]);
     const [templates, setTemplates] = useState([]);
     const [loadingHistory, setLoadingHistory] = useState(true);
+    const [historyPagination, setHistoryPagination] = useState(null);
+    const [pageLoading, setPageLoading] = useState(false);
 
     const stateOptions = useMemo(() => getStatesList(), []);
     const cityOptions = useMemo(() => getDistrictsList(stateFilter), [stateFilter]);
+
+    const goToHistoryPage = async (page) => {
+        try {
+            setPageLoading(true);
+            const res = await getNotificationCampaigns({ page, limit: HISTORY_PAGE_SIZE });
+            if (res.success) {
+                setCampaigns(res.data?.campaigns || []);
+                setHistoryPagination(res.data?.pagination || null);
+            }
+        } catch (err) {
+            console.error("Failed to load campaign history:", err);
+            toast.showError("Could not load that page");
+        } finally {
+            setPageLoading(false);
+        }
+    };
 
     const loadHistoryAndTemplates = async () => {
         try {
             setLoadingHistory(true);
             const [campRes, tplRes] = await Promise.all([
-                getNotificationCampaigns({ limit: 20 }),
+                getNotificationCampaigns({ page: 1, limit: HISTORY_PAGE_SIZE }),
                 getNotificationTemplates()
             ]);
-            if (campRes.success) setCampaigns(campRes.data?.campaigns || []);
+            if (campRes.success) {
+                setCampaigns(campRes.data?.campaigns || []);
+                setHistoryPagination(campRes.data?.pagination || null);
+            }
             if (tplRes.success) setTemplates(tplRes.data?.templates || []);
         } catch (err) {
             console.error("Failed to load campaigns/templates:", err);
@@ -152,11 +178,14 @@ export default function AdminCustomNotifications() {
         (async () => {
             try {
                 const [campRes, tplRes] = await Promise.all([
-                    getNotificationCampaigns({ limit: 20 }),
+                    getNotificationCampaigns({ page: 1, limit: HISTORY_PAGE_SIZE }),
                     getNotificationTemplates()
                 ]);
                 if (!active) return;
-                if (campRes.success) setCampaigns(campRes.data?.campaigns || []);
+                if (campRes.success) {
+                    setCampaigns(campRes.data?.campaigns || []);
+                    setHistoryPagination(campRes.data?.pagination || null);
+                }
                 if (tplRes.success) setTemplates(tplRes.data?.templates || []);
             } catch (err) {
                 console.error("Failed to load campaigns/templates:", err);
@@ -230,7 +259,8 @@ export default function AdminCustomNotifications() {
         }
     };
 
-    const handleSend = async (e) => {
+    // Validate, then count the audience again so the confirmation is never stale
+    const handleReview = async (e) => {
         e?.preventDefault();
         if (!title.trim() || !body.trim()) {
             toast.showError("Please enter both a Title and Message");
@@ -241,6 +271,30 @@ export default function AdminCustomNotifications() {
             return;
         }
 
+        setChecking(true);
+        try {
+            const res = await previewAdminNotification({
+                targetRole,
+                vendorStatus,
+                userSegment,
+                state: stateFilter || null,
+                city: cityFilter || null,
+                specificRecipientIds: specificIds
+            });
+            if (!res.success || !res.data?.totalRecipients) {
+                toast.showError("No recipients match these filters");
+                return;
+            }
+            setConfirmCount(res.data);
+        } catch {
+            toast.showError("Could not check the recipient count. Please try again.");
+        } finally {
+            setChecking(false);
+        }
+    };
+
+    const handleSend = async () => {
+        setConfirmCount(null);
         setSending(true);
         const loadingToast = toast.showLoading(
             sendEmail
@@ -308,7 +362,7 @@ export default function AdminCustomNotifications() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Composer Form (2 columns) */}
                 <form
-                    onSubmit={handleSend}
+                    onSubmit={handleReview}
                     className="lg:col-span-2 bg-white rounded-3xl border border-gray-100 shadow-sm p-6 space-y-5"
                 >
                     {/* Quick Starters */}
@@ -593,7 +647,7 @@ export default function AdminCustomNotifications() {
                     <div className="pt-2 flex justify-end">
                         <button
                             type="submit"
-                            disabled={sending || (preview && preview.totalRecipients === 0)}
+                            disabled={sending || checking || (preview && preview.totalRecipients === 0)}
                             className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-sm font-extrabold shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <IoSendOutline />
@@ -607,6 +661,16 @@ export default function AdminCustomNotifications() {
                         </button>
                     </div>
                 </form>
+
+                <ConfirmModal
+                    isOpen={Boolean(confirmCount)}
+                    onClose={() => setConfirmCount(null)}
+                    onConfirm={handleSend}
+                    title="Send this notification?"
+                    message={`Recipients: ${confirmCount?.totalRecipients ?? 0}. In-app and push (${confirmCount?.reachablePushCount ?? 0} can receive push). ${sendEmail ? `Email: ${confirmCount?.reachableEmailCount ?? 0}.` : "Email is OFF."} This cannot be undone.`}
+                    confirmText="Send now"
+                    confirmColor="primary"
+                />
 
                 {/* Saved Templates Sidebar */}
                 <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 space-y-4 h-fit">
@@ -711,13 +775,18 @@ export default function AdminCustomNotifications() {
                                         </td>
                                         <td className="py-3 px-3 font-bold text-indigo-700">{c.stats?.pushSent ?? 0}</td>
                                         <td className="py-3 px-3 font-bold text-sky-700">
-                                            {c.sendEmail || (c.stats?.emailSent ?? 0) > 0 || (c.stats?.emailEligible ?? 0) > 0 ? (
-                                                <span title={`Eligible: ${c.stats?.emailEligible ?? 0}, Failed: ${c.stats?.emailFailed ?? 0}`}>
-                                                    {c.stats?.emailSent ?? 0}
-                                                    {(c.stats?.emailEligible ?? 0) > 0 ? `/${c.stats.emailEligible}` : ""}
-                                                </span>
+                                            {!(c.sendEmail || (c.stats?.emailSent ?? 0) > 0) ? (
+                                                <span className="text-gray-400 font-medium whitespace-nowrap">Not sent</span>
+                                            ) : (c.stats?.emailEligible ?? 0) === 0 && (c.stats?.emailSent ?? 0) === 0 ? (
+                                                <span className="text-amber-600 whitespace-nowrap">No email on file</span>
                                             ) : (
-                                                <span className="text-gray-300">—</span>
+                                                <span className="whitespace-nowrap">
+                                                    {c.stats?.emailSent ?? 0}
+                                                    {(c.stats?.emailEligible ?? 0) > 0 ? `/${c.stats.emailEligible}` : ""} sent
+                                                    {(c.stats?.emailFailed ?? 0) > 0 && (
+                                                        <span className="text-red-600">, {c.stats.emailFailed} failed</span>
+                                                    )}
+                                                </span>
                                             )}
                                         </td>
                                         <td className="py-3 pl-3 text-gray-500 whitespace-nowrap">
@@ -732,6 +801,32 @@ export default function AdminCustomNotifications() {
                                 ))}
                             </tbody>
                         </table>
+                    </div>
+                )}
+
+                {!loadingHistory && historyPagination?.totalPages > 1 && (
+                    <div className="flex items-center justify-between gap-3 pt-3 border-t border-gray-100">
+                        <p className="text-xs text-gray-500">
+                            Page {historyPagination.currentPage} of {historyPagination.totalPages} ({historyPagination.total} campaigns)
+                        </p>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => goToHistoryPage(historyPagination.currentPage - 1)}
+                                disabled={pageLoading || historyPagination.currentPage <= 1}
+                                className="px-3 py-1.5 text-xs font-bold rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                            >
+                                Previous
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => goToHistoryPage(historyPagination.currentPage + 1)}
+                                disabled={pageLoading || historyPagination.currentPage >= historyPagination.totalPages}
+                                className="px-3 py-1.5 text-xs font-bold rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                            >
+                                Next
+                            </button>
+                        </div>
                     </div>
                 )}
             </div>
