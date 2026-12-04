@@ -17,6 +17,7 @@ const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
 // Stub outbound email, SMS, and Firebase push side effects in isolated test environment
+const customNotificationEmailCalls = [];
 const emailServicePath = require.resolve('../../services/emailService');
 require.cache[emailServicePath] = {
   id: emailServicePath,
@@ -26,7 +27,11 @@ require.cache[emailServicePath] = {
     sendOTPEmail: async () => ({ success: true }),
     sendWelcomeEmail: async () => ({ success: true }),
     sendVendorApprovalEmail: async () => ({ success: true }),
-    sendVendorRejectionEmail: async () => ({ success: true })
+    sendVendorRejectionEmail: async () => ({ success: true }),
+    sendAdminCustomNotificationEmail: async (payload) => {
+      customNotificationEmailCalls.push(payload);
+      return { success: true, messageId: `mock-msg-${customNotificationEmailCalls.length}` };
+    }
   }
 };
 
@@ -396,6 +401,66 @@ async function run() {
       .set('Authorization', `Bearer ${adminToken}`);
     check(campaignsRes.body.data.campaigns.length === 2, 'Campaign history lists both dispatched campaigns');
     check(templatesRes.body.data.templates.length === 1, 'Saved Admin template is listed for reuse');
+    check(customNotificationEmailCalls.length === 0, 'Email is NOT dispatched when sendEmail defaults to false');
+
+    // Dual-channel (Push + In-App + Email) Admin notification campaign & preview email reach
+    const previewNoEmailRes = await request(app)
+      .post('/api/admin/notifications/preview')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ targetRole: 'VENDOR', vendorStatus: 'INCOMPLETE' });
+    check(
+      previewNoEmailRes.status === 200 && previewNoEmailRes.body.data.reachableEmailCount === 0,
+      'Admin preview returns reachableEmailCount=0 when targeted experts lack email'
+    );
+
+    await Vendor.updateOne(
+      { _id: incompleteVendor._id },
+      { $set: { email: 'suresh.incomplete@example.com' } }
+    );
+
+    const previewDualRes = await request(app)
+      .post('/api/admin/notifications/preview')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ targetRole: 'VENDOR', vendorStatus: 'INCOMPLETE' });
+    check(
+      previewDualRes.status === 200 &&
+      typeof previewDualRes.body.data.reachableEmailCount === 'number' &&
+      previewDualRes.body.data.reachableEmailCount === 1,
+      'Admin preview reports reachableEmailCount for targets with valid email'
+    );
+
+    const sendDualRes = await request(app)
+      .post('/api/admin/notifications/send')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        targetRole: 'VENDOR',
+        type: 'ADMIN_ANNOUNCEMENT',
+        title: 'Important Policy Update for {{name}}',
+        body: 'Hi {{name}}, please review the updated guidelines in {{city}}.',
+        actionUrl: '/vendor/profile',
+        sendEmail: true,
+        filters: { vendorStatus: 'INCOMPLETE' },
+        saveAsTemplate: true,
+        templateName: 'Policy Email + Push Broadcast'
+      });
+    check(
+      sendDualRes.status === 201 &&
+      sendDualRes.body.data.campaign.sendEmail === true &&
+      sendDualRes.body.data.stats.emailEligible === 1 &&
+      sendDualRes.body.data.stats.emailSent === 1 &&
+      sendDualRes.body.data.stats.emailFailed === 0 &&
+      customNotificationEmailCalls.length === 1 &&
+      customNotificationEmailCalls[0].title.includes('Suresh Incomplete') &&
+      customNotificationEmailCalls[0].body.includes('Suresh Incomplete') &&
+      customNotificationEmailCalls[0].actionUrl === '/vendor/profile',
+      'Admin notification with sendEmail=true sends personalized email alongside Push & In-App'
+    );
+
+    const dualTemplatesRes = await request(app)
+      .get('/api/admin/notifications/templates')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const savedDualTpl = dualTemplatesRes.body.data.templates.find((t) => t.templateName === 'Policy Email + Push Broadcast');
+    check(savedDualTpl && savedDualTpl.sendEmail === true, 'Saved Admin template preserves sendEmail=true preference');
 
     // 9. Wallet activation gate: hasAcceptedBooking is false until expert accepts a booking
     const profileBeforeAccept = await request(app)

@@ -9,7 +9,8 @@ import {
     IoEyeOutline,
     IoTimeOutline,
     IoCheckmarkCircleOutline,
-    IoSparklesOutline
+    IoSparklesOutline,
+    IoMailOutline
 } from "react-icons/io5";
 import {
     previewAdminNotification,
@@ -116,6 +117,7 @@ export default function AdminCustomNotifications() {
 
     const [saveAsTemplate, setSaveAsTemplate] = useState(false);
     const [templateName, setTemplateName] = useState("");
+    const [sendEmail, setSendEmail] = useState(false);
 
     const [preview, setPreview] = useState(null);
     const [previewLoading, setPreviewLoading] = useState(false);
@@ -212,6 +214,7 @@ export default function AdminCustomNotifications() {
         setTitle(tpl.title || "");
         setBody(tpl.body || "");
         setActionUrl(tpl.actionUrl || "/vendor/dashboard");
+        setSendEmail(Boolean(tpl.sendEmail));
     };
 
     const handleDeleteTemplate = async (id) => {
@@ -238,13 +241,18 @@ export default function AdminCustomNotifications() {
         }
 
         setSending(true);
-        const loadingToast = toast.showLoading("Sending Push & In-App notifications...");
+        const loadingToast = toast.showLoading(
+            sendEmail
+                ? "Sending Push, In-App & Email notifications..."
+                : "Sending Push & In-App notifications..."
+        );
         try {
             const res = await sendAdminNotification({
                 title: title.trim(),
                 body: body.trim(),
                 type,
                 actionUrl: actionUrl || null,
+                sendEmail,
                 targetRole,
                 filters: {
                     vendorStatus,
@@ -463,6 +471,8 @@ export default function AdminCustomNotifications() {
                                         {targetRole === "BOTH" && ` (${preview.vendorCount} Experts, ${preview.userCount} Farmers)`}
                                         {" • "}
                                         <span className="text-emerald-700">{preview.reachablePushCount}</span> reachable via Push
+                                        {" • "}
+                                        <span className="text-sky-700">{preview.reachableEmailCount ?? 0}</span> reachable via Email
                                     </span>
                                 ) : (
                                     <span>Select filters to preview audience</span>
@@ -551,6 +561,23 @@ export default function AdminCustomNotifications() {
                             />
                         </div>
 
+                        <div className="rounded-2xl border border-sky-100 bg-sky-50/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <label className="inline-flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={sendEmail}
+                                    onChange={(e) => setSendEmail(e.target.checked)}
+                                />
+                                <IoMailOutline className="text-sky-600 text-base shrink-0" />
+                                <span>Also send Email to recipients with an email on file</span>
+                            </label>
+                            {preview && (
+                                <span className="text-[11px] font-bold text-sky-700">
+                                    {preview.reachableEmailCount ?? 0} email(s)
+                                </span>
+                            )}
+                        </div>
+
                         <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
                             <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
                                 <input
@@ -579,7 +606,13 @@ export default function AdminCustomNotifications() {
                             className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-sm font-extrabold shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <IoSendOutline />
-                            <span>{sending ? "Sending..." : "Send Push & In-App Notification"}</span>
+                            <span>
+                                {sending
+                                    ? "Sending..."
+                                    : sendEmail
+                                        ? "Send Push, In-App & Email"
+                                        : "Send Push & In-App Notification"}
+                            </span>
                         </button>
                     </div>
                 </form>
@@ -660,6 +693,7 @@ export default function AdminCustomNotifications() {
                                     <th className="py-3 px-3">Targeted</th>
                                     <th className="py-3 px-3">In-App</th>
                                     <th className="py-3 px-3">Push Sent</th>
+                                    <th className="py-3 px-3">Email Sent</th>
                                     <th className="py-3 pl-3">Sent At</th>
                                 </tr>
                             </thead>
@@ -685,6 +719,16 @@ export default function AdminCustomNotifications() {
                                             </span>
                                         </td>
                                         <td className="py-3 px-3 font-bold text-indigo-700">{c.stats?.pushSent ?? 0}</td>
+                                        <td className="py-3 px-3 font-bold text-sky-700">
+                                            {c.sendEmail || (c.stats?.emailSent ?? 0) > 0 || (c.stats?.emailEligible ?? 0) > 0 ? (
+                                                <span title={`Eligible: ${c.stats?.emailEligible ?? 0}, Failed: ${c.stats?.emailFailed ?? 0}`}>
+                                                    {c.stats?.emailSent ?? 0}
+                                                    {(c.stats?.emailEligible ?? 0) > 0 ? `/${c.stats.emailEligible}` : ""}
+                                                </span>
+                                            ) : (
+                                                <span className="text-gray-300">—</span>
+                                            )}
+                                        </td>
                                         <td className="py-3 pl-3 text-gray-500 whitespace-nowrap">
                                             {new Date(c.createdAt).toLocaleString("en-IN", {
                                                 day: "numeric",

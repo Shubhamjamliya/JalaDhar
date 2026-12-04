@@ -23,6 +23,10 @@ const notificationCampaignSchema = new mongoose.Schema({
     trim: true,
     default: null
   },
+  sendEmail: {
+    type: Boolean,
+    default: false
+  },
   targetRole: {
     type: String,
     enum: ['VENDOR', 'USER', 'BOTH'],
@@ -60,7 +64,10 @@ const notificationCampaignSchema = new mongoose.Schema({
     inAppCreated: { type: Number, default: 0 },
     pushTokensCount: { type: Number, default: 0 },
     pushSent: { type: Number, default: 0 },
-    pushFailed: { type: Number, default: 0 }
+    pushFailed: { type: Number, default: 0 },
+    emailEligible: { type: Number, default: 0 },
+    emailSent: { type: Number, default: 0 },
+    emailFailed: { type: Number, default: 0 }
   },
   status: {
     type: String,

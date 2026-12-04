@@ -7,6 +7,27 @@ const FCMToken = require('../models/FCMToken');
 const NotificationCampaign = require('../models/NotificationCampaign');
 const { sendPushNotification } = require('./firebaseAdmin');
 const { getRoomName } = require('./notificationService');
+const { sendAdminCustomNotificationEmail } = require('./emailService');
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const normalizeValidEmail = (email) => {
+  if (!email || typeof email !== 'string') return null;
+  const trimmed = email.trim().toLowerCase();
+  return EMAIL_PATTERN.test(trimmed) ? trimmed : null;
+};
+
+const collectUniqueEmailTargets = (allTargets) => {
+  const seen = new Set();
+  const list = [];
+  for (const entry of allTargets) {
+    const email = normalizeValidEmail(entry?.doc?.email);
+    if (!email || seen.has(email)) continue;
+    seen.add(email);
+    list.push({ ...entry, email });
+  }
+  return list;
+};
 
 const escapeRegex = (val) => String(val).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -81,7 +102,7 @@ async function resolveTargetRecipients({
     }
 
     vendors = await Vendor.find(vQuery)
-      .select('_id name district state address.city address.state verificationStatus')
+      .select('_id name email district state address.city address.state verificationStatus')
       .lean();
   }
 
@@ -118,7 +139,7 @@ async function resolveTargetRecipients({
     }
 
     users = await User.find(uQuery)
-      .select('_id name address.city address.state')
+      .select('_id name email address.city address.state')
       .lean();
   }
 
@@ -142,11 +163,17 @@ async function previewCampaignAudience(filters) {
       : []
   ]);
 
+  const uniqueEmails = collectUniqueEmailTargets([
+    ...vendors.map((doc) => ({ doc, model: 'Vendor' })),
+    ...users.map((doc) => ({ doc, model: 'User' }))
+  ]);
+
   return {
     vendorCount: vendors.length,
     userCount: users.length,
     totalRecipients: vendors.length + users.length,
-    reachablePushCount: vendorPushUsers.length + userPushUsers.length
+    reachablePushCount: vendorPushUsers.length + userPushUsers.length,
+    reachableEmailCount: uniqueEmails.length
   };
 }
 
@@ -158,6 +185,7 @@ async function dispatchAdminNotificationCampaign({
   body,
   type = 'ADMIN_ANNOUNCEMENT',
   actionUrl = null,
+  sendEmail = false,
   targetRole = 'VENDOR',
   filters = {},
   saveAsTemplate = false,
@@ -179,6 +207,7 @@ async function dispatchAdminNotificationCampaign({
     body: String(body).trim(),
     type,
     actionUrl: actionUrl ? String(actionUrl).trim() : null,
+    sendEmail: Boolean(sendEmail),
     targetRole,
     filters: {
       vendorStatus: filters.vendorStatus || 'ALL',
@@ -202,6 +231,7 @@ async function dispatchAdminNotificationCampaign({
       body: String(body).trim(),
       type,
       actionUrl: actionUrl ? String(actionUrl).trim() : null,
+      sendEmail: Boolean(sendEmail),
       targetRole,
       filters: campaign.filters,
       status: 'TEMPLATE',
@@ -366,6 +396,38 @@ async function dispatchAdminNotificationCampaign({
     await FCMToken.removeInvalidTokens([...new Set(invalidTokensAll)]);
   }
 
+  let emailEligible = 0;
+  let emailSent = 0;
+  let emailFailed = 0;
+
+  if (sendEmail) {
+    const emailTargets = collectUniqueEmailTargets(allTargets);
+    emailEligible = emailTargets.length;
+    for (let i = 0; i < emailTargets.length; i += 10) {
+      const batch = emailTargets.slice(i, i + 10);
+      const settled = await Promise.allSettled(
+        batch.map((entry) => {
+          const link = actionUrl || (entry.model === 'Vendor' ? '/vendor/dashboard' : '/user/dashboard');
+          return sendAdminCustomNotificationEmail({
+            email: entry.email,
+            name: entry.doc?.name || 'Partner',
+            title: renderTemplateText(title, entry.doc),
+            body: renderTemplateText(body, entry.doc),
+            type,
+            actionUrl: link
+          });
+        })
+      );
+      settled.forEach((outcome) => {
+        if (outcome.status === 'fulfilled' && outcome.value?.success !== false) {
+          emailSent += 1;
+        } else {
+          emailFailed += 1;
+        }
+      });
+    }
+  }
+
   // Update onboarding reminder metadata for INCOMPLETE vendors when applicable
   if (type === 'ONBOARDING_REMINDER' && vendorIds.length > 0) {
     await Vendor.updateMany(
@@ -384,9 +446,12 @@ async function dispatchAdminNotificationCampaign({
     inAppCreated,
     pushTokensCount: fcmDocs.length,
     pushSent,
-    pushFailed
+    pushFailed,
+    emailEligible,
+    emailSent,
+    emailFailed
   };
-  campaign.status = pushFailed > 0 && pushSent === 0 && inAppCreated === 0 ? 'FAILED' : 'SENT';
+  campaign.status = pushFailed > 0 && pushSent === 0 && inAppCreated === 0 && emailSent === 0 ? 'FAILED' : 'SENT';
   await campaign.save();
 
   return { campaign, stats: campaign.stats };

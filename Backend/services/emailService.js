@@ -838,6 +838,104 @@ const sendContactInquiryAdminEmail = async ({ inquiry }) => {
   return results;
 };
 
+const escapeEmailHtml = (value = '') =>
+  String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const resolveNotificationActionHref = (actionUrl, frontendUrl) => {
+  if (!actionUrl || typeof actionUrl !== 'string') return null;
+  const trimmed = actionUrl.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/')) {
+    const base = (frontendUrl || process.env.FRONTEND_URL || 'https://jaladhaaraapp.com').replace(/\/+$/, '');
+    return `${base}${trimmed}`;
+  }
+  return null;
+};
+
+/**
+ * Send admin custom announcement / notification email
+ * @param {Object} params - { email, name, title, body, type, actionUrl, frontendUrl }
+ */
+const sendAdminCustomNotificationEmail = async ({
+  email,
+  name,
+  title,
+  body,
+  type = 'ADMIN_ANNOUNCEMENT',
+  actionUrl = null,
+  frontendUrl = null
+}) => {
+  const safeSubjectTitle = String(title || 'Jaladhaara Update').replace(/[\r\n]+/g, ' ').trim();
+  const safeName = escapeEmailHtml(String(name || 'there').trim() || 'there');
+  const safeTitle = escapeEmailHtml(safeSubjectTitle);
+  const safeBodyHtml = escapeEmailHtml(String(body || '').trim()).replace(/\r?\n/g, '<br />');
+  const resolvedHref = resolveNotificationActionHref(actionUrl, frontendUrl);
+
+  const badgeMap = {
+    SYSTEM_ALERT: { text: 'System Alert', bg: '#FEF3C7', color: '#B45309' },
+    ONBOARDING_REMINDER: { text: 'Onboarding Reminder', bg: '#FEF3C7', color: '#B45309' },
+    CUSTOM_BROADCAST: { text: 'Broadcast Update', bg: '#E0F2FE', color: '#0284C7' },
+    PROMOTION: { text: 'Special Update', bg: '#DCFCE7', color: '#15803D' },
+    ADMIN_ANNOUNCEMENT: { text: 'Official Announcement', bg: '#E0F2FE', color: '#0284C7' }
+  };
+  const badge = badgeMap[type] || badgeMap.ADMIN_ANNOUNCEMENT;
+
+  const contentHtml = `
+    <p style="margin: 0 0 16px 0; font-size: 15px; color: #1E293B;">
+      Hello <strong>${safeName}</strong>,
+    </p>
+    <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-left: 4px solid #0284C7; border-radius: 12px; padding: 18px 20px; margin: 16px 0 22px 0;">
+      <p style="margin: 0; font-size: 14px; line-height: 1.7; color: #1E293B;">
+        ${safeBodyHtml}
+      </p>
+    </div>
+    ${resolvedHref ? `
+    <div style="text-align: center; margin: 26px 0 12px 0;">
+      <a href="${escapeEmailHtml(resolvedHref)}" target="_blank" style="display: inline-block; padding: 12px 28px; background: #0284C7; color: #FFFFFF; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 14px; box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);">
+        View Details in Jaladhaara
+      </a>
+    </div>
+    ` : ''}
+    <p style="margin: 18px 0 0 0; color: #64748B; font-size: 12.5px; line-height: 1.5;">
+      You received this notification from the Jaladhaara Admin team.
+    </p>
+  `;
+
+  const html = renderEmailShell({
+    title: safeSubjectTitle,
+    badgeText: badge.text,
+    badgeBg: badge.bg,
+    badgeColor: badge.color,
+    heroTitle: safeTitle,
+    heroSubtitle: 'Official update from Jaladhaara Groundwater Survey Platform',
+    contentHtml
+  });
+
+  const plainLines = [
+    `Hello ${String(name || 'there').trim() || 'there'},`,
+    '',
+    safeSubjectTitle,
+    '',
+    String(body || '').trim()
+  ];
+  if (resolvedHref) {
+    plainLines.push('', `View Details: ${resolvedHref}`);
+  }
+
+  return await sendEmail({
+    to: email,
+    subject: safeSubjectTitle,
+    html,
+    text: plainLines.join('\n')
+  });
+};
+
 module.exports = {
   sendEmail,
   sendOTPEmail,
@@ -848,6 +946,7 @@ module.exports = {
   sendBookingStatusUpdateEmail,
   sendPaymentConfirmationEmail,
   sendSettlementNotificationEmail,
-  sendContactInquiryAdminEmail
+  sendContactInquiryAdminEmail,
+  sendAdminCustomNotificationEmail
 };
 

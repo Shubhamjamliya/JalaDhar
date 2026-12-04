@@ -52,6 +52,7 @@ const sendCustomNotification = async (req, res) => {
       body,
       type = 'ADMIN_ANNOUNCEMENT',
       actionUrl = null,
+      sendEmail = false,
       targetRole = 'VENDOR',
       filters = {},
       saveAsTemplate = false,
@@ -91,6 +92,7 @@ const sendCustomNotification = async (req, res) => {
       body,
       type,
       actionUrl,
+      sendEmail: Boolean(sendEmail),
       targetRole,
       filters,
       saveAsTemplate,
@@ -210,6 +212,7 @@ const createNotificationTemplate = async (req, res) => {
       body,
       type = 'ADMIN_ANNOUNCEMENT',
       actionUrl = null,
+      sendEmail = false,
       targetRole = 'VENDOR',
       filters = {}
     } = req.body || {};
@@ -227,6 +230,7 @@ const createNotificationTemplate = async (req, res) => {
       body: String(body).trim(),
       type,
       actionUrl: actionUrl ? String(actionUrl).trim() : null,
+      sendEmail: Boolean(sendEmail),
       targetRole,
       filters,
       status: 'TEMPLATE',
