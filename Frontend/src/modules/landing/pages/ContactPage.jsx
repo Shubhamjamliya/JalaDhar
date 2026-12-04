@@ -4,6 +4,7 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import useLandingContent from '../hooks/useLandingContent';
 import { submitContactInquiry } from '../../../services/inquiryApi';
+import CustomDropdown from '../../shared/components/CustomDropdown';
 import '../landing.css';
 import {
   MapPin,
@@ -295,17 +296,18 @@ export default function ContactPage() {
                       <label className="block text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-1.5">
                         I Am A <span className="text-rose-500">*</span>
                       </label>
-                      <select
+                      <CustomDropdown
                         name="userType"
                         value={formData.userType}
                         onChange={handleChange}
-                        className="w-full px-4 py-3 rounded-xl bg-white border border-[var(--color-border)] focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20 outline-none text-sm text-[var(--color-text-primary)] transition-all"
-                      >
-                        <option value="Customer / User">Customer (Farmer / Homeowner)</option>
-                        <option value="Groundwater Expert">Groundwater Expert / Hydrogeologist</option>
-                        <option value="Business / Organization">Commercial / Industrial / Business</option>
-                        <option value="Other">Other Query</option>
-                      </select>
+                        options={[
+                          { value: "Customer / User", label: "Customer (Farmer / Homeowner)" },
+                          { value: "Groundwater Expert", label: "Groundwater Expert / Hydrogeologist" },
+                          { value: "Business / Organization", label: "Commercial / Industrial / Business" },
+                          { value: "Other", label: "Other Query" },
+                        ]}
+                        triggerClassName="rounded-xl border-[var(--color-border)] text-sm text-[var(--color-text-primary)]"
+                      />
                     </div>
                   </div>
 

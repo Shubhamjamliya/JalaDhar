@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { IoCloseOutline, IoAlertCircleOutline, IoCashOutline } from "react-icons/io5";
+import CustomDropdown from "./CustomDropdown";
 
 /**
  * Transaction Info Modal Component
@@ -168,19 +169,14 @@ export default function TransactionInfoModal({
                         <label className="block text-sm font-medium text-gray-700 mb-2">
                             Payment Method <span className="text-red-500">*</span>
                         </label>
-                        <select
+                        <CustomDropdown
                             value={formData.paymentMethod}
-                            onChange={(e) => handleChange("paymentMethod", e.target.value)}
-                            className="w-full px-4 py-3 border border-gray-300 rounded-[10px] focus:outline-none focus:ring-2 focus:ring-[#0A84FF] focus:border-transparent text-gray-800 bg-white"
+                            onChange={(val) => handleChange("paymentMethod", val)}
+                            placeholder="Select payment method"
                             disabled={isLoading}
-                        >
-                            <option value="">Select payment method</option>
-                            {paymentMethods.map((method) => (
-                                <option key={method.value} value={method.value}>
-                                    {method.label}
-                                </option>
-                            ))}
-                        </select>
+                            options={paymentMethods}
+                            triggerClassName="rounded-[10px] border-gray-300"
+                        />
                         {errors.paymentMethod && (
                             <p className="mt-1 text-sm text-red-500 flex items-center gap-1">
                                 <IoAlertCircleOutline className="text-base" />

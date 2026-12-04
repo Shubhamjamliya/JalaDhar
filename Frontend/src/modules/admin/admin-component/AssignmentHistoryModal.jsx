@@ -8,6 +8,7 @@ import {
   IoSwapHorizontalOutline,
   IoCheckmarkCircleOutline
 } from "react-icons/io5";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 
 export default function AssignmentHistoryModal({
   isOpen,
@@ -109,19 +110,19 @@ export default function AssignmentHistoryModal({
 
             <div>
               <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">Select New Admin</label>
-              <select
+              <CustomDropdown
                 required
+                size="sm"
+                searchable={availableAdmins.length > 5}
+                searchPlaceholder="Search admin..."
+                placeholder="-- Choose Admin --"
                 value={selectedAdmin}
-                onChange={(e) => setSelectedAdmin(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              >
-                <option value="">-- Choose Admin --</option>
-                {availableAdmins.map((adm) => (
-                  <option key={adm._id} value={adm._id}>
-                    {adm.name} ({adm.role.replace(/_/g, ' ')}) - {adm.activeTicketsCount || 0} open tickets
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setSelectedAdmin(val)}
+                options={availableAdmins.map((adm) => ({
+                  value: adm._id,
+                  label: `${adm.name} (${adm.role.replace(/_/g, ' ')}) - ${adm.activeTicketsCount || 0} open tickets`,
+                }))}
+              />
             </div>
 
             <div>

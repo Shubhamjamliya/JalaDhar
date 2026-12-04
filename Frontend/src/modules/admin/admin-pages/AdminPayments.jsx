@@ -22,6 +22,7 @@ import { handleApiError } from "../../../utils/toastHelper";
 import ConfirmModal from "../../shared/components/ConfirmModal";
 import InputModal from "../../shared/components/InputModal";
 import TransactionInfoModal from "../../shared/components/TransactionInfoModal";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 import { loadRazorpay } from "../../../utils/razorpay";
 
 export default function AdminPayments({ defaultTab = "overview" }) {
@@ -1512,27 +1513,33 @@ export default function AdminPayments({ defaultTab = "overview" }) {
                                         onChange={(e) => setAdminTransactionsFilters({ ...adminTransactionsFilters, search: e.target.value })}
                                     />
                                 </div>
-                                <select
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                                <CustomDropdown
+                                    size="sm"
+                                    activeColor="indigo"
                                     value={adminTransactionsFilters.status}
-                                    onChange={(e) => setAdminTransactionsFilters({ ...adminTransactionsFilters, status: e.target.value })}
-                                >
-                                    <option value="">All Statuses</option>
-                                    <option value="SUCCESS">Success</option>
-                                    <option value="PENDING">Pending</option>
-                                    <option value="FAILED">Failed</option>
-                                </select>
-                                <select
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                                    onChange={(val) => setAdminTransactionsFilters({ ...adminTransactionsFilters, status: val })}
+                                    options={[
+                                        { value: "", label: "All Statuses" },
+                                        { value: "SUCCESS", label: "Success" },
+                                        { value: "PENDING", label: "Pending" },
+                                        { value: "FAILED", label: "Failed" },
+                                    ]}
+                                    triggerClassName="rounded-lg border-gray-200 text-sm font-medium"
+                                />
+                                <CustomDropdown
+                                    size="sm"
+                                    activeColor="indigo"
                                     value={adminTransactionsFilters.paymentType}
-                                    onChange={(e) => setAdminTransactionsFilters({ ...adminTransactionsFilters, paymentType: e.target.value })}
-                                >
-                                    <option value="">All Types</option>
-                                    <option value="ADVANCE">Advance (40%)</option>
-                                    <option value="REMAINING">Remaining (60%)</option>
-                                    <option value="SETTLEMENT">Settlement</option>
-                                    <option value="REFUND">Refund</option>
-                                </select>
+                                    onChange={(val) => setAdminTransactionsFilters({ ...adminTransactionsFilters, paymentType: val })}
+                                    options={[
+                                        { value: "", label: "All Types" },
+                                        { value: "ADVANCE", label: "Advance (40%)" },
+                                        { value: "REMAINING", label: "Remaining (60%)" },
+                                        { value: "SETTLEMENT", label: "Settlement" },
+                                        { value: "REFUND", label: "Refund" },
+                                    ]}
+                                    triggerClassName="rounded-lg border-gray-200 text-sm font-medium"
+                                />
                                 <button
                                     onClick={() => setAdminTransactionsFilters({ status: "", paymentType: "", search: "" })}
                                     className="text-gray-500 hover:text-red-600 font-medium transition-colors text-sm"
@@ -1965,26 +1972,34 @@ export default function AdminPayments({ defaultTab = "overview" }) {
                                         }}
                                     />
                                 </div>
-                                <select
-                                    value={userFilters.status}
-                                    onChange={(e) => setUserFilters({ ...userFilters, status: e.target.value })}
-                                    className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                >
-                                    <option value="">All Status</option>
-                                    <option value="SUCCESS">Success</option>
-                                    <option value="PENDING">Pending</option>
-                                    <option value="FAILED">Failed</option>
-                                    <option value="REFUNDED">Refunded</option>
-                                </select>
-                                <select
-                                    value={userFilters.paymentType}
-                                    onChange={(e) => setUserFilters({ ...userFilters, paymentType: e.target.value })}
-                                    className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                >
-                                    <option value="">All Types</option>
-                                    <option value="ADVANCE">Advance (40%)</option>
-                                    <option value="REMAINING">Remaining (60%)</option>
-                                </select>
+                                <div className="min-w-[140px]">
+                                    <CustomDropdown
+                                        size="sm"
+                                        value={userFilters.status}
+                                        onChange={(val) => setUserFilters({ ...userFilters, status: val })}
+                                        options={[
+                                            { value: "", label: "All Status" },
+                                            { value: "SUCCESS", label: "Success" },
+                                            { value: "PENDING", label: "Pending" },
+                                            { value: "FAILED", label: "Failed" },
+                                            { value: "REFUNDED", label: "Refunded" },
+                                        ]}
+                                        triggerClassName="rounded-lg border-gray-300 text-sm font-medium"
+                                    />
+                                </div>
+                                <div className="min-w-[155px]">
+                                    <CustomDropdown
+                                        size="sm"
+                                        value={userFilters.paymentType}
+                                        onChange={(val) => setUserFilters({ ...userFilters, paymentType: val })}
+                                        options={[
+                                            { value: "", label: "All Types" },
+                                            { value: "ADVANCE", label: "Advance (40%)" },
+                                            { value: "REMAINING", label: "Remaining (60%)" },
+                                        ]}
+                                        triggerClassName="rounded-lg border-gray-300 text-sm font-medium"
+                                    />
+                                </div>
                                 <button
                                     onClick={() => setUserFilters({ status: "", paymentType: "", search: "" })}
                                     className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-semibold text-sm"
@@ -3321,26 +3336,30 @@ export default function AdminPayments({ defaultTab = "overview" }) {
                                         onChange={(e) => setUserTransactionsFilters({ ...userTransactionsFilters, search: e.target.value })}
                                     />
                                 </div>
-                                <select
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-sans"
+                                <CustomDropdown
+                                    size="sm"
                                     value={userTransactionsFilters.status}
-                                    onChange={(e) => setUserTransactionsFilters({ ...userTransactionsFilters, status: e.target.value })}
-                                >
-                                    <option value="">All Statuses</option>
-                                    <option value="SUCCESS">Success</option>
-                                    <option value="PENDING">Pending</option>
-                                    <option value="FAILED">Failed</option>
-                                </select>
-                                <select
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-sans"
+                                    onChange={(val) => setUserTransactionsFilters({ ...userTransactionsFilters, status: val })}
+                                    options={[
+                                        { value: "", label: "All Statuses" },
+                                        { value: "SUCCESS", label: "Success" },
+                                        { value: "PENDING", label: "Pending" },
+                                        { value: "FAILED", label: "Failed" },
+                                    ]}
+                                    triggerClassName="rounded-lg border-gray-200 text-sm font-medium"
+                                />
+                                <CustomDropdown
+                                    size="sm"
                                     value={userTransactionsFilters.paymentType}
-                                    onChange={(e) => setUserTransactionsFilters({ ...userTransactionsFilters, paymentType: e.target.value })}
-                                >
-                                    <option value="">All Types</option>
-                                    <option value="ADVANCE">Advance (40%)</option>
-                                    <option value="REMAINING">Remaining (60%)</option>
-                                    <option value="REFUND">Refund</option>
-                                </select>
+                                    onChange={(val) => setUserTransactionsFilters({ ...userTransactionsFilters, paymentType: val })}
+                                    options={[
+                                        { value: "", label: "All Types" },
+                                        { value: "ADVANCE", label: "Advance (40%)" },
+                                        { value: "REMAINING", label: "Remaining (60%)" },
+                                        { value: "REFUND", label: "Refund" },
+                                    ]}
+                                    triggerClassName="rounded-lg border-gray-200 text-sm font-medium"
+                                />
                                 <button
                                     onClick={() => setUserTransactionsFilters({ status: "", paymentType: "", search: "" })}
                                     className="text-gray-500 hover:text-red-600 font-medium transition-colors text-sm font-sans"
@@ -3712,30 +3731,36 @@ export default function AdminPayments({ defaultTab = "overview" }) {
                                         onChange={(e) => setVendorTransactionsFilters({ ...vendorTransactionsFilters, search: e.target.value })}
                                     />
                                 </div>
-                                <select
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all font-sans"
+                                <CustomDropdown
+                                    size="sm"
+                                    activeColor="orange"
                                     value={vendorTransactionsFilters.status}
-                                    onChange={(e) => setVendorTransactionsFilters({ ...vendorTransactionsFilters, status: e.target.value })}
-                                >
-                                    <option value="">All Statuses</option>
-                                    <option value="SUCCESS">Success</option>
-                                    <option value="PENDING">Pending</option>
-                                    <option value="FAILED">Failed</option>
-                                </select>
-                                <select
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all font-sans"
+                                    onChange={(val) => setVendorTransactionsFilters({ ...vendorTransactionsFilters, status: val })}
+                                    options={[
+                                        { value: "", label: "All Statuses" },
+                                        { value: "SUCCESS", label: "Success" },
+                                        { value: "PENDING", label: "Pending" },
+                                        { value: "FAILED", label: "Failed" },
+                                    ]}
+                                    triggerClassName="rounded-lg border-gray-200 text-sm font-medium"
+                                />
+                                <CustomDropdown
+                                    size="sm"
+                                    activeColor="orange"
                                     value={vendorTransactionsFilters.paymentType}
-                                    onChange={(e) => setVendorTransactionsFilters({ ...vendorTransactionsFilters, paymentType: e.target.value })}
-                                >
-                                    <option value="">All Types</option>
-                                    <option value="TRAVEL_CHARGES">Travel Charges</option>
-                                    <option value="SETTLEMENT">Settlement</option>
-                                    <option value="WITHDRAWAL">Withdrawal</option>
-                                    <option value="SITE_VISIT">Site Visit</option>
-                                    <option value="REPORT_UPLOAD">Report Upload</option>
-                                    <option value="VENDOR_FIRST_INSTALLMENT">1st Installment</option>
-                                    <option value="VENDOR_SECOND_INSTALLMENT">2nd Installment (Final)</option>
-                                </select>
+                                    onChange={(val) => setVendorTransactionsFilters({ ...vendorTransactionsFilters, paymentType: val })}
+                                    options={[
+                                        { value: "", label: "All Types" },
+                                        { value: "TRAVEL_CHARGES", label: "Travel Charges" },
+                                        { value: "SETTLEMENT", label: "Settlement" },
+                                        { value: "WITHDRAWAL", label: "Withdrawal" },
+                                        { value: "SITE_VISIT", label: "Site Visit" },
+                                        { value: "REPORT_UPLOAD", label: "Report Upload" },
+                                        { value: "VENDOR_FIRST_INSTALLMENT", label: "1st Installment" },
+                                        { value: "VENDOR_SECOND_INSTALLMENT", label: "2nd Installment (Final)" },
+                                    ]}
+                                    triggerClassName="rounded-lg border-gray-200 text-sm font-medium"
+                                />
                                 <button
                                     onClick={() => setVendorTransactionsFilters({ status: "", paymentType: "", search: "" })}
                                     className="text-gray-500 hover:text-red-600 font-medium transition-colors text-sm font-sans"

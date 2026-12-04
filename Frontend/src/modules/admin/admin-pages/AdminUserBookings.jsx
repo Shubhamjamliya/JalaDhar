@@ -15,6 +15,7 @@ import {
 import { getAllBookings } from "../../../services/adminApi";
 import { useToast } from "../../../hooks/useToast";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 import { useNavigate } from "react-router-dom";
 
 export default function AdminUserBookings() {
@@ -125,18 +126,22 @@ export default function AdminUserBookings() {
             onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value, page: 1 }))}
           />
         </div>
-        <select
-          className="px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          value={filters.status}
-          onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value, page: 1 }))}
-        >
-          <option value="">All Status</option>
-          <option value="PENDING">Pending</option>
-          <option value="ASSIGNED">Assigned</option>
-          <option value="ACCEPTED">Accepted</option>
-          <option value="COMPLETED">Completed</option>
-          <option value="CANCELLED">Cancelled</option>
-        </select>
+        <div className="min-w-[155px]">
+          <CustomDropdown
+            size="sm"
+            value={filters.status}
+            onChange={(val) => setFilters(prev => ({ ...prev, status: val, page: 1 }))}
+            options={[
+              { value: "", label: "All Status" },
+              { value: "PENDING", label: "Pending" },
+              { value: "ASSIGNED", label: "Assigned" },
+              { value: "ACCEPTED", label: "Accepted" },
+              { value: "COMPLETED", label: "Completed" },
+              { value: "CANCELLED", label: "Cancelled" },
+            ]}
+            triggerClassName="bg-gray-50 border-gray-200 text-sm font-medium"
+          />
+        </div>
       </div>
 
       {/* Bookings Grid/List */}

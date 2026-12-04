@@ -7,6 +7,7 @@ import {
   IoChevronDown, IoChevronUp, IoInformationCircleOutline, IoVideocamOutline
 } from 'react-icons/io5';
 import { getLandingContent, updateLandingSection, uploadLandingImage, uploadLandingVideo } from '../../../services/landingApi';
+import CustomDropdown from '../../shared/components/CustomDropdown';
 
 // ─── Utility Components ──────────────────────────────────────────────────────
 
@@ -640,17 +641,14 @@ function StatsEditor({ data = {}, setData }) {
                     <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                       Live Metric Source
                     </label>
-                    <select
+                    <CustomDropdown
+                      size="sm"
+                      activeColor="emerald"
                       value={currentMetric}
-                      onChange={e => changeMetric(i, e.target.value)}
-                      className="w-full px-3 py-2 text-xs font-bold border border-emerald-300 rounded-xl bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                    >
-                      {METRIC_OPTIONS.map(opt => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => changeMetric(i, val)}
+                      options={METRIC_OPTIONS}
+                      triggerClassName="border-emerald-300 font-bold text-slate-800"
+                    />
                     <div className="flex items-center gap-2 pt-1 text-xs">
                       <span className="text-slate-500">Current live value:</span>
                       <span className="font-extrabold text-emerald-700 font-display text-sm bg-emerald-100/70 px-2 py-0.5 rounded-md">

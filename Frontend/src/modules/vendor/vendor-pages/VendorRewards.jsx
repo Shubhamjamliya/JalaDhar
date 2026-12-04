@@ -17,6 +17,7 @@ import { useAuth } from "../../../contexts/AuthContext";
 import { getDashboardStats } from "../../../services/vendorApi";
 import { getUserBookings } from "../../../services/bookingApi";
 import { useToast } from "../../../hooks/useToast";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 
 export default function VendorRewards() {
     const navigate = useNavigate();
@@ -526,16 +527,18 @@ export default function VendorRewards() {
                                     <label className="block text-xs font-bold text-slate-700 mb-1">
                                         Relationship *
                                     </label>
-                                    <select
+                                    <CustomDropdown
+                                        size="sm"
                                         value={nomineeRelation}
-                                        onChange={(e) => setNomineeRelation(e.target.value)}
-                                        className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:border-[#0A84FF]"
-                                    >
-                                        <option value="Spouse">Spouse</option>
-                                        <option value="Parent">Parent</option>
-                                        <option value="Child">Child</option>
-                                        <option value="Sibling">Sibling</option>
-                                    </select>
+                                        onChange={(val) => setNomineeRelation(val)}
+                                        options={[
+                                            { value: "Spouse", label: "Spouse" },
+                                            { value: "Parent", label: "Parent" },
+                                            { value: "Child", label: "Child" },
+                                            { value: "Sibling", label: "Sibling" },
+                                        ]}
+                                        triggerClassName="border-slate-300"
+                                    />
                                 </div>
                                 <div>
                                     <label className="block text-xs font-bold text-slate-700 mb-1">

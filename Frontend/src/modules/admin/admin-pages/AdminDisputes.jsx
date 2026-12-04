@@ -31,6 +31,7 @@ import { useAdminAuth } from "../../../contexts/AdminAuthContext";
 import { getPublicSettings } from "../../../services/settingsApi";
 import { hasAdminPermission } from "../../../utils/permissionUtils";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 import { useToast } from "../../../hooks/useToast";
 import { handleApiError } from "../../../utils/toastHelper";
 import ConfirmModal from "../../shared/components/ConfirmModal";
@@ -423,14 +424,19 @@ function DisputeWalletDebitModal({ dispute, onClose, onSuccess, toast }) {
 
                             <div>
                                 <label className="block text-xs font-bold text-gray-700 mb-1">Reason Code <span className="text-rose-500">*</span></label>
-                                <select value={reason} onChange={(e) => { setReason(e.target.value); setConfirmStep(false); }}
-                                    className="w-full px-3.5 py-2.5 text-xs font-medium rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500 outline-none">
-                                    <option value="DISPUTE_REFUND">DISPUTE_REFUND — Survey / Report issue</option>
-                                    <option value="FRAUD_PENALTY">FRAUD_PENALTY — No-show / Fraud / Safety</option>
-                                    <option value="BOREWELL_PENALTY">BOREWELL_PENALTY — Borewell settlement</option>
-                                    <option value="CORRECTION">CORRECTION — Ledger correction</option>
-                                    <option value="OTHER">OTHER — Other</option>
-                                </select>
+                                <CustomDropdown
+                                    size="sm"
+                                    value={reason}
+                                    onChange={(val) => { setReason(val); setConfirmStep(false); }}
+                                    options={[
+                                        { value: "DISPUTE_REFUND", label: "DISPUTE_REFUND — Survey / Report issue" },
+                                        { value: "FRAUD_PENALTY", label: "FRAUD_PENALTY — No-show / Fraud / Safety" },
+                                        { value: "BOREWELL_PENALTY", label: "BOREWELL_PENALTY — Borewell settlement" },
+                                        { value: "CORRECTION", label: "CORRECTION — Ledger correction" },
+                                        { value: "OTHER", label: "OTHER — Other" },
+                                    ]}
+                                    triggerClassName="border-gray-200 font-medium"
+                                />
                             </div>
 
                             <div>
@@ -815,18 +821,18 @@ export default function AdminDisputes() {
                             className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-blue-500 outline-none transition-all"
                         />
                     </div>
-                    <select
-                        value={filters.type}
-                        onChange={(e) => setFilters({ ...filters, type: e.target.value, page: 1 })}
-                        className="px-3 py-2 border border-gray-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-blue-500 outline-none"
-                    >
-                        <option value="">All Dispute Types</option>
-                        {disputeTypes.map((typeOption, idx) => (
-                            <option key={idx} value={typeOption}>
-                                {typeOption}
-                            </option>
-                        ))}
-                    </select>
+                    <div className="min-w-[165px]">
+                        <CustomDropdown
+                            size="sm"
+                            value={filters.type}
+                            onChange={(val) => setFilters({ ...filters, type: val, page: 1 })}
+                            options={[
+                                { value: "", label: "All Dispute Types" },
+                                ...disputeTypes.map((typeOption) => ({ value: typeOption, label: typeOption })),
+                            ]}
+                            triggerClassName="border-gray-200 font-medium"
+                        />
+                    </div>
                     <button
                         onClick={() => setFilters({ search: "", status: "", type: "", page: 1 })}
                         className="px-4 py-2 bg-gray-100 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-200 transition-colors cursor-pointer"
@@ -1160,17 +1166,19 @@ export default function AdminDisputes() {
                         <h3 className="text-base font-bold text-gray-900">Update Dispute Status</h3>
                         <div>
                             <label className="block text-xs font-bold text-gray-400 uppercase mb-1">Status</label>
-                            <select
+                            <CustomDropdown
+                                size="sm"
                                 value={statusUpdate.status}
-                                onChange={(e) => setStatusUpdate({ ...statusUpdate, status: e.target.value })}
-                                className="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 outline-none"
-                            >
-                                <option value="PENDING">PENDING</option>
-                                <option value="IN_PROGRESS">IN PROGRESS</option>
-                                <option value="RESOLVED">RESOLVED</option>
-                                <option value="REJECTED">REJECTED</option>
-                                <option value="CLOSED">CLOSED</option>
-                            </select>
+                                onChange={(val) => setStatusUpdate({ ...statusUpdate, status: val })}
+                                options={[
+                                    { value: "PENDING", label: "PENDING" },
+                                    { value: "IN_PROGRESS", label: "IN PROGRESS" },
+                                    { value: "RESOLVED", label: "RESOLVED" },
+                                    { value: "REJECTED", label: "REJECTED" },
+                                    { value: "CLOSED", label: "CLOSED" },
+                                ]}
+                                triggerClassName="border-gray-200"
+                            />
                         </div>
                         <div>
                             <label className="block text-xs font-bold text-gray-400 uppercase mb-1">Resolution Notes</label>

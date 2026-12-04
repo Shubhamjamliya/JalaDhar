@@ -1015,14 +1015,15 @@ export default function AdminZoneEditor() {
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Distance Unit</label>
-                    <select
+                    <CustomDropdown
+                      size="sm"
                       value={form.unit}
-                      onChange={(e) => setForm((p) => ({ ...p, unit: e.target.value }))}
-                      className="w-full h-10 rounded-xl border border-slate-200 px-3.5 py-2 text-xs focus:border-blue-500 outline-none bg-white"
-                    >
-                      <option value="km">Kilometers (km)</option>
-                      <option value="mi">Miles (mi)</option>
-                    </select>
+                      onChange={(val) => setForm((p) => ({ ...p, unit: val }))}
+                      options={[
+                        { value: "km", label: "Kilometers (km)" },
+                        { value: "mi", label: "Miles (mi)" },
+                      ]}
+                    />
                   </div>
 
                   <div>

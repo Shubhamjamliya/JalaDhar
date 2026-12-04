@@ -22,6 +22,7 @@ import {
 } from "react-icons/io5";
 import { getAdminActivityLogs, getAuditLogStats } from "../../../services/adminApi";
 import { useToast } from "../../../hooks/useToast";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 
 export default function AdminActivityLogs({ embedded = false }) {
   const toast = useToast();
@@ -267,45 +268,58 @@ export default function AdminActivityLogs({ embedded = false }) {
 
         <div className="flex items-center gap-2 flex-wrap">
           {/* Module Filter */}
-          <select
-            value={selectedModule}
-            onChange={(e) => setSelectedModule(e.target.value)}
-            className="px-3 py-2 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 outline-none cursor-pointer hover:bg-slate-100/80 transition-colors"
-          >
-            <option value="ALL">All Categories</option>
-            <option value="FINANCE">💰 Finance & Payouts</option>
-            <option value="VERIFICATION">🛡️ Expert Verification</option>
-            <option value="OPERATIONS">📋 Operations</option>
-            <option value="QC">🔍 Quality Control</option>
-            <option value="SECURITY">🔐 Security & Staff</option>
-            <option value="SETTINGS">⚙️ Platform Settings</option>
-          </select>
+          <div className="min-w-[175px]">
+            <CustomDropdown
+              size="xs"
+              value={selectedModule}
+              onChange={(val) => setSelectedModule(val)}
+              options={[
+                { value: "ALL", label: "All Categories" },
+                { value: "FINANCE", label: "💰 Finance & Payouts" },
+                { value: "VERIFICATION", label: "🛡️ Expert Verification" },
+                { value: "OPERATIONS", label: "📋 Operations" },
+                { value: "QC", label: "🔍 Quality Control" },
+                { value: "SECURITY", label: "🔐 Security & Staff" },
+                { value: "SETTINGS", label: "⚙️ Platform Settings" },
+              ]}
+              triggerClassName="bg-slate-50 border-slate-200 font-bold text-slate-700"
+            />
+          </div>
 
           {/* Admin Staff Member Filter */}
-          <select
-            value={selectedAdminId}
-            onChange={(e) => setSelectedAdminId(e.target.value)}
-            className="px-3 py-2 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 outline-none cursor-pointer hover:bg-slate-100/80 transition-colors max-w-[180px] truncate"
-          >
-            <option value="ALL">All Staff Members</option>
-            {(stats.activeAdmins || []).map((adm) => (
-              <option key={adm._id} value={adm._id}>
-                {adm.name} ({adm.role?.replace(/_/g, ' ')})
-              </option>
-            ))}
-          </select>
+          <div className="min-w-[170px] max-w-[200px]">
+            <CustomDropdown
+              size="xs"
+              searchable={(stats.activeAdmins || []).length > 6}
+              searchPlaceholder="Filter staff..."
+              value={selectedAdminId}
+              onChange={(val) => setSelectedAdminId(val)}
+              options={[
+                { value: "ALL", label: "All Staff Members" },
+                ...(stats.activeAdmins || []).map((adm) => ({
+                  value: adm._id,
+                  label: `${adm.name} (${adm.role?.replace(/_/g, ' ')})`,
+                })),
+              ]}
+              triggerClassName="bg-slate-50 border-slate-200 font-bold text-slate-700"
+            />
+          </div>
 
           {/* Date Range Filter */}
-          <select
-            value={selectedDateRange}
-            onChange={(e) => setSelectedDateRange(e.target.value)}
-            className="px-3 py-2 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 outline-none cursor-pointer hover:bg-slate-100/80 transition-colors"
-          >
-            <option value="ALL">All Time</option>
-            <option value="TODAY">Today</option>
-            <option value="7DAYS">Past 7 Days</option>
-            <option value="30DAYS">Past 30 Days</option>
-          </select>
+          <div className="min-w-[130px]">
+            <CustomDropdown
+              size="xs"
+              value={selectedDateRange}
+              onChange={(val) => setSelectedDateRange(val)}
+              options={[
+                { value: "ALL", label: "All Time" },
+                { value: "TODAY", label: "Today" },
+                { value: "7DAYS", label: "Past 7 Days" },
+                { value: "30DAYS", label: "Past 30 Days" },
+              ]}
+              triggerClassName="bg-slate-50 border-slate-200 font-bold text-slate-700"
+            />
+          </div>
         </div>
       </div>
 

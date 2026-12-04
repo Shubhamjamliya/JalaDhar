@@ -2906,21 +2906,25 @@ export default function VendorProfile() {
                                                     <p className="text-[11px] text-slate-500">Attach additional certificates, Aadhaar back side, equipment photos, or compliance docs.</p>
                                                 </div>
                                                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                                    <select
-                                                        value={extraDocType}
-                                                        onChange={(e) => setExtraDocType(e.target.value)}
-                                                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
-                                                    >
-                                                        <option value="CERTIFICATE">Degree / Academic Certificate</option>
-                                                        <option value="TRAINING_CERTIFICATE">Training Certificate</option>
-                                                        <option value="AADHAR">Aadhaar Card (Additional Side)</option>
-                                                        <option value="PAN">PAN Card</option>
-                                                        <option value="EQUIPMENT_PHOTO">Equipment Photo</option>
-                                                        <option value="GROUNDWATER_REG">Groundwater Registration</option>
-                                                        <option value="SAMPLE_REPORT">Sample Survey Report</option>
-                                                        <option value="PROFESSIONAL_MEMBERSHIP">Professional Membership</option>
-                                                        <option value="REGISTRATION_CERTIFICATE">Registration Certificate</option>
-                                                    </select>
+                                                    <div className="min-w-[220px]">
+                                                        <CustomDropdown
+                                                            size="sm"
+                                                            value={extraDocType}
+                                                            onChange={(val) => setExtraDocType(val)}
+                                                            options={[
+                                                                { value: "CERTIFICATE", label: "Degree / Academic Certificate" },
+                                                                { value: "TRAINING_CERTIFICATE", label: "Training Certificate" },
+                                                                { value: "AADHAR", label: "Aadhaar Card (Additional Side)" },
+                                                                { value: "PAN", label: "PAN Card" },
+                                                                { value: "EQUIPMENT_PHOTO", label: "Equipment Photo" },
+                                                                { value: "GROUNDWATER_REG", label: "Groundwater Registration" },
+                                                                { value: "SAMPLE_REPORT", label: "Sample Survey Report" },
+                                                                { value: "PROFESSIONAL_MEMBERSHIP", label: "Professional Membership" },
+                                                                { value: "REGISTRATION_CERTIFICATE", label: "Registration Certificate" },
+                                                            ]}
+                                                            triggerClassName="border-slate-200 font-bold text-slate-700"
+                                                        />
+                                                    </div>
                                                     <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0A84FF] hover:bg-blue-600 text-white text-xs font-extrabold cursor-pointer shadow-2xs transition-colors">
                                                         <IoCloudUploadOutline className="text-sm" />
                                                         <span>{docUploadState.loading && docUploadState.docType === "ADD_MORE" ? "Uploading..." : "+ Add More"}</span>

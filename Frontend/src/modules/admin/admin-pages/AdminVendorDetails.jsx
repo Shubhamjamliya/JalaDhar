@@ -25,6 +25,7 @@ import { hasAdminPermission } from "../../../utils/permissionUtils";
 import { getExpertLiveStatus, formatWorkingDays, formatWorkingHours } from "../../../utils/availabilityUtils";
 import ConfirmModal from "../../shared/components/ConfirmModal";
 import InputModal from "../../shared/components/InputModal";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 
 
 export default function AdminVendorDetails() {
@@ -766,10 +767,12 @@ export default function AdminVendorDetails() {
                                                 <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
                                                     Operating City
                                                 </label>
-                                                <select
+                                                <CustomDropdown
+                                                    size="xs"
+                                                    searchable={allCities.length > 6}
+                                                    searchPlaceholder="Search city..."
                                                     value={selectedCityId}
-                                                    onChange={(e) => {
-                                                        const nextCityId = e.target.value;
+                                                    onChange={(nextCityId) => {
                                                         setSelectedCityId(nextCityId);
                                                         const validIds = new Set(
                                                             allZones
@@ -779,15 +782,15 @@ export default function AdminVendorDetails() {
                                                         setSelectedPrimaryZone((prev) => (validIds.has(prev) ? prev : ""));
                                                         setSelectedAdditionalZones((prev) => prev.filter((id) => validIds.has(id)));
                                                     }}
-                                                    className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs bg-white"
-                                                >
-                                                    <option value="">-- No City Assigned --</option>
-                                                    {allCities.map(c => (
-                                                        <option key={c._id} value={c._id}>
-                                                            {c.name}{c.stateName ? ` (${c.stateName})` : ""}{!c.isActive ? " [Inactive]" : ""}
-                                                        </option>
-                                                    ))}
-                                                </select>
+                                                    options={[
+                                                        { value: "", label: "-- No City Assigned --" },
+                                                        ...allCities.map((c) => ({
+                                                            value: c._id,
+                                                            label: `${c.name}${c.stateName ? ` (${c.stateName})` : ""}${!c.isActive ? " [Inactive]" : ""}`,
+                                                        })),
+                                                    ]}
+                                                    triggerClassName="rounded-lg border-gray-200"
+                                                />
                                             </div>
                                         )}
 
@@ -808,22 +811,24 @@ export default function AdminVendorDetails() {
                                                 <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
                                                     Primary Zone
                                                 </label>
-                                                <select
+                                                <CustomDropdown
+                                                    size="xs"
+                                                    searchable={filteredCityZones.length > 6}
+                                                    searchPlaceholder="Search zone..."
                                                     value={selectedPrimaryZone}
-                                                    onChange={(e) => {
-                                                        const nextPrimary = e.target.value;
+                                                    onChange={(nextPrimary) => {
                                                         setSelectedPrimaryZone(nextPrimary);
                                                         setSelectedAdditionalZones((prev) => prev.filter((id) => id !== nextPrimary));
                                                     }}
-                                                    className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs bg-white"
-                                                >
-                                                    <option value="">-- Select Primary Zone --</option>
-                                                    {filteredCityZones.map(z => (
-                                                        <option key={z._id} value={z._id}>
-                                                            {z.displayName || z.name} {!z.isActive ? '(Inactive)' : z.pausedReason ? `(Paused: ${z.pausedReason})` : ''}
-                                                        </option>
-                                                    ))}
-                                                </select>
+                                                    options={[
+                                                        { value: "", label: "-- Select Primary Zone --" },
+                                                        ...filteredCityZones.map((z) => ({
+                                                            value: z._id,
+                                                            label: `${z.displayName || z.name}${!z.isActive ? ' (Inactive)' : z.pausedReason ? ` (Paused: ${z.pausedReason})` : ''}`,
+                                                        })),
+                                                    ]}
+                                                    triggerClassName="rounded-lg border-gray-200"
+                                                />
                                             </div>
                                         )}
 

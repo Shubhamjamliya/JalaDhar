@@ -3,6 +3,7 @@ import { getUserWalletBalance, getUserWalletTransactions, createUserWithdrawalRe
 import { useNotifications } from "../../../contexts/NotificationContext";
 import PageContainer from "../../shared/components/PageContainer";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 import { useToast } from "../../../hooks/useToast";
 import { handleApiError, handleApiSuccess } from "../../../utils/toastHelper";
 import {
@@ -1262,19 +1263,23 @@ export default function UserWallet() {
                                 {/* Rows Selector */}
                                 <div className="flex items-center gap-1.5 mr-1">
                                     <span className="text-[11px] font-semibold text-slate-400">Rows:</span>
-                                    <select
-                                        value={itemsPerPage}
-                                        onChange={(e) => {
-                                            setItemsPerPage(Number(e.target.value));
-                                            setCurrentPage(1);
-                                        }}
-                                        className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
-                                    >
-                                        <option value={5}>5</option>
-                                        <option value={10}>10</option>
-                                        <option value={20}>20</option>
-                                        <option value={50}>50</option>
-                                    </select>
+                                    <div className="w-[68px]">
+                                        <CustomDropdown
+                                            size="xs"
+                                            value={itemsPerPage}
+                                            onChange={(val) => {
+                                                setItemsPerPage(Number(val));
+                                                setCurrentPage(1);
+                                            }}
+                                            options={[
+                                                { value: 5, label: "5" },
+                                                { value: 10, label: "10" },
+                                                { value: 20, label: "20" },
+                                                { value: 50, label: "50" },
+                                            ]}
+                                            triggerClassName="h-7 rounded-lg border-slate-200 font-bold text-slate-700 px-2"
+                                        />
+                                    </div>
                                 </div>
 
                                 {/* Prev Page Button */}

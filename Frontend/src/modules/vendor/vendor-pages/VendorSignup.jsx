@@ -1958,11 +1958,14 @@ export default function VendorSignup() {
                                                                     </span>
                                                                 )}
                                                             </div>
-                                                            <select
-                                                                name="cityId"
+                                                            <CustomDropdown
+                                                                size="sm"
+                                                                searchable={activeCities.length > 6}
+                                                                searchPlaceholder="Search city..."
+                                                                placeholder="Select Operating City"
                                                                 value={formData.cityId}
-                                                                onChange={(e) => {
-                                                                    const nextCityId = e.target.value;
+                                                                disabled={loading || formData.waitlistCity}
+                                                                onChange={(nextCityId) => {
                                                                     const cityObj = activeCities.find(c => String(c._id) === String(nextCityId));
                                                                     const cityZones = nextCityId
                                                                         ? activeZones.filter(z => String(z.cityId?._id || z.cityId) === String(nextCityId))
@@ -1981,16 +1984,15 @@ export default function VendorSignup() {
                                                                         additionalZoneIds: []
                                                                     }));
                                                                 }}
-                                                                disabled={loading || formData.waitlistCity}
-                                                                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800 outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-400"
-                                                            >
-                                                                <option value="">Select Operating City</option>
-                                                                {activeCities.map((c) => (
-                                                                    <option key={c._id} value={c._id}>
-                                                                        {c.name}{c.stateName ? ` (${c.stateName})` : ""}
-                                                                    </option>
-                                                                ))}
-                                                            </select>
+                                                                options={[
+                                                                    { value: "", label: "Select Operating City" },
+                                                                    ...activeCities.map((c) => ({
+                                                                        value: c._id,
+                                                                        label: `${c.name}${c.stateName ? ` (${c.stateName})` : ""}`,
+                                                                    })),
+                                                                ]}
+                                                                triggerClassName="h-[42px] text-sm font-medium border-slate-200"
+                                                            />
                                                         </div>
                                                     )}
 
@@ -2052,28 +2054,29 @@ export default function VendorSignup() {
                                                                 <span className="block text-xs font-bold text-slate-700 mb-1">
                                                                     {formData.cityId ? "Primary Service Zone *" : `Service Zone ${strictZoneEnforcement ? "*" : "(Auto-detected)"}`}
                                                                 </span>
-                                                                <select
-                                                                    name="zoneId"
+                                                                <CustomDropdown
+                                                                    size="sm"
+                                                                    searchable={zonesForCity.length > 6}
+                                                                    searchPlaceholder="Search zone..."
+                                                                    placeholder="Select primary zone"
                                                                     value={formData.zoneId}
-                                                                    onChange={(e) => {
-                                                                        const nextZoneId = e.target.value;
+                                                                    disabled={loading}
+                                                                    onChange={(nextZoneId) => {
                                                                         setFormData(prev => ({
                                                                             ...prev,
                                                                             zoneId: nextZoneId,
                                                                             additionalZoneIds: (prev.additionalZoneIds || []).filter(id => id !== nextZoneId)
                                                                         }));
                                                                     }}
-                                                                    disabled={loading}
-                                                                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800 outline-none focus:border-blue-500"
-                                                                >
-                                                                    <option value="">Select primary zone</option>
-                                                                    {zonesForCity.map((z) => (
-                                                                        <option key={z._id} value={z._id}>
-                                                                            {z.displayName || z.name}
-                                                                            {z.state ? ` (${z.state})` : ""}
-                                                                        </option>
-                                                                    ))}
-                                                                </select>
+                                                                    options={[
+                                                                        { value: "", label: "Select primary zone" },
+                                                                        ...zonesForCity.map((z) => ({
+                                                                            value: z._id,
+                                                                            label: `${z.displayName || z.name}${z.state ? ` (${z.state})` : ""}`,
+                                                                        })),
+                                                                    ]}
+                                                                    triggerClassName="h-[42px] text-sm font-medium border-slate-200"
+                                                                />
                                                             </div>
 
                                                             {zonesForCity.some(z => z._id !== formData.zoneId) && (

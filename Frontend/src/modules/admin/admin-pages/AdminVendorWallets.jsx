@@ -27,6 +27,7 @@ import { formatCurrency } from '../utils/adminHelpers';
 import { useAdminAuth } from '../../../contexts/AdminAuthContext';
 import { hasAdminPermission } from '../../../utils/permissionUtils';
 import LoadingSpinner from '../../shared/components/LoadingSpinner';
+import CustomDropdown from '../../shared/components/CustomDropdown';
 import toast from 'react-hot-toast';
 
 const REASON_OPTIONS = [
@@ -273,16 +274,14 @@ function AdjustWalletModal({ vendor, onClose, onSuccess }) {
                     {/* Reason */}
                     <div>
                         <label className="text-xs font-bold text-gray-700 mb-1.5 block">Reason</label>
-                        <select
+                        <CustomDropdown
+                            activeColor="emerald"
+                            placeholder="Select a reason..."
                             value={reason}
-                            onChange={e => { setReason(e.target.value); setConfirmStep(false); }}
-                            className="w-full px-3.5 py-3 border border-gray-200 rounded-xl text-sm text-gray-900 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-200 transition-all bg-white"
-                        >
-                            <option value="">Select a reason...</option>
-                            {REASON_OPTIONS.map(r => (
-                                <option key={r.value} value={r.value}>{r.label}</option>
-                            ))}
-                        </select>
+                            onChange={(val) => { setReason(val); setConfirmStep(false); }}
+                            options={REASON_OPTIONS.map((r) => ({ value: r.value, label: r.label }))}
+                            triggerClassName="rounded-xl border-gray-200"
+                        />
                         {selectedReason && (
                             <p className="text-[11px] text-gray-400 mt-1.5 flex items-start gap-1.5">
                                 <IoInformationCircleOutline className="shrink-0 mt-px" />

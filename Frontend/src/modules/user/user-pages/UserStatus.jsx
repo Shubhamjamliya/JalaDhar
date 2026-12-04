@@ -43,6 +43,7 @@ import InputModal, { CANCELLATION_REASONS } from "../../shared/components/InputM
 import ConfirmModal from "../../shared/components/ConfirmModal";
 import RescheduleModal from "../../shared/components/RescheduleModal";
 import CancellationPolicyModal from "../../shared/components/CancellationPolicyModal";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 import { useToast } from "../../../hooks/useToast";
 import { handleApiError } from "../../../utils/toastHelper";
 
@@ -1615,17 +1616,19 @@ export default function UserStatus() {
                                             </div>
                                             <div>
                                                 <span className="text-[11px] font-semibold text-slate-600 block mb-1">Preferred Time Window</span>
-                                                <select
+                                                <CustomDropdown
+                                                    size="sm"
                                                     value={selectedNewTime}
-                                                    onChange={(e) => setSelectedNewTime(e.target.value)}
-                                                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#0A84FF]"
-                                                >
-                                                    <option value="09:00 AM">09:00 AM - 11:00 AM (Morning)</option>
-                                                    <option value="11:00 AM">11:00 AM - 01:00 PM (Noon)</option>
-                                                    <option value="02:00 PM">02:00 PM - 04:00 PM (Afternoon)</option>
-                                                    <option value="04:00 PM">04:00 PM - 06:00 PM (Evening)</option>
-                                                    <option value="TBD">Time TBD by Expert</option>
-                                                </select>
+                                                    onChange={(val) => setSelectedNewTime(val)}
+                                                    options={[
+                                                        { value: "09:00 AM", label: "09:00 AM - 11:00 AM (Morning)" },
+                                                        { value: "11:00 AM", label: "11:00 AM - 01:00 PM (Noon)" },
+                                                        { value: "02:00 PM", label: "02:00 PM - 04:00 PM (Afternoon)" },
+                                                        { value: "04:00 PM", label: "04:00 PM - 06:00 PM (Evening)" },
+                                                        { value: "TBD", label: "Time TBD by Expert" },
+                                                    ]}
+                                                    triggerClassName="border-slate-300 font-bold text-slate-800"
+                                                />
                                             </div>
                                         </div>
                                     </div>

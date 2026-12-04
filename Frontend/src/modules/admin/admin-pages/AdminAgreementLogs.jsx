@@ -24,6 +24,7 @@ import {
 import api from '../../../services/api';
 import { useToast } from '../../../hooks/useToast';
 import LoadingSpinner from '../../shared/components/LoadingSpinner';
+import CustomDropdown from '../../shared/components/CustomDropdown';
 
 const DEFAULT_CLAUSES_LIST = [
     { id: 1, title: "Platform Services", text: "Jaladhaara is a technology platform that enables Users to connect with independent Experts for groundwater survey services. Jaladhaara does not directly provide groundwater survey or borewell drilling services." },
@@ -305,18 +306,18 @@ export default function AdminAgreementLogs() {
                     <div className="flex items-center gap-2">
                         <IoFilterOutline className="text-slate-400 text-sm" />
                         <span className="text-xs font-bold text-slate-600">Version:</span>
-                        <select
-                            value={selectedVersion}
-                            onChange={(e) => setSelectedVersion(e.target.value)}
-                            className="bg-slate-50 border border-slate-200 text-slate-800 text-xs font-bold rounded-xl px-3 py-2 outline-none cursor-pointer"
-                        >
-                            <option value="">All Versions</option>
-                            {availableVersions.map((ver) => (
-                                <option key={ver} value={ver}>
-                                    {ver}
-                                </option>
-                            ))}
-                        </select>
+                        <div className="min-w-[130px]">
+                            <CustomDropdown
+                                size="xs"
+                                value={selectedVersion}
+                                onChange={(val) => setSelectedVersion(val)}
+                                options={[
+                                    { value: "", label: "All Versions" },
+                                    ...availableVersions.map((ver) => ({ value: ver, label: ver })),
+                                ]}
+                                triggerClassName="bg-slate-50 border-slate-200 text-slate-800 font-bold"
+                            />
+                        </div>
                     </div>
 
                     <span className="text-xs font-black text-slate-500 bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200">

@@ -845,16 +845,20 @@ const DetailsForm = ({ data, category, pinnedLocation, onSubmit, onBack }) => {
                 🌾 Acres &amp; Guntas
               </span>
             ) : (
-              <select
-                name="areaUnit"
-                value={formData.areaUnit || 'sqft'}
-                onChange={handleChange}
-                className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-[#0A84FF] border border-blue-100/80 outline-none cursor-pointer"
-              >
-                <option value="sqft">📐 Square Feet (Sq. Ft.)</option>
-                <option value="sqyd">📐 Square Yards (Sq. Yd.)</option>
-                <option value="acres">🌾 Acres</option>
-              </select>
+              <div className="min-w-[165px]">
+                <CustomDropdown
+                  name="areaUnit"
+                  size="xs"
+                  value={formData.areaUnit || 'sqft'}
+                  onChange={handleChange}
+                  options={[
+                    { value: "sqft", label: "📐 Square Feet (Sq. Ft.)" },
+                    { value: "sqyd", label: "📐 Square Yards (Sq. Yd.)" },
+                    { value: "acres", label: "🌾 Acres" },
+                  ]}
+                  triggerClassName="h-7 rounded-md bg-blue-50 text-[#0A84FF] border-blue-100/80 text-[11px] font-bold px-2"
+                />
+              </div>
             )}
           </div>
 

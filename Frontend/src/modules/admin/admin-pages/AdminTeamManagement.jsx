@@ -64,6 +64,7 @@ import {
 } from "../../../utils/permissionUtils";
 import ConfirmModal from "../../shared/components/ConfirmModal";
 import ErrorMessage from "../../shared/components/ErrorMessage";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 
 const ROLE_OPTIONS = [
   { value: "SUPER_ADMIN", label: "Super Admin", color: "bg-purple-100 text-purple-700 border-purple-200" },
@@ -1488,18 +1489,14 @@ export default function AdminTeamManagement() {
                         <label className="block text-xs font-bold text-gray-700 mb-1">
                           Designated Role *
                         </label>
-                        <select
-                          value={registerForm.role}
-                          onChange={(e) => handleRegisterRoleChange(e.target.value)}
+                        <CustomDropdown
                           required
-                          className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-medium text-gray-800 cursor-pointer outline-none transition-all shadow-xs"
-                        >
-                          {ROLE_DEFINITIONS.map((r) => (
-                            <option key={r.value} value={r.value}>
-                              {r.label}
-                            </option>
-                          ))}
-                        </select>
+                          size="sm"
+                          value={registerForm.role}
+                          onChange={(val) => handleRegisterRoleChange(val)}
+                          options={ROLE_DEFINITIONS.map((r) => ({ value: r.value, label: r.label }))}
+                          triggerClassName="border-gray-200 font-medium text-gray-800 shadow-xs"
+                        />
                       </div>
 
                       <div>
@@ -1954,17 +1951,13 @@ export default function AdminTeamManagement() {
                         Super Admin (Protected Master Access)
                       </div>
                     ) : (
-                      <select
+                      <CustomDropdown
+                        size="sm"
                         value={editAdminData.role}
-                        onChange={(e) => handleEditRoleChange(e.target.value)}
-                        className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-medium text-gray-800 cursor-pointer outline-none transition-all shadow-xs"
-                      >
-                        {ROLE_DEFINITIONS.filter((r) => r.value !== "SUPER_ADMIN").map((r) => (
-                          <option key={r.value} value={r.value}>
-                            {r.label}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => handleEditRoleChange(val)}
+                        options={ROLE_DEFINITIONS.filter((r) => r.value !== "SUPER_ADMIN").map((r) => ({ value: r.value, label: r.label }))}
+                        triggerClassName="border-gray-200 font-medium text-gray-800 shadow-xs"
+                      />
                     )}
                   </div>
 

@@ -19,6 +19,7 @@ import {
 import { getBookingTrends } from "../../../../services/adminDashboardService";
 import { useToast } from "../../../../hooks/useToast";
 import LoadingSpinner from "../../../shared/components/LoadingSpinner";
+import CustomDropdown from "../../../shared/components/CustomDropdown";
 
 export default function BookingReport() {
   const [loading, setLoading] = useState(true);
@@ -73,15 +74,19 @@ export default function BookingReport() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <select
-            value={period}
-            onChange={(e) => setPeriod(Number(e.target.value))}
-            className="px-4 py-2 bg-gray-50 border-none rounded-xl text-xs font-bold text-gray-600 outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value={7}>Last 7 Days</option>
-            <option value={30}>Last 30 Days</option>
-            <option value={90}>Last 90 Days</option>
-          </select>
+          <div className="min-w-[140px]">
+            <CustomDropdown
+              size="xs"
+              value={period}
+              onChange={(val) => setPeriod(Number(val))}
+              options={[
+                { value: 7, label: "Last 7 Days" },
+                { value: 30, label: "Last 30 Days" },
+                { value: 90, label: "Last 90 Days" },
+              ]}
+              triggerClassName="bg-gray-50 border-gray-200/70 font-bold text-gray-600"
+            />
+          </div>
           <button className="p-2.5 bg-gray-900 text-white rounded-xl shadow-lg shadow-gray-200">
             <IoDownloadOutline className="text-lg" />
           </button>

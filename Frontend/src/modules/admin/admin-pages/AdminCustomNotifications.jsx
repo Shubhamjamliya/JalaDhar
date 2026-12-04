@@ -22,6 +22,7 @@ import {
 import { getStatesList, getDistrictsList } from "../../../utils/indianStatesDistricts";
 import { useToast } from "../../../hooks/useToast";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 
 const VENDOR_SEGMENTS = [
     { value: "INCOMPLETE", label: "Incomplete Profile (Leads)" },
@@ -385,17 +386,13 @@ export default function AdminCustomNotifications() {
                                         <label className="block text-xs font-bold text-gray-600 mb-1">
                                             Expert Segment
                                         </label>
-                                        <select
+                                        <CustomDropdown
+                                            size="sm"
                                             value={vendorStatus}
-                                            onChange={(e) => setVendorStatus(e.target.value)}
-                                            className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-medium outline-none focus:border-blue-500"
-                                        >
-                                            {VENDOR_SEGMENTS.map((seg) => (
-                                                <option key={seg.value} value={seg.value}>
-                                                    {seg.label}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            onChange={(val) => setVendorStatus(val)}
+                                            options={VENDOR_SEGMENTS}
+                                            triggerClassName="h-[42px] text-sm font-medium rounded-xl border-gray-200"
+                                        />
                                     </div>
                                 )}
 
@@ -404,17 +401,13 @@ export default function AdminCustomNotifications() {
                                         <label className="block text-xs font-bold text-gray-600 mb-1">
                                             Farmer / User Segment
                                         </label>
-                                        <select
+                                        <CustomDropdown
+                                            size="sm"
                                             value={userSegment}
-                                            onChange={(e) => setUserSegment(e.target.value)}
-                                            className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-medium outline-none focus:border-blue-500"
-                                        >
-                                            {USER_SEGMENTS.map((seg) => (
-                                                <option key={seg.value} value={seg.value}>
-                                                    {seg.label}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            onChange={(val) => setUserSegment(val)}
+                                            options={USER_SEGMENTS}
+                                            triggerClassName="h-[42px] text-sm font-medium rounded-xl border-gray-200"
+                                        />
                                     </div>
                                 )}
 
@@ -422,39 +415,39 @@ export default function AdminCustomNotifications() {
                                     <label className="block text-xs font-bold text-gray-600 mb-1">
                                         Filter by State (Optional)
                                     </label>
-                                    <select
+                                    <CustomDropdown
+                                        size="sm"
+                                        searchable
+                                        searchPlaceholder="Search state..."
                                         value={stateFilter}
-                                        onChange={(e) => {
-                                            setStateFilter(e.target.value);
+                                        onChange={(val) => {
+                                            setStateFilter(val);
                                             setCityFilter("");
                                         }}
-                                        className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-medium outline-none focus:border-blue-500"
-                                    >
-                                        <option value="">All States</option>
-                                        {stateOptions.map((st) => (
-                                            <option key={st} value={st}>
-                                                {st}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        options={[
+                                            { value: "", label: "All States" },
+                                            ...stateOptions.map((st) => ({ value: st, label: st }))
+                                        ]}
+                                        triggerClassName="h-[42px] text-sm font-medium rounded-xl border-gray-200"
+                                    />
                                 </div>
 
                                 <div>
                                     <label className="block text-xs font-bold text-gray-600 mb-1">
                                         Filter by City / District (Optional)
                                     </label>
-                                    <select
+                                    <CustomDropdown
+                                        size="sm"
+                                        searchable
+                                        searchPlaceholder="Search city or district..."
                                         value={cityFilter}
-                                        onChange={(e) => setCityFilter(e.target.value)}
-                                        className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-medium outline-none focus:border-blue-500"
-                                    >
-                                        <option value="">All Cities / Districts</option>
-                                        {cityOptions.map((c) => (
-                                            <option key={c} value={c}>
-                                                {c}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        onChange={(val) => setCityFilter(val)}
+                                        options={[
+                                            { value: "", label: "All Cities / Districts" },
+                                            ...cityOptions.map((c) => ({ value: c, label: c }))
+                                        ]}
+                                        triggerClassName="h-[42px] text-sm font-medium rounded-xl border-gray-200"
+                                    />
                                 </div>
                             </div>
                         )}
@@ -509,29 +502,27 @@ export default function AdminCustomNotifications() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                                 <label className="block text-xs font-bold text-gray-600 mb-1">Notification Type</label>
-                                <select
+                                <CustomDropdown
+                                    size="sm"
                                     value={type}
-                                    onChange={(e) => setType(e.target.value)}
-                                    className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-medium outline-none focus:border-blue-500"
-                                >
-                                    <option value="ONBOARDING_REMINDER">Onboarding / Profile Reminder</option>
-                                    <option value="ADMIN_ANNOUNCEMENT">Announcement / Alert</option>
-                                    <option value="CUSTOM_BROADCAST">Offer / Campaign Broadcast</option>
-                                </select>
+                                    onChange={(val) => setType(val)}
+                                    options={[
+                                        { value: "ONBOARDING_REMINDER", label: "Onboarding / Profile Reminder" },
+                                        { value: "ADMIN_ANNOUNCEMENT", label: "Announcement / Alert" },
+                                        { value: "CUSTOM_BROADCAST", label: "Offer / Campaign Broadcast" }
+                                    ]}
+                                    triggerClassName="h-[42px] text-sm font-medium rounded-xl border-gray-200"
+                                />
                             </div>
                             <div>
                                 <label className="block text-xs font-bold text-gray-600 mb-1">Tap Action Destination</label>
-                                <select
+                                <CustomDropdown
+                                    size="sm"
                                     value={actionUrl}
-                                    onChange={(e) => setActionUrl(e.target.value)}
-                                    className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-medium outline-none focus:border-blue-500"
-                                >
-                                    {urlChoices.map((u) => (
-                                        <option key={u.value} value={u.value}>
-                                            {u.label}
-                                        </option>
-                                    ))}
-                                </select>
+                                    onChange={(val) => setActionUrl(val)}
+                                    options={urlChoices}
+                                    triggerClassName="h-[42px] text-sm font-medium rounded-xl border-gray-200"
+                                />
                             </div>
                         </div>
 

@@ -19,6 +19,7 @@ import { useTheme } from "../../../contexts/ThemeContext";
 import { useToast } from "../../../hooks/useToast";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
 import ErrorMessage from "../../shared/components/ErrorMessage";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 
 export default function AdminUserTransactions() {
   const { theme, themeColors } = useTheme();
@@ -214,27 +215,35 @@ export default function AdminUserTransactions() {
           />
         </div>
         <div className="flex gap-4">
-          <select
-            className="px-4 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            value={filters.status}
-            onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value, page: 1 }))}
-          >
-            <option value="">All Status</option>
-            <option value="SUCCESS">Success</option>
-            <option value="PENDING">Pending</option>
-            <option value="FAILED">Failed</option>
-          </select>
-          <select
-            className="px-4 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            value={filters.paymentType}
-            onChange={(e) => setFilters(prev => ({ ...prev, paymentType: e.target.value, page: 1 }))}
-          >
-            <option value="">All Types</option>
-            <option value="ADVANCE">Advance</option>
-            <option value="REMAINING">Remaining</option>
-            <option value="REFUND">Refund</option>
-            <option value="WALLET_RECHARGE">Wallet</option>
-          </select>
+          <div className="min-w-[140px]">
+            <CustomDropdown
+              size="sm"
+              value={filters.status}
+              onChange={(val) => setFilters(prev => ({ ...prev, status: val, page: 1 }))}
+              options={[
+                { value: "", label: "All Status" },
+                { value: "SUCCESS", label: "Success" },
+                { value: "PENDING", label: "Pending" },
+                { value: "FAILED", label: "Failed" },
+              ]}
+              triggerClassName="bg-gray-50 border-gray-200 text-sm font-medium"
+            />
+          </div>
+          <div className="min-w-[140px]">
+            <CustomDropdown
+              size="sm"
+              value={filters.paymentType}
+              onChange={(val) => setFilters(prev => ({ ...prev, paymentType: val, page: 1 }))}
+              options={[
+                { value: "", label: "All Types" },
+                { value: "ADVANCE", label: "Advance" },
+                { value: "REMAINING", label: "Remaining" },
+                { value: "REFUND", label: "Refund" },
+                { value: "WALLET_RECHARGE", label: "Wallet" },
+              ]}
+              triggerClassName="bg-gray-50 border-gray-200 text-sm font-medium"
+            />
+          </div>
         </div>
       </div>
 

@@ -47,6 +47,7 @@ import {
 import { INDIAN_LANGUAGES_PRESETS } from "../../../utils/indianLanguages";
 import ErrorMessage from "../../shared/components/ErrorMessage";
 import ExpertRequiredFieldsSettings from "../admin-component/ExpertRequiredFieldsSettings";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 import { useToast } from "../../../hooks/useToast";
 
 const BUILT_IN_TEMPLATE_KEYS = [
@@ -349,6 +350,7 @@ export default function AdminSettings({ defaultTab = "general" }) {
     const [showDeleteLangModal, setShowDeleteLangModal] = useState(false);
     const [langToDelete, setLangToDelete] = useState(null);
     const [deletingLang, setDeletingLang] = useState(false);
+    const [timeZone, setTimeZone] = useState("Asia/Kolkata (IST)");
 
     // Custom Preset Dropdown State & Outside Click Handler
     const [presetDropdownOpen, setPresetDropdownOpen] = useState(false);
@@ -1519,10 +1521,16 @@ export default function AdminSettings({ defaultTab = "general" }) {
                                             <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
                                                 Time Zone
                                             </label>
-                                            <select className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#0A84FF] focus:border-transparent bg-gray-50 focus:bg-white transition-colors">
-                                                <option>Asia/Kolkata (IST)</option>
-                                                <option>UTC</option>
-                                            </select>
+                                            <CustomDropdown
+                                                size="sm"
+                                                value={timeZone}
+                                                onChange={(val) => setTimeZone(val)}
+                                                options={[
+                                                    { value: "Asia/Kolkata (IST)", label: "Asia/Kolkata (IST)" },
+                                                    { value: "UTC", label: "UTC" },
+                                                ]}
+                                                triggerClassName="rounded-lg border-gray-200 bg-gray-50 text-sm font-medium"
+                                            />
                                         </div>
                                         {/* Configurable Dispute Types */}
                                         <div className="pt-5 border-t border-gray-100">
@@ -3724,24 +3732,26 @@ export default function AdminSettings({ defaultTab = "general" }) {
                                                     <IoShieldCheckmarkOutline className="inline text-base mr-1" />
                                                     Designated Role *
                                                 </label>
-                                                <select
+                                                <CustomDropdown
+                                                    required
+                                                    size="sm"
                                                     value={registrationData.role}
-                                                    onChange={(e) =>
+                                                    onChange={(val) =>
                                                         setRegistrationData({
                                                             ...registrationData,
-                                                            role: e.target.value,
+                                                            role: val,
                                                         })
                                                     }
-                                                    required
-                                                    className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#0A84FF] focus:border-transparent bg-white"
-                                                >
-                                                    <option value="ADMIN">General Admin</option>
-                                                    <option value="SUPER_ADMIN">Super Admin (Owner)</option>
-                                                    <option value="FINANCE_ADMIN">Finance Admin</option>
-                                                    <option value="OPERATIONS_ADMIN">Operations Admin</option>
-                                                    <option value="VERIFIER_ADMIN">Expert Verifier Admin</option>
-                                                    <option value="SUPPORT_ADMIN">Support Admin</option>
-                                                </select>
+                                                    options={[
+                                                        { value: "ADMIN", label: "General Admin" },
+                                                        { value: "SUPER_ADMIN", label: "Super Admin (Owner)" },
+                                                        { value: "FINANCE_ADMIN", label: "Finance Admin" },
+                                                        { value: "OPERATIONS_ADMIN", label: "Operations Admin" },
+                                                        { value: "VERIFIER_ADMIN", label: "Expert Verifier Admin" },
+                                                        { value: "SUPPORT_ADMIN", label: "Support Admin" },
+                                                    ]}
+                                                    triggerClassName="rounded-lg border-gray-200 text-sm font-medium"
+                                                />
                                                 <p className="text-xs text-gray-500 mt-1">
                                                     This will determine the sections the admin can access.
                                                 </p>

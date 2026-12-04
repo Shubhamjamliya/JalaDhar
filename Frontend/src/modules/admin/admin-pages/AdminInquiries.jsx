@@ -20,6 +20,7 @@ import {
   deleteAdminInquiry
 } from '../../../services/inquiryApi';
 import LoadingSpinner from '../../shared/components/LoadingSpinner';
+import CustomDropdown from '../../shared/components/CustomDropdown';
 import { useToast } from '../../../hooks/useToast';
 
 export default function AdminInquiries() {
@@ -247,17 +248,21 @@ export default function AdminInquiries() {
         {/* User Type Dropdown Filter */}
         <div className="shrink-0 flex items-center gap-2">
           <IoFilterOutline className="text-slate-400" />
-          <select
-            value={userTypeFilter}
-            onChange={(e) => { setUserTypeFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-blue-500"
-          >
-            <option value="ALL">All Categories</option>
-            <option value="Customer / User">Customer / User</option>
-            <option value="Groundwater Expert">Groundwater Expert</option>
-            <option value="Business / Organization">Business / Org</option>
-            <option value="Other">Other</option>
-          </select>
+          <div className="min-w-[165px]">
+            <CustomDropdown
+              size="xs"
+              value={userTypeFilter}
+              onChange={(val) => { setUserTypeFilter(val); setPage(1); }}
+              options={[
+                { value: "ALL", label: "All Categories" },
+                { value: "Customer / User", label: "Customer / User" },
+                { value: "Groundwater Expert", label: "Groundwater Expert" },
+                { value: "Business / Organization", label: "Business / Org" },
+                { value: "Other", label: "Other" },
+              ]}
+              triggerClassName="bg-slate-50 border-slate-200 font-bold text-slate-700"
+            />
+          </div>
         </div>
       </div>
 
@@ -409,22 +414,26 @@ export default function AdminInquiries() {
                     {/* Status Changer Dropdown */}
                     <div className="flex items-center gap-2 mt-2">
                       <span className="text-[11px] text-slate-400 font-semibold hidden sm:inline">Status:</span>
-                      <select
-                        value={inq.status}
-                        disabled={updatingId === inq._id}
-                        onChange={(e) => handleStatusChange(inq._id, e.target.value)}
-                        className={`text-xs font-bold rounded-xl px-2.5 py-1.5 border outline-none transition-colors ${
-                          inq.status === 'NEW'
-                            ? 'bg-blue-50 text-blue-700 border-blue-200'
-                            : inq.status === 'CONTACTED'
-                            ? 'bg-amber-50 text-amber-700 border-amber-200'
-                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        }`}
-                      >
-                        <option value="NEW">New</option>
-                        <option value="CONTACTED">Contacted</option>
-                        <option value="RESOLVED">Resolved</option>
-                      </select>
+                      <div className="min-w-[115px]">
+                        <CustomDropdown
+                          size="xs"
+                          value={inq.status}
+                          disabled={updatingId === inq._id}
+                          onChange={(val) => handleStatusChange(inq._id, val)}
+                          options={[
+                            { value: "NEW", label: "New" },
+                            { value: "CONTACTED", label: "Contacted" },
+                            { value: "RESOLVED", label: "Resolved" },
+                          ]}
+                          triggerClassName={`font-bold ${
+                            inq.status === 'NEW'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : inq.status === 'CONTACTED'
+                              ? 'bg-amber-50 text-amber-700 border-amber-200'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          }`}
+                        />
+                      </div>
 
                       {/* Delete Button */}
                       <button

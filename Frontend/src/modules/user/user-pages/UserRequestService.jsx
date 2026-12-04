@@ -32,6 +32,7 @@ import { parseAcresGuntas, isAgriCategory } from "../../../utils/landAreaHelper"
 import StateDistrictInput from "../../../components/StateDistrictInput";
 import { getStatesList, getDistrictsList, findStateForDistrict } from "../../../utils/indianStatesDistricts";
 import { formatDateToDDMMYYYY, formatDateToLongString } from "../../../utils/dateFormatter";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 import { isExpertAvailableOnDate, formatWorkingDays } from "../../../utils/availabilityUtils";
 
 // --- Sub-components ---
@@ -346,15 +347,18 @@ const ProjectDetailsForm = ({ data, pinnedLocation, onSubmit, onBack, category }
                             🌾 Acres & Guntas
                         </span>
                     ) : (
-                        <select
-                            name="areaUnit"
-                            value={formData.areaUnit || 'sqft'}
-                            onChange={(e) => handleChange("areaUnit", e.target.value)}
-                            className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-[#0A84FF] border border-blue-100/80 outline-none cursor-pointer"
-                        >
-                            <option value="sqft">📐 Square Feet (Sq. Ft.)</option>
-                            <option value="sqyd">📐 Square Yards (Sq. Yd.)</option>
-                        </select>
+                        <div className="min-w-[165px]">
+                            <CustomDropdown
+                                size="xs"
+                                value={formData.areaUnit || 'sqft'}
+                                onChange={(val) => handleChange("areaUnit", val)}
+                                options={[
+                                    { value: "sqft", label: "📐 Square Feet (Sq. Ft.)" },
+                                    { value: "sqyd", label: "📐 Square Yards (Sq. Yd.)" },
+                                ]}
+                                triggerClassName="h-7 rounded-md bg-blue-50 text-[#0A84FF] border-blue-100/80 text-[11px] font-bold px-2"
+                            />
+                        </div>
                     )}
                 </div>
 
@@ -819,24 +823,20 @@ const ReviewAndBook = ({ surveyData, service, vendor, onConfirm, onBack }) => {
                             setDate(selectedDate);
                         }}
                     />
-                    <select
+                    <CustomDropdown
+                        size="sm"
+                        placeholder="Select Time"
                         value={time}
-                        className="w-full p-2.5 border border-gray-200 rounded-xl text-sm focus:border-blue-500 outline-none bg-white font-medium text-gray-800"
-                        onChange={(e) => setTime(e.target.value)}
-                    >
-                        <option value="">Select Time</option>
-                        {Array.from({ length: 24 }, (_, i) => {
+                        onChange={(val) => setTime(val)}
+                        options={Array.from({ length: 24 }, (_, i) => {
                             const hour = i;
                             const ampm = hour >= 12 ? 'PM' : 'AM';
                             const displayHour = hour % 12 || 12;
                             const timeString = `${displayHour.toString().padStart(2, '0')}:00 ${ampm}`;
-                            return (
-                                <option key={i} value={timeString}>
-                                    {timeString}
-                                </option>
-                            );
+                            return { value: timeString, label: timeString };
                         })}
-                    </select>
+                        triggerClassName="border-gray-200 text-sm font-medium text-gray-800"
+                    />
                 </div>
                 {date && (
                     <div className="bg-blue-50/70 border border-blue-100 rounded-lg p-2.5 flex items-center justify-between text-xs text-blue-900 font-semibold">

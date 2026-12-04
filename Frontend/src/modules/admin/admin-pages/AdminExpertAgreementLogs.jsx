@@ -18,6 +18,7 @@ import {
 import api from '../../../services/api';
 import { useToast } from '../../../hooks/useToast';
 import LoadingSpinner from '../../shared/components/LoadingSpinner';
+import CustomDropdown from '../../shared/components/CustomDropdown';
 
 const DEFAULT_10_CLAUSES = [
     { title: 'Agreement Review', text: 'I have read and understood this Agreement.' },
@@ -274,16 +275,18 @@ export default function AdminExpertAgreementLogs() {
                     {/* Version Filter */}
                     <div className="flex items-center gap-1.5 text-xs text-slate-500 font-bold">
                         <span>Version:</span>
-                        <select
-                            value={selectedVersion}
-                            onChange={(e) => setSelectedVersion(e.target.value)}
-                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-blue-500 cursor-pointer"
-                        >
-                            <option value="">All Versions</option>
-                            {availableVersions.map((v) => (
-                                <option key={v} value={v}>{v}</option>
-                            ))}
-                        </select>
+                        <div className="min-w-[130px]">
+                            <CustomDropdown
+                                size="xs"
+                                value={selectedVersion}
+                                onChange={(val) => setSelectedVersion(val)}
+                                options={[
+                                    { value: "", label: "All Versions" },
+                                    ...availableVersions.map((v) => ({ value: v, label: v })),
+                                ]}
+                                triggerClassName="bg-slate-50 border-slate-200 text-slate-800 font-semibold"
+                            />
+                        </div>
                     </div>
 
                     <div className="text-xs text-slate-500 font-bold bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">

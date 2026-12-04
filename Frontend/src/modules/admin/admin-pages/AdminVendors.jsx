@@ -26,6 +26,7 @@ import { handleApiError } from "../../../utils/toastHelper";
 import ConfirmModal from "../../shared/components/ConfirmModal";
 import InputModal from "../../shared/components/InputModal";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 
 export default function AdminVendors() {
     const navigate = useNavigate();
@@ -177,16 +178,20 @@ export default function AdminVendors() {
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                     {zonesList.length > 0 && (
-                        <select
-                            value={filters.zoneId}
-                            onChange={(e) => setFilters({ ...filters, zoneId: e.target.value, page: 1 })}
-                            className="px-3.5 py-2.5 bg-white border border-gray-100 rounded-2xl shadow-sm text-sm outline-none focus:border-blue-400"
-                        >
-                            <option value="">All Zones</option>
-                            {zonesList.map((z) => (
-                                <option key={z._id} value={z._id}>{z.displayName || z.name}</option>
-                            ))}
-                        </select>
+                        <div className="min-w-[170px]">
+                            <CustomDropdown
+                                size="sm"
+                                searchable={zonesList.length > 6}
+                                searchPlaceholder="Search zone..."
+                                value={filters.zoneId}
+                                onChange={(val) => setFilters({ ...filters, zoneId: val, page: 1 })}
+                                options={[
+                                    { value: "", label: "All Zones" },
+                                    ...zonesList.map((z) => ({ value: z._id, label: z.displayName || z.name })),
+                                ]}
+                                triggerClassName="rounded-2xl border-gray-100 shadow-sm text-sm"
+                            />
+                        </div>
                     )}
                     <div className="relative group">
                         <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-500 transition-colors" />

@@ -43,6 +43,7 @@ import ConfirmModal from "../../shared/components/ConfirmModal";
 import InputModal, { VENDOR_REJECTION_REASONS } from "../../shared/components/InputModal";
 import OTPInputModal from "../../shared/components/OTPInputModal";
 import WhatsAppTemplateModal from "../../shared/components/WhatsAppTemplateModal";
+import CustomDropdown from "../../shared/components/CustomDropdown";
 
 export default function VendorBookingDetails() {
     const navigate = useNavigate();
@@ -2915,18 +2916,20 @@ export default function VendorBookingDetails() {
                                 <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                                     Primary On-Site Obstruction <span className="text-red-500">*</span>
                                 </label>
-                                <select
+                                <CustomDropdown
+                                    size="sm"
                                     value={unableCategory}
-                                    onChange={(e) => setUnableCategory(e.target.value)}
-                                    className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-800 focus:ring-[#0A84FF] focus:border-[#0A84FF]"
-                                >
-                                    <option value="LAND_ACCESS_DENIED">Land Access Denied / Locked Gates</option>
-                                    <option value="EXTREME_WEATHER_FLOODING">Extreme Weather / Submerged Flooded Land</option>
-                                    <option value="BOUNDARY_DISPUTE">Boundary / Land Ownership Conflict</option>
-                                    <option value="CUSTOMER_ABSENT">Customer or Representative Absent</option>
-                                    <option value="DANGEROUS_TERRAIN">Hazardous / Inaccessible Terrain</option>
-                                    <option value="OTHER">Other Physical Constraint</option>
-                                </select>
+                                    onChange={(val) => setUnableCategory(val)}
+                                    options={[
+                                        { value: "LAND_ACCESS_DENIED", label: "Land Access Denied / Locked Gates" },
+                                        { value: "EXTREME_WEATHER_FLOODING", label: "Extreme Weather / Submerged Flooded Land" },
+                                        { value: "BOUNDARY_DISPUTE", label: "Boundary / Land Ownership Conflict" },
+                                        { value: "CUSTOMER_ABSENT", label: "Customer or Representative Absent" },
+                                        { value: "DANGEROUS_TERRAIN", label: "Hazardous / Inaccessible Terrain" },
+                                        { value: "OTHER", label: "Other Physical Constraint" },
+                                    ]}
+                                    triggerClassName="bg-gray-50 border-gray-200 text-sm font-semibold text-gray-800 h-[44px]"
+                                />
                             </div>
 
                             <div>
