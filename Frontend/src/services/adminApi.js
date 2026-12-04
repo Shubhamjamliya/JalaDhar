@@ -253,6 +253,16 @@ export const rejectVendor = async (vendorId, rejectionReason) => {
 };
 
 /**
+ * Ask an expert to correct one registration section
+ * @param {string} vendorId
+ * @param {Object} data - { section, reason }
+ */
+export const requestVendorCorrection = async (vendorId, data) => {
+  const response = await api.patch(`/admin/vendors/${vendorId}/request-correction`, data);
+  return response.data;
+};
+
+/**
  * Assign / Reassign vendor KYC to an Expert Verification Admin
  * @param {string} vendorId
  * @param {Object} data - { assignedTo, reason, notes }

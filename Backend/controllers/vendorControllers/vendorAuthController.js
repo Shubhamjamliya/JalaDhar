@@ -1916,10 +1916,13 @@ const verifyLoginOTP = async (req, res) => {
           verificationStatus: VENDOR_VERIFICATION_STATUS.INCOMPLETE,
           isApproved: false,
           isOnline: false,
-          isEmailVerified: false
+          isEmailVerified: false,
+          onboardingEmails: { enabled: true, lastActivityAt: new Date() }
         });
 
         isNewVendor = true;
+        // Not awaited: signup must not wait for the mail server
+        require('../../services/expertOnboardingEmailService').onSignup(vendor._id);
       }
     } else {
       if (vendor.isActive === false) {

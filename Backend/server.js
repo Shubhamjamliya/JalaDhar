@@ -311,6 +311,14 @@ if (process.env.VERCEL !== '1' && !process.env.VERCEL_ENV) {
     console.error('Failed to start SLA auto-approval worker:', slaErr);
   }
 
+  // Expert onboarding inactivity reminders (hourly)
+  try {
+    const { startOnboardingReminderCron } = require('./services/expertOnboardingEmailService');
+    startOnboardingReminderCron();
+  } catch (reminderErr) {
+    console.error('Failed to start onboarding reminder worker:', reminderErr);
+  }
+
   // Handle unhandled promise rejections
   process.on('unhandledRejection', (err) => {
     console.error('Unhandled Promise Rejection:', err);

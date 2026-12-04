@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { afterSuccess, onActivated } = require('../../services/expertOnboardingEmailService');
 const {
   getExpertAgreementStatus,
   acceptExpertAgreement,
@@ -12,7 +13,7 @@ const { authorize, isVendor, isVendorOrAdmin } = require('../../middleware/roleM
 
 // Expert endpoints
 router.get('/status', authenticate, isVendor, getExpertAgreementStatus);
-router.post('/accept', authenticate, isVendor, acceptExpertAgreement);
+router.post('/accept', authenticate, isVendor, afterSuccess(onActivated), acceptExpertAgreement);
 router.get('/download-pdf', authenticate, isVendorOrAdmin, downloadExpertAgreementPdf);
 
 // Admin audit & edit endpoints

@@ -177,6 +177,16 @@ const vendorSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  // Automated onboarding emails. `enabled` is set only for new signups.
+  onboardingEmails: {
+    enabled: { type: Boolean, default: false },
+    lastActivityAt: { type: Date, default: null },
+    sent: { type: Map, of: Date, default: undefined }
+  },
+  correctionRequest: {
+    type: new mongoose.Schema({ section: String, reason: String, requestedAt: Date }, { _id: false }),
+    default: null
+  },
   lastOnboardingReminderAt: {
     type: Date,
     default: null

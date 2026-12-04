@@ -10,6 +10,7 @@ const {
   deactivateVendor,
   activateVendor,
   assignVendorKYC,
+  requestVendorCorrection,
   updateVendorZones
 } = require('../../controllers/adminControllers/vendorManagementController');
 const { authenticate } = require('../../middleware/authMiddleware');
@@ -25,6 +26,8 @@ const rejectVendorValidation = [
     .withMessage('Rejection reason must be between 10 and 500 characters')
 ];
 
+const { afterSuccess, onAssigned } = require('../../services/expertOnboardingEmailService');
+
 // Routes
 // Get all vendors
 router.get('/vendors', authenticate, isAdmin, getAllVendors);
@@ -36,7 +39,10 @@ router.get('/vendors/pending', authenticate, isAdmin, getPendingVendors);
 router.get('/vendors/:vendorId', authenticate, isAdmin, getVendorDetails);
 
 // Assign / Reassign vendor KYC
-router.patch('/vendors/:vendorId/assign', authenticate, isSuperAdmin, assignVendorKYC);
+router.patch('/vendors/:vendorId/assign', authenticate, isSuperAdmin, afterSuccess(onAssigned), assignVendorKYC);
+
+// Ask the expert to correct one section and resubmit
+router.patch('/vendors/:vendorId/request-correction', authenticate, canApproveVendors, requestVendorCorrection);
 
 // Approve vendor (Requires can_approve_vendors clearance)
 router.patch('/vendors/:vendorId/approve', authenticate, canApproveVendors, approveVendor);

@@ -16,7 +16,7 @@ import {
     IoImageOutline,
     IoLockClosedOutline,
 } from "react-icons/io5";
-import { getVendorDetails, approveVendor, rejectVendor, deactivateVendor, activateVendor } from "../../../services/adminApi";
+import { getVendorDetails, requestVendorCorrection, approveVendor, rejectVendor, deactivateVendor, activateVendor } from "../../../services/adminApi";
 import { adminGetZones, adminGetCities, adminUpdateVendorZones } from "../../../services/zoneApi";
 import { useAdminAuth } from "../../../contexts/AdminAuthContext";
 import { useToast } from "../../../hooks/useToast";
@@ -25,6 +25,7 @@ import { hasAdminPermission } from "../../../utils/permissionUtils";
 import { getExpertLiveStatus, formatWorkingDays, formatWorkingHours } from "../../../utils/availabilityUtils";
 import ConfirmModal from "../../shared/components/ConfirmModal";
 import InputModal from "../../shared/components/InputModal";
+import CorrectionRequestModal from "../admin-component/CorrectionRequestModal";
 import CustomDropdown from "../../shared/components/CustomDropdown";
 
 
@@ -40,6 +41,7 @@ export default function AdminVendorDetails() {
     const toast = useToast();
     const [showApproveConfirm, setShowApproveConfirm] = useState(false);
     const [showRejectInput, setShowRejectInput] = useState(false);
+    const [showCorrection, setShowCorrection] = useState(false);
     const [showRejectConfirm, setShowRejectConfirm] = useState(false);
     const [showDeactivateConfirm, setShowDeactivateConfirm] = useState(false);
     const [showActivateConfirm, setShowActivateConfirm] = useState(false);
@@ -114,6 +116,20 @@ export default function AdminVendorDetails() {
             handleApiError(err, "Failed to approve expert. Please try again.");
         } finally {
             setActionLoading(false);
+        }
+    };
+
+    const handleCorrectionSubmit = async (data) => {
+        const loadingToast = toast.showLoading("Requesting correction...");
+        try {
+            const response = await requestVendorCorrection(vendorId, data);
+            toast.dismissToast(loadingToast);
+            toast.showSuccess(response.message || "Correction requested");
+            setShowCorrection(false);
+            await loadVendorDetails();
+        } catch (err) {
+            toast.dismissToast(loadingToast);
+            toast.showError(err.response?.data?.message || "Could not request correction");
         }
     };
 
@@ -404,6 +420,13 @@ export default function AdminVendorDetails() {
                                     >
                                         <IoCheckmarkCircleOutline className="text-base" />
                                         {actionLoading ? "Processing..." : "Approve Expert"}
+                                    </button>
+                                    <button
+                                        onClick={() => setShowCorrection(true)}
+                                        disabled={actionLoading}
+                                        className="px-4 py-2 bg-amber-500 text-white text-sm font-semibold rounded-[8px] hover:bg-amber-600 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                        Request Correction
                                     </button>
                                     <button
                                         onClick={handleReject}
@@ -1217,6 +1240,12 @@ export default function AdminVendorDetails() {
                 confirmText="Yes, Approve"
                 cancelText="Cancel"
                 confirmColor="primary"
+            />
+
+            <CorrectionRequestModal
+                isOpen={showCorrection}
+                onClose={() => setShowCorrection(false)}
+                onSubmit={handleCorrectionSubmit}
             />
 
             {/* Rejection Reason Input Modal */}

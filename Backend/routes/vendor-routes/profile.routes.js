@@ -16,6 +16,7 @@ const {
 } = require('../../controllers/vendorControllers/vendorProfileController');
 const { authenticate } = require('../../middleware/authMiddleware');
 const { isVendor } = require('../../middleware/roleMiddleware');
+const { afterSuccess, onProfileSaved, onSubmitted } = require('../../services/expertOnboardingEmailService');
 
 // Configure multer for memory storage (to upload directly to Cloudinary)
 const storage = multer.memoryStorage();
@@ -73,24 +74,24 @@ const updateProfileValidation = [
 router.get('/profile', authenticate, isVendor, getProfile);
 
 // Update profile
-router.put('/profile', authenticate, isVendor, updateProfileValidation, updateProfile);
+router.put('/profile', authenticate, isVendor, afterSuccess(onProfileSaved), updateProfileValidation, updateProfile);
 
 // Submit completed onboarding profile for admin verification
-router.post('/profile/submit-application', authenticate, isVendor, submitApplication);
+router.post('/profile/submit-application', authenticate, isVendor, afterSuccess(onSubmitted), submitApplication);
 
 // Toggle real-time online status / smart pause
 router.patch('/online-status', authenticate, isVendor, toggleOnlineStatus);
 router.patch('/profile/online-status', authenticate, isVendor, toggleOnlineStatus);
 
 // Upload profile picture
-router.post('/profile/picture', authenticate, isVendor, wrapMulter(upload.single('image')), uploadProfilePicture);
+router.post('/profile/picture', authenticate, isVendor, afterSuccess(onProfileSaved), wrapMulter(upload.single('image')), uploadProfilePicture);
 
 // Upload/re-upload KYC document (supports image and PDF)
-router.post('/documents', authenticate, isVendor, wrapMulter(uploadDocument.single('document')), uploadKycDocument);
+router.post('/documents', authenticate, isVendor, afterSuccess(onProfileSaved), wrapMulter(uploadDocument.single('document')), uploadKycDocument);
 router.delete('/documents/:documentId', authenticate, isVendor, deleteKycDocument);
 
 // Gallery management
-router.post('/gallery', authenticate, isVendor, upload.array('images', 10), uploadGalleryImages);
+router.post('/gallery', authenticate, isVendor, afterSuccess(onProfileSaved), upload.array('images', 10), uploadGalleryImages);
 router.delete('/gallery/:imageId', authenticate, isVendor, deleteGalleryImage);
 
 // Payment status

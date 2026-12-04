@@ -189,7 +189,7 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
     address: addressComplete
   };
 
-  const stepOrder = ['basic', 'qualification', 'training', 'kyc', 'address'];
+  const stepOrder = ['basic', 'qualification', 'training', 'address', 'kyc'];
   const completedStepsCount = stepOrder.filter((key) => steps[key]).length;
   const percentage = Math.round((completedStepsCount / stepOrder.length) * 100);
   const firstIncomplete = stepOrder.find((key) => !steps[key]);

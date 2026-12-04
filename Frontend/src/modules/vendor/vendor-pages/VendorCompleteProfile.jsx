@@ -40,8 +40,8 @@ const TABS = [
     { id: "basic", label: "Basic Info", Icon: IoPersonOutline },
     { id: "qualification", label: "Qualification", Icon: IoSchoolOutline },
     { id: "training", label: "Equipment", Icon: IoConstructOutline },
-    { id: "kyc", label: "KYC & Bank", Icon: IoCardOutline },
-    { id: "address", label: "Service Area", Icon: IoLocationOutline }
+    { id: "address", label: "Service Area", Icon: IoLocationOutline },
+    { id: "kyc", label: "KYC & Bank", Icon: IoCardOutline }
 ];
 
 const GENDER_OPTIONS = [
@@ -314,7 +314,7 @@ export default function VendorCompleteProfile() {
                     hydrateFromProfile(profileRes.data.vendor, profileRes.data.profileCompletion);
                     // Without a ?step= link, open where the expert left off
                     const next = profileRes.data.profileCompletion?.nextStep;
-                    setLocalTab((prev) => prev || (next === "submit" ? "address" : next) || null);
+                    setLocalTab((prev) => prev || (next === "submit" ? "kyc" : next) || null);
                 }
                 if (citiesRes?.success && Array.isArray(citiesRes.data?.cities)) {
                     setActiveCities(citiesRes.data.cities);
@@ -702,7 +702,7 @@ export default function VendorCompleteProfile() {
             return;
         }
 
-        // Save Address step first, and abort if validation or save fails
+        // Save the last step first, and abort if validation or save fails
         const saved = await saveCurrentStep(null);
         if (!saved) return;
 
@@ -1255,164 +1255,6 @@ export default function VendorCompleteProfile() {
                             <button
                                 type="button"
                                 disabled={saving}
-                                onClick={() => saveCurrentStep("kyc")}
-                                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A84FF] hover:bg-blue-600 text-white text-sm font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
-                            >
-                                <span>{saving ? "Saving..." : "Save & Next"}</span>
-                                <IoArrowForwardOutline />
-                            </button>
-                        </div>
-                    </div>
-                )}
-
-                {activeTab === "kyc" && (
-                    <div className="space-y-4">
-                        <h2 className="text-base font-extrabold text-slate-900">4. KYC Documents &amp; Bank Details</h2>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">GST Registered? *</label>
-                                <CustomDropdown
-                                    options={[
-                                        { value: "No", label: "No" },
-                                        { value: "Yes", label: "Yes" }
-                                    ]}
-                                    value={form.isGstRegistered}
-                                    onChange={(val) => setForm((p) => ({ ...p, isGstRegistered: val }))}
-                                    placeholder="Select GST Status"
-                                />
-                            </div>
-                            {form.isGstRegistered === "Yes" && (
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">GST Number *</label>
-                                    <input
-                                        type="text"
-                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium uppercase outline-none focus:border-[#0A84FF]"
-                                        value={form.gstNumber}
-                                        onChange={(e) => setForm((p) => ({ ...p, gstNumber: e.target.value.toUpperCase() }))}
-                                    />
-                                </div>
-                            )}
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">PAN Number *</label>
-                                <input
-                                    type="text"
-                                    maxLength={10}
-                                    placeholder="ABCDE1234F"
-                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium uppercase outline-none focus:border-[#0A84FF]"
-                                    value={form.panNo}
-                                    onChange={(e) => setForm((p) => ({ ...p, panNo: e.target.value.toUpperCase() }))}
-                                />
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-3">
-                            <FileUploadRow
-                                label="PAN Card"
-                                hint="Upload PAN Card copy. Use + Add More if adding supporting pages."
-                                required
-                                documents={panDocs}
-                                allowMultiple
-                                uploading={uploadingKey === "PAN"}
-                                onUploadFiles={(files) => handleUploadDocs("PAN", files)}
-                                onDeleteDoc={handleDeleteDoc}
-                            />
-                            <FileUploadRow
-                                label="Aadhaar Card (Front & Back / Multiple Pages)"
-                                hint="Upload Aadhaar front & back or combined PDF. Use + Add More to attach multiple sides."
-                                required
-                                documents={aadharDocs}
-                                allowMultiple
-                                uploading={uploadingKey === "AADHAR"}
-                                onUploadFiles={(files) => handleUploadDocs("AADHAR", files)}
-                                onDeleteDoc={handleDeleteDoc}
-                            />
-                            <FileUploadRow
-                                label="Groundwater Dept. Registration / Supporting Docs (Optional)"
-                                hint="Upload state groundwater department registration or additional compliance documents."
-                                documents={gwDocs}
-                                allowMultiple
-                                uploading={uploadingKey === "GROUNDWATER_REG"}
-                                onUploadFiles={(files) => handleUploadDocs("GROUNDWATER_REG", files)}
-                                onDeleteDoc={handleDeleteDoc}
-                            />
-                        </div>
-
-                        <div className="pt-2 border-t border-slate-100 space-y-3">
-                            <h3 className="text-sm font-extrabold text-slate-800">Bank Account Details (for Payouts)</h3>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">Account Holder Name *</label>
-                                    <input
-                                        type="text"
-                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
-                                        value={form.accountHolderName}
-                                        onChange={(e) => setForm((p) => ({ ...p, accountHolderName: e.target.value }))}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">Bank Name *</label>
-                                    <input
-                                        type="text"
-                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
-                                        value={form.bankName}
-                                        onChange={(e) => setForm((p) => ({ ...p, bankName: e.target.value }))}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">IFSC Code *</label>
-                                    <input
-                                        type="text"
-                                        maxLength={11}
-                                        placeholder="SBIN0001234"
-                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium uppercase outline-none focus:border-[#0A84FF]"
-                                        value={form.ifscCode}
-                                        onChange={(e) => setForm((p) => ({ ...p, ifscCode: e.target.value.toUpperCase() }))}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">Branch Name (Optional)</label>
-                                    <input
-                                        type="text"
-                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
-                                        value={form.branchName}
-                                        onChange={(e) => setForm((p) => ({ ...p, branchName: e.target.value }))}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">Account Number *</label>
-                                    <input
-                                        type="text"
-                                        inputMode="numeric"
-                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
-                                        value={form.accountNumber}
-                                        onChange={(e) => setForm((p) => ({ ...p, accountNumber: e.target.value.replace(/\D/g, "") }))}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">Confirm Account Number *</label>
-                                    <input
-                                        type="text"
-                                        inputMode="numeric"
-                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
-                                        value={form.confirmAccountNumber}
-                                        onChange={(e) => setForm((p) => ({ ...p, confirmAccountNumber: e.target.value.replace(/\D/g, "") }))}
-                                    />
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="flex justify-between pt-2">
-                            <button
-                                type="button"
-                                onClick={() => switchTab("training")}
-                                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                            >
-                                Back
-                            </button>
-                            <button
-                                type="button"
-                                disabled={saving}
                                 onClick={() => saveCurrentStep("address")}
                                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A84FF] hover:bg-blue-600 text-white text-sm font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
                             >
@@ -1425,7 +1267,7 @@ export default function VendorCompleteProfile() {
 
                 {activeTab === "address" && (
                     <div className="space-y-4">
-                        <h2 className="text-base font-extrabold text-slate-900">5. Service Area &amp; Final Submission</h2>
+                        <h2 className="text-base font-extrabold text-slate-900">4. Service Area</h2>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
@@ -1599,6 +1441,164 @@ export default function VendorCompleteProfile() {
                             </div>
                         )}
 
+                        <div className="flex justify-between pt-2">
+                            <button
+                                type="button"
+                                onClick={() => switchTab("training")}
+                                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                            >
+                                Back
+                            </button>
+                            <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => saveCurrentStep("kyc")}
+                                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A84FF] hover:bg-blue-600 text-white text-sm font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
+                            >
+                                <span>{saving ? "Saving..." : "Save & Next"}</span>
+                                <IoArrowForwardOutline />
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {activeTab === "kyc" && (
+                    <div className="space-y-4">
+                        <h2 className="text-base font-extrabold text-slate-900">5. KYC Documents, Bank Details &amp; Final Submission</h2>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">GST Registered? *</label>
+                                <CustomDropdown
+                                    options={[
+                                        { value: "No", label: "No" },
+                                        { value: "Yes", label: "Yes" }
+                                    ]}
+                                    value={form.isGstRegistered}
+                                    onChange={(val) => setForm((p) => ({ ...p, isGstRegistered: val }))}
+                                    placeholder="Select GST Status"
+                                />
+                            </div>
+                            {form.isGstRegistered === "Yes" && (
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">GST Number *</label>
+                                    <input
+                                        type="text"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium uppercase outline-none focus:border-[#0A84FF]"
+                                        value={form.gstNumber}
+                                        onChange={(e) => setForm((p) => ({ ...p, gstNumber: e.target.value.toUpperCase() }))}
+                                    />
+                                </div>
+                            )}
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">PAN Number *</label>
+                                <input
+                                    type="text"
+                                    maxLength={10}
+                                    placeholder="ABCDE1234F"
+                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium uppercase outline-none focus:border-[#0A84FF]"
+                                    value={form.panNo}
+                                    onChange={(e) => setForm((p) => ({ ...p, panNo: e.target.value.toUpperCase() }))}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3">
+                            <FileUploadRow
+                                label="PAN Card"
+                                hint="Upload PAN Card copy. Use + Add More if adding supporting pages."
+                                required
+                                documents={panDocs}
+                                allowMultiple
+                                uploading={uploadingKey === "PAN"}
+                                onUploadFiles={(files) => handleUploadDocs("PAN", files)}
+                                onDeleteDoc={handleDeleteDoc}
+                            />
+                            <FileUploadRow
+                                label="Aadhaar Card (Front & Back / Multiple Pages)"
+                                hint="Upload Aadhaar front & back or combined PDF. Use + Add More to attach multiple sides."
+                                required
+                                documents={aadharDocs}
+                                allowMultiple
+                                uploading={uploadingKey === "AADHAR"}
+                                onUploadFiles={(files) => handleUploadDocs("AADHAR", files)}
+                                onDeleteDoc={handleDeleteDoc}
+                            />
+                            <FileUploadRow
+                                label="Groundwater Dept. Registration / Supporting Docs (Optional)"
+                                hint="Upload state groundwater department registration or additional compliance documents."
+                                documents={gwDocs}
+                                allowMultiple
+                                uploading={uploadingKey === "GROUNDWATER_REG"}
+                                onUploadFiles={(files) => handleUploadDocs("GROUNDWATER_REG", files)}
+                                onDeleteDoc={handleDeleteDoc}
+                            />
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-100 space-y-3">
+                            <h3 className="text-sm font-extrabold text-slate-800">Bank Account Details (for Payouts)</h3>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">Account Holder Name *</label>
+                                    <input
+                                        type="text"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form.accountHolderName}
+                                        onChange={(e) => setForm((p) => ({ ...p, accountHolderName: e.target.value }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">Bank Name *</label>
+                                    <input
+                                        type="text"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form.bankName}
+                                        onChange={(e) => setForm((p) => ({ ...p, bankName: e.target.value }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">IFSC Code *</label>
+                                    <input
+                                        type="text"
+                                        maxLength={11}
+                                        placeholder="SBIN0001234"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium uppercase outline-none focus:border-[#0A84FF]"
+                                        value={form.ifscCode}
+                                        onChange={(e) => setForm((p) => ({ ...p, ifscCode: e.target.value.toUpperCase() }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">Branch Name (Optional)</label>
+                                    <input
+                                        type="text"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form.branchName}
+                                        onChange={(e) => setForm((p) => ({ ...p, branchName: e.target.value }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">Account Number *</label>
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form.accountNumber}
+                                        onChange={(e) => setForm((p) => ({ ...p, accountNumber: e.target.value.replace(/\D/g, "") }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">Confirm Account Number *</label>
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form.confirmAccountNumber}
+                                        onChange={(e) => setForm((p) => ({ ...p, confirmAccountNumber: e.target.value.replace(/\D/g, "") }))}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
                         {/* Declarations */}
                         <div className="rounded-2xl border border-blue-100 bg-blue-50/40 p-4 space-y-2.5">
                             <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
@@ -1627,7 +1627,7 @@ export default function VendorCompleteProfile() {
                         <div className="flex flex-col sm:flex-row justify-between gap-2 pt-2">
                             <button
                                 type="button"
-                                onClick={() => switchTab("kyc")}
+                                onClick={() => switchTab("address")}
                                 className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
                             >
                                 Back

@@ -827,7 +827,68 @@ const updateVendorZones = async (req, res) => {
   }
 };
 
+/**
+ * Send an application back to the expert for correction
+ */
+const requestVendorCorrection = async (req, res) => {
+  try {
+    const { SECTIONS, sendCorrectionRequired } = require('../../services/expertOnboardingEmailService');
+    const section = SECTIONS.find((s) => s.key === req.body?.section);
+    const reason = String(req.body?.reason || '').trim();
+
+    if (!section || reason.length < 10 || reason.length > 500) {
+      return res.status(400).json({
+        success: false,
+        message: 'Choose a section and enter a reason of 10 to 500 characters'
+      });
+    }
+
+    const vendor = await Vendor.findById(req.params.vendorId);
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor not found' });
+    }
+    if (!['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED'].includes(vendor.verificationStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Corrections can only be requested while the application is awaiting review'
+      });
+    }
+
+    vendor.verificationStatus = 'MORE_DOCS_NEEDED';
+    vendor.rejectionReason = `${section.name}: ${reason}`;
+    vendor.correctionRequest = { section: section.key, reason, requestedAt: new Date() };
+    await vendor.save();
+
+    const email = await sendCorrectionRequired(vendor, section.key, reason);
+
+    try {
+      const { sendNotification } = require('../../services/notificationService');
+      const { getIO } = require('../../sockets');
+      await sendNotification({
+        recipient: vendor._id,
+        recipientModel: 'Vendor',
+        type: 'ADMIN_ANNOUNCEMENT',
+        title: `Correction required: ${section.name}`,
+        message: reason,
+        actionUrl: `/vendor/complete-profile?step=${section.key}`,
+        relatedEntity: { entityType: 'Vendor', entityId: vendor._id }
+      }, getIO());
+    } catch (notifyError) {
+      console.error('Correction notification error:', notifyError.message);
+    }
+
+    return res.json({
+      success: true,
+      message: email?.success ? 'Correction requested and email sent' : 'Correction requested, but the email could not be sent'
+    });
+  } catch (error) {
+    console.error('Request correction error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to request correction' });
+  }
+};
+
 module.exports = {
+  requestVendorCorrection,
   getAllVendors,
   getPendingVendors,
   getVendorDetails,

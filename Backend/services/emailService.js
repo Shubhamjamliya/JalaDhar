@@ -4,17 +4,17 @@ const fs = require('fs');
 
 // Replies go to a monitored mailbox, since emails are sent from noreply@
 const SUPPORT_REPLY_TO = process.env.EMAIL_REPLY_TO_SUPPORT || 'support@jaladhaaraapp.in';
-const EXPERTS_REPLY_TO = process.env.EMAIL_REPLY_TO_EXPERTS || 'experts@jaladhaaraapp.in';
+const EXPERTS_REPLY_TO = process.env.EMAIL_REPLY_TO_EXPERTS || SUPPORT_REPLY_TO;
 
 // Create transporter
-const createTransporter = () => {
+const createTransporter = (useExperts = false) => {
   return nodemailer.createTransport({
     host: process.env.EMAIL_HOST || 'smtp.gmail.com',
     port: process.env.EMAIL_PORT || 587,
     secure: false,
     auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS
+      user: useExperts ? process.env.EXPERTS_EMAIL_USER : process.env.EMAIL_USER,
+      pass: useExperts ? process.env.EXPERTS_EMAIL_PASS : process.env.EMAIL_PASS
     }
   });
 };
@@ -23,9 +23,11 @@ const createTransporter = () => {
  * Send email
  * @param {Object} options - { to, subject, html, text, attachments, replyTo }
  */
-const sendEmail = async ({ to, subject, html, text, attachments = [], replyTo = SUPPORT_REPLY_TO }) => {
+const sendEmail = async ({ to, subject, html, text, attachments = [], replyTo = SUPPORT_REPLY_TO, sender }) => {
   try {
-    const transporter = createTransporter();
+    // Expert onboarding mail uses its own mailbox; falls back to the default login if not configured
+    const useExperts = sender === 'experts' && Boolean(process.env.EXPERTS_EMAIL_USER && process.env.EXPERTS_EMAIL_PASS);
+    const transporter = createTransporter(useExperts);
 
     let fromEmail = process.env.EMAIL_FROM || (process.env.EMAIL_USER ? `"Jaladhaara" <${process.env.EMAIL_USER}>` : '"Jaladhaara" <noreply@jaladhaaraapp.com>');
 
@@ -39,6 +41,10 @@ const sendEmail = async ({ to, subject, html, text, attachments = [], replyTo = 
       }
     } else {
       fromEmail = `"Jaladhaara" <${fromEmail.replace(/["']/g, '').trim()}>`;
+    }
+
+    if (useExperts) {
+      fromEmail = `"Jaladhaara Expert Team" <${process.env.EXPERTS_EMAIL_USER}>`;
     }
 
     // Automatically attach official brand logo as inline CID if referenced in html
@@ -309,44 +315,17 @@ const sendWelcomeEmail = async ({ email, name }) => {
  * Send vendor approval email
  * @param {Object} params - { email, name }
  */
-const sendVendorApprovalEmail = async ({ email, name }) => {
-  const subject = '🎉 Vendor Account Approved – Jaladhaara';
-  const contentHtml = `
-    <p style="margin: 0 0 16px 0; font-size: 15px; color: #1E293B;">
-      Hello <strong>${name}</strong>,
-    </p>
-    <p style="margin: 0 0 16px 0; color: #475569; font-size: 13.5px; line-height: 1.6;">
-      Great news! Your Expert / Vendor profile has been successfully reviewed and <strong>approved</strong> by our technical verification team.
-    </p>
-    <div style="background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 12px; padding: 16px; margin: 20px 0;">
-      <div style="font-size: 13px; font-weight: 700; color: #166534; margin-bottom: 8px;">What You Can Do Now:</div>
-      <ul style="margin: 0; padding-left: 20px; color: #15803D; font-size: 12.5px; line-height: 1.7;">
-        <li>Login to your Expert Dashboard</li>
-        <li>Set your service coverage zones & equipment specs</li>
-        <li>Accept customer survey bookings in real-time</li>
-        <li>Submit survey readings and receive automated wallet payouts</li>
-      </ul>
-    </div>
-    <div style="text-align: center; margin: 28px 0;">
-      <a href="${(process.env.FRONTEND_URL || 'http://localhost:5173') + '/vendor/login'}" style="display: inline-block; padding: 12px 28px; background: #16A34A; color: #FFFFFF; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 14px; box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25);">
-        Login to Expert Dashboard
-      </a>
-    </div>
-  `;
-
-  const html = renderEmailShell({
-    title: subject,
-    badgeText: '✅ Approved',
-    badgeBg: '#DCFCE7',
-    badgeColor: '#15803D',
-    heroTitle: 'Expert Profile Approved',
-    heroSubtitle: 'You are now certified to accept groundwater survey requests.',
-    contentHtml,
-    contactEmail: EXPERTS_REPLY_TO
-  });
-
-  return await sendEmail({ to: email, subject, html, replyTo: EXPERTS_REPLY_TO });
-};
+const sendVendorApprovalEmail = async ({ email, name }) => sendExpertEmail({
+  email,
+  name,
+  subject: 'Documents verified: please sign your Expert Agreement',
+  paragraphs: [
+    'Your profile and documents have been verified by our team.',
+    'One step remains. Please log in and accept the Expert Onboarding Agreement to activate your account.'
+  ],
+  ctaText: 'Sign Expert Agreement',
+  ctaPath: '/vendor/dashboard'
+});
 
 /**
  * Send vendor rejection email
@@ -381,7 +360,7 @@ const sendVendorRejectionEmail = async ({ email, name, rejectionReason }) => {
     contactEmail: EXPERTS_REPLY_TO
   });
 
-  return await sendEmail({ to: email, subject, html, replyTo: EXPERTS_REPLY_TO });
+  return await sendEmail({ to: email, subject, html, replyTo: EXPERTS_REPLY_TO, sender: 'experts' });
 };
 
 /**
@@ -932,13 +911,51 @@ const sendAdminCustomNotificationEmail = async ({
   return await sendEmail({
     to: email,
     replyTo: recipientModel === 'Vendor' ? EXPERTS_REPLY_TO : SUPPORT_REPLY_TO,
+    sender: recipientModel === 'Vendor' ? 'experts' : undefined,
     subject: safeSubjectTitle,
     html,
     text: plainLines.join('\n')
   });
 };
 
+/**
+ * Common layout for expert onboarding emails
+ */
+async function sendExpertEmail({ email, name, subject, paragraphs = [], list = [], closing = [], ctaText, ctaPath }) {
+  const frontendUrl = (process.env.FRONTEND_URL || 'https://jaladhaaraapp.in').replace(/\/$/, '');
+  const expertName = String(name || 'Expert').trim() || 'Expert';
+  const href = ctaPath ? `${frontendUrl}${ctaPath}` : null;
+  const p = (text) => `<p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.7; color: #1E293B;">${escapeEmailHtml(String(text))}</p>`;
+
+  const contentHtml = `
+    ${p(`Dear ${expertName},`)}
+    ${paragraphs.map(p).join('')}
+    ${list.length ? `<ol style="margin: 0 0 14px 0; padding-left: 22px; font-size: 15px; line-height: 1.8; color: #1E293B;">${list.map((item) => `<li>${escapeEmailHtml(item)}</li>`).join('')}</ol>` : ''}
+    ${closing.map(p).join('')}
+    ${href ? `<div style="text-align: center; margin: 24px 0;"><a href="${escapeEmailHtml(href)}" style="display: inline-block; padding: 12px 28px; background: #0284C7; color: #FFFFFF; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 14px;">${escapeEmailHtml(ctaText)}</a></div>` : ''}
+    <p style="margin: 18px 0 0 0; font-size: 14px; line-height: 1.6; color: #475569;">Regards,<br>Team Jaladhaara<br><a href="https://jaladhaaraapp.in" style="color: #0284C7;">www.jaladhaaraapp.in</a></p>
+  `;
+
+  const text = [
+    `Dear ${expertName},`,
+    ...paragraphs,
+    ...list.map((item, i) => `${i + 1}. ${item}`),
+    ...closing,
+    ...(href ? [`${ctaText}: ${href}`] : []),
+    'Regards,\nTeam Jaladhaara\nwww.jaladhaaraapp.in'
+  ].join('\n\n');
+
+  return sendEmail({
+    to: email,
+    subject,
+    text,
+    html: renderEmailShell({ title: escapeEmailHtml(subject), contentHtml }),
+    sender: 'experts'
+  });
+}
+
 module.exports = {
+  sendExpertEmail,
   sendEmail,
   sendOTPEmail,
   sendWelcomeEmail,

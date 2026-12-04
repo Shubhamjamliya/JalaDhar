@@ -492,8 +492,8 @@ export default function VendorDashboard() {
                         { id: 'basic', label: 'Basic Info', done: Boolean(steps.basic) },
                         { id: 'qualification', label: 'Qualification', done: Boolean(steps.qualification) },
                         { id: 'training', label: 'Equipment', done: Boolean(steps.training) },
-                        { id: 'kyc', label: 'KYC & Bank', done: Boolean(steps.kyc) },
-                        { id: 'address', label: 'Service Zone', done: Boolean(steps.address) }
+                        { id: 'address', label: 'Service Zone', done: Boolean(steps.address) },
+                        { id: 'kyc', label: 'KYC & Bank', done: Boolean(steps.kyc) }
                     ];
 
                     return (
