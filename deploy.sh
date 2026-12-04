@@ -89,11 +89,11 @@ if [ -d "$SCRIPT_DIR/Backend" ]; then
 fi
 
 # ------------------------------------------------------------------------------
-# 3. Deploy Frontend (skipped by default)
-# The website is hosted on Vercel, which builds it from Git. Building it here is
-# only needed if this server serves it: run DEPLOY_FRONTEND=1 ./deploy.sh
+# 3. Build Frontend (on by default; skip with DEPLOY_FRONTEND=0 ./deploy.sh)
+# Note: this builds on this server only. Vercel builds its own copy when code is
+# pushed to GitHub.
 # ------------------------------------------------------------------------------
-if [ "${DEPLOY_FRONTEND:-0}" = "1" ] && [ -d "$SCRIPT_DIR/Frontend" ]; then
+if [ "${DEPLOY_FRONTEND:-1}" = "1" ] && [ -d "$SCRIPT_DIR/Frontend" ]; then
   log_info "--- Deploying Frontend ---"
   cd "$SCRIPT_DIR/Frontend"
 
