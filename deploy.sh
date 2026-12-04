@@ -43,8 +43,14 @@ if git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
   CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
   log_info "Current branch: $CURRENT_BRANCH"
   git fetch origin "$CURRENT_BRANCH"
+  SCRIPT_BEFORE="$(git rev-parse HEAD:deploy.sh)"
   git pull origin "$CURRENT_BRANCH"
   log_success "Git repository updated."
+  # If the pull changed this script, restart so the new version does the whole deploy
+  if [ "$SCRIPT_BEFORE" != "$(git rev-parse HEAD:deploy.sh)" ]; then
+    log_info "deploy.sh was updated. Restarting with the new version..."
+    exec bash "$SCRIPT_DIR/deploy.sh" "$@"
+  fi
 else
   log_warn "Not a git repository or git not found, skipping git pull."
 fi
