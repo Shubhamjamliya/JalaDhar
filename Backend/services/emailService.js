@@ -2,6 +2,10 @@ const nodemailer = require('nodemailer');
 const path = require('path');
 const fs = require('fs');
 
+// Replies go to a monitored mailbox, since emails are sent from noreply@
+const SUPPORT_REPLY_TO = process.env.EMAIL_REPLY_TO_SUPPORT || 'support@jaladhaaraapp.in';
+const EXPERTS_REPLY_TO = process.env.EMAIL_REPLY_TO_EXPERTS || 'experts@jaladhaaraapp.in';
+
 // Create transporter
 const createTransporter = () => {
   return nodemailer.createTransport({
@@ -17,9 +21,9 @@ const createTransporter = () => {
 
 /**
  * Send email
- * @param {Object} options - { to, subject, html, text, attachments }
+ * @param {Object} options - { to, subject, html, text, attachments, replyTo }
  */
-const sendEmail = async ({ to, subject, html, text, attachments = [] }) => {
+const sendEmail = async ({ to, subject, html, text, attachments = [], replyTo = SUPPORT_REPLY_TO }) => {
   try {
     const transporter = createTransporter();
 
@@ -53,6 +57,7 @@ const sendEmail = async ({ to, subject, html, text, attachments = [] }) => {
     const mailOptions = {
       from: fromEmail,
       to,
+      replyTo,
       subject,
       html,
       text,
@@ -85,8 +90,8 @@ const sendEmail = async ({ to, subject, html, text, attachments = [] }) => {
 /**
  * Shared Jaladhaara Brand Email Shell
  */
-const renderEmailShell = ({ title, badgeText, badgeBg = '#EFF6FF', badgeColor = '#0284C7', heroTitle, heroSubtitle, contentHtml }) => {
-  const frontendUrl = process.env.FRONTEND_URL || 'https://jaladhaaraapp.com';
+const renderEmailShell = ({ title, badgeText, badgeBg = '#EFF6FF', badgeColor = '#0284C7', heroTitle, heroSubtitle, contentHtml, contactEmail = SUPPORT_REPLY_TO }) => {
+  const frontendUrl = process.env.FRONTEND_URL || 'https://jaladhaaraapp.in';
   return `
     <!DOCTYPE html>
     <html lang="en">
@@ -94,13 +99,20 @@ const renderEmailShell = ({ title, badgeText, badgeBg = '#EFF6FF', badgeColor = 
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title>${title}</title>
+      <style>
+        @media only screen and (max-width: 480px) {
+          body { padding: 0 !important; }
+          .shell { border-radius: 0 !important; border: 0 !important; }
+          .pad { padding-left: 20px !important; padding-right: 20px !important; }
+        }
+      </style>
     </head>
-    <body style="margin: 0; padding: 24px 10px; background-color: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #1E293B;">
-      <table width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; margin: 0 auto; background-color: #FFFFFF; border-radius: 20px; overflow: hidden; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.02);">
+    <body style="margin: 0; padding: 0; background-color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #1E293B;">
+      <table class="shell" width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; margin: 0 auto; background-color: #FFFFFF; ">
         
         <!-- Brand Header Bar -->
         <tr>
-          <td style="padding: 24px 32px; background: #FFFFFF; border-bottom: 1px solid #F1F5F9;">
+          <td class="pad" style="padding: 24px 32px; background: #FFFFFF; border-bottom: 1px solid #F1F5F9;">
             <table width="100%" cellpadding="0" cellspacing="0">
               <tr>
                 <td align="left" vertical-align="middle">
@@ -123,7 +135,7 @@ const renderEmailShell = ({ title, badgeText, badgeBg = '#EFF6FF', badgeColor = 
         <!-- Hero Header -->
         ${heroTitle ? `
         <tr>
-          <td style="padding: 28px 32px 20px 32px; background: linear-gradient(180deg, #F8FAFC 0%, #FFFFFF 100%); border-bottom: 1px solid #F1F5F9;">
+          <td class="pad" style="padding: 22px 32px 0 32px; ">
             <h1 style="margin: 0 0 6px 0; font-size: 22px; font-weight: 800; color: #0F172A; line-height: 1.3;">
               ${heroTitle}
             </h1>
@@ -138,39 +150,28 @@ const renderEmailShell = ({ title, badgeText, badgeBg = '#EFF6FF', badgeColor = 
 
         <!-- Main Body Content -->
         <tr>
-          <td style="padding: 28px 32px; font-size: 14px; line-height: 1.6; color: #334155;">
+          <td class="pad" style="padding: 28px 32px; font-size: 14px; line-height: 1.6; color: #334155;">
             ${contentHtml}
           </td>
         </tr>
 
         <!-- Footer -->
         <tr>
-          <td style="background: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 24px 32px; text-align: center; color: #64748B;">
-            <table width="100%" cellpadding="0" cellspacing="0">
-              <tr>
-                <td align="left" style="font-size: 12px; color: #64748B; line-height: 1.5;">
-                  <strong style="color: #0F172A; font-weight: 700;">Jaladhaara Groundwater Survey Pvt. Ltd.</strong><br>
-                  India's First Groundwater Survey Booking Platform<br>
-                  Raipur, Chhattisgarh, India • <a href="mailto:support@jaladhaaraapp.com" style="color: #0284C7; text-decoration: none;">support@jaladhaaraapp.com</a>
-                </td>
-              </tr>
-              <tr>
-                <td align="left" style="padding-top: 16px; border-top: 1px solid #E2E8F0; margin-top: 16px; font-size: 11px; color: #94A3B8;">
-                  <table width="100%" cellpadding="0" cellspacing="0">
-                    <tr>
-                      <td align="left" style="font-size: 11px; color: #94A3B8;">
-                        © ${new Date().getFullYear()} Jaladhaara. All rights reserved.
-                      </td>
-                      <td align="right" style="font-size: 11px; color: #94A3B8;">
-                        <a href="#" style="color: #64748B; text-decoration: none; margin-left: 10px;">Security</a>
-                        <a href="#" style="color: #64748B; text-decoration: none; margin-left: 10px;">Privacy</a>
-                        <a href="#" style="color: #64748B; text-decoration: none; margin-left: 10px;">Terms</a>
-                      </td>
-                    </tr>
-                  </table>
-                </td>
-              </tr>
-            </table>
+          <td class="pad" style="background: #FFFFFF; border-top: 1px solid #E2E8F0; padding: 24px 32px; font-size: 12px; line-height: 1.6; color: #64748B;">
+            <p style="margin: 0 0 14px 0; color: #334155;">
+              Need help? Reply to this email or write to
+              <a href="mailto:${contactEmail}" style="color: #0284C7; text-decoration: none; font-weight: 600;">${contactEmail}</a>
+            </p>
+            <p style="margin: 0 0 14px 0;">
+              <strong style="color: #0F172A;">Jaladhaara Groundwater Survey Pvt. Ltd.</strong><br>
+              India's First Groundwater Survey Booking Platform<br>
+              Raipur, Chhattisgarh, India
+            </p>
+            <p style="margin: 0; font-size: 11px; color: #94A3B8;">
+              © ${new Date().getFullYear()} Jaladhaara. All rights reserved.
+              &nbsp;·&nbsp; <a href="https://jaladhaaraapp.in/privacy" style="color: #64748B;">Privacy</a>
+              &nbsp;·&nbsp; <a href="https://jaladhaaraapp.in/terms" style="color: #64748B;">Terms</a>
+            </p>
           </td>
         </tr>
 
@@ -340,10 +341,11 @@ const sendVendorApprovalEmail = async ({ email, name }) => {
     badgeColor: '#15803D',
     heroTitle: 'Expert Profile Approved',
     heroSubtitle: 'You are now certified to accept groundwater survey requests.',
-    contentHtml
+    contentHtml,
+    contactEmail: EXPERTS_REPLY_TO
   });
 
-  return await sendEmail({ to: email, subject, html });
+  return await sendEmail({ to: email, subject, html, replyTo: EXPERTS_REPLY_TO });
 };
 
 /**
@@ -375,10 +377,11 @@ const sendVendorRejectionEmail = async ({ email, name, rejectionReason }) => {
     badgeColor: '#B91C1C',
     heroTitle: 'Application Status Update',
     heroSubtitle: 'Feedback regarding your expert onboarding submission.',
-    contentHtml
+    contentHtml,
+    contactEmail: EXPERTS_REPLY_TO
   });
 
-  return await sendEmail({ to: email, subject, html });
+  return await sendEmail({ to: email, subject, html, replyTo: EXPERTS_REPLY_TO });
 };
 
 /**
@@ -767,10 +770,11 @@ const sendSettlementNotificationEmail = async ({ email, name, bookingId, settlem
     badgeColor: isSuccess ? '#15803D' : '#B91C1C',
     heroTitle: 'Survey Payout Settlement',
     heroSubtitle: `Settlement for Booking #${bookingId}`,
-    contentHtml
+    contentHtml,
+    contactEmail: EXPERTS_REPLY_TO
   });
 
-  return await sendEmail({ to: email, subject, html });
+  return await sendEmail({ to: email, subject, html, replyTo: EXPERTS_REPLY_TO });
 };
 
 /**
@@ -869,12 +873,15 @@ const sendAdminCustomNotificationEmail = async ({
   body,
   type = 'ADMIN_ANNOUNCEMENT',
   actionUrl = null,
-  frontendUrl = null
+  frontendUrl = null,
+  recipientModel = null
 }) => {
   const safeSubjectTitle = String(title || 'Jaladhaara Update').replace(/[\r\n]+/g, ' ').trim();
   const safeName = escapeEmailHtml(String(name || 'there').trim() || 'there');
   const safeTitle = escapeEmailHtml(safeSubjectTitle);
   const safeBodyHtml = escapeEmailHtml(String(body || '').trim()).replace(/\r?\n/g, '<br />');
+  const hasGreeting = /^\s*(hi|hello|hey|dear|namaste)\b/i.test(String(body || ''));
+  const buttonLabel = type === 'ONBOARDING_REMINDER' ? 'Complete Profile' : 'View Details';
   const resolvedHref = resolveNotificationActionHref(actionUrl, frontendUrl);
 
   const badgeMap = {
@@ -887,24 +894,18 @@ const sendAdminCustomNotificationEmail = async ({
   const badge = badgeMap[type] || badgeMap.ADMIN_ANNOUNCEMENT;
 
   const contentHtml = `
-    <p style="margin: 0 0 16px 0; font-size: 15px; color: #1E293B;">
-      Hello <strong>${safeName}</strong>,
+    ${hasGreeting ? '' : `<p style="margin: 0 0 14px 0; font-size: 15px; color: #1E293B;">Hello <strong>${safeName}</strong>,</p>`}
+    <p style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E293B;">
+      ${safeBodyHtml}
     </p>
-    <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-left: 4px solid #0284C7; border-radius: 12px; padding: 18px 20px; margin: 16px 0 22px 0;">
-      <p style="margin: 0; font-size: 14px; line-height: 1.7; color: #1E293B;">
-        ${safeBodyHtml}
-      </p>
-    </div>
     ${resolvedHref ? `
     <div style="text-align: center; margin: 26px 0 12px 0;">
       <a href="${escapeEmailHtml(resolvedHref)}" target="_blank" style="display: inline-block; padding: 12px 28px; background: #0284C7; color: #FFFFFF; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 14px; box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);">
-        View Details in Jaladhaara
+        ${buttonLabel}
       </a>
     </div>
     ` : ''}
-    <p style="margin: 18px 0 0 0; color: #64748B; font-size: 12.5px; line-height: 1.5;">
-      You received this notification from the Jaladhaara Admin team.
-    </p>
+    <p style="margin: 18px 0 0 0; color: #475569; font-size: 14px;">– Team Jaladhaara</p>
   `;
 
   const html = renderEmailShell({
@@ -913,23 +914,24 @@ const sendAdminCustomNotificationEmail = async ({
     badgeBg: badge.bg,
     badgeColor: badge.color,
     heroTitle: safeTitle,
-    heroSubtitle: 'Official update from Jaladhaara Groundwater Survey Platform',
-    contentHtml
+    contentHtml,
+    contactEmail: recipientModel === 'Vendor' ? EXPERTS_REPLY_TO : SUPPORT_REPLY_TO
   });
 
   const plainLines = [
-    `Hello ${String(name || 'there').trim() || 'there'},`,
-    '',
+    ...(hasGreeting ? [] : [`Hello ${String(name || 'there').trim() || 'there'},`, '']),
     safeSubjectTitle,
     '',
     String(body || '').trim()
   ];
   if (resolvedHref) {
-    plainLines.push('', `View Details: ${resolvedHref}`);
+    plainLines.push('', `${buttonLabel}: ${resolvedHref}`);
   }
+  plainLines.push('', '– Team Jaladhaara');
 
   return await sendEmail({
     to: email,
+    replyTo: recipientModel === 'Vendor' ? EXPERTS_REPLY_TO : SUPPORT_REPLY_TO,
     subject: safeSubjectTitle,
     html,
     text: plainLines.join('\n')

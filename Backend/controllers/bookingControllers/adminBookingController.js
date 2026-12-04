@@ -1769,11 +1769,14 @@ const processFinalSettlement = async (req, res) => {
 
       // Send email to vendor
       if (booking.vendor.email) {
-        await sendSettlementNotificationEmail(booking.vendor.email, {
-          vendorName: booking.vendor.name,
-          amount: vendorSettlementAmount,
-          bookingId: booking._id,
-          date: new Date().toLocaleDateString()
+        await sendSettlementNotificationEmail({
+          email: booking.vendor.email,
+          name: booking.vendor.name,
+          bookingId: booking._id.toString(),
+          settlementAmount: vendorSettlementAmount,
+          settlementType: isSuccess ? 'SUCCESS' : 'FAILED',
+          incentive: Number(settlementIncentive) || 0,
+          penalty: Number(settlementPenalty) || 0
         });
       }
     } catch (notifyError) {

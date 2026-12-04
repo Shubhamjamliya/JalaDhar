@@ -414,7 +414,8 @@ async function dispatchAdminNotificationCampaign({
             title: renderTemplateText(title, entry.doc),
             body: renderTemplateText(body, entry.doc),
             type,
-            actionUrl: link
+            actionUrl: link,
+            recipientModel: entry.model
           });
         })
       );
