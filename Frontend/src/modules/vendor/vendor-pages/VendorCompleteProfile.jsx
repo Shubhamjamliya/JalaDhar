@@ -33,6 +33,13 @@ import LoadingSpinner from "../../shared/components/LoadingSpinner";
 import CustomDropdown from "../../shared/components/CustomDropdown";
 import AuthPolicyLinks from "../../shared/components/AuthPolicyLinks";
 import MultipleStatesDropdown from "../../shared/components/MultipleStatesDropdown";
+import {
+    ALL_WEEKDAYS,
+    detectHoursPreset,
+    formatTimeToAMPM,
+    normalizeWorkingDays,
+    normalizeWorkingHours
+} from "../../../utils/availabilityUtils";
 import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
 import { getStatesList, getDistrictsList } from "../../../utils/indianStatesDistricts";
 
@@ -236,7 +243,10 @@ export default function VendorCompleteProfile() {
         multipleStates: [],
         willingToTravel: "Yes",
         modeOfTravel: ["Bike"],
-        travelChargesPerKm: "0"
+        travelChargesPerKm: "0",
+        workingDays: normalizeWorkingDays(),
+        workingHoursStart: "08:00",
+        workingHoursEnd: "19:00"
     });
 
     const [declarations, setDeclarations] = useState({
@@ -245,6 +255,46 @@ export default function VendorCompleteProfile() {
         timeframe: false,
         agreement: false
     });
+
+    const [locating, setLocating] = useState(false);
+
+    // Fill the address and map pin from the device GPS
+    const useCurrentLocation = () => {
+        if (!navigator.geolocation) {
+            toast.showError("Location is not supported on this device");
+            return;
+        }
+        setLocating(true);
+        navigator.geolocation.getCurrentPosition(
+            async ({ coords }) => {
+                const lat = coords.latitude;
+                const lng = coords.longitude;
+                let address = "";
+                try {
+                    const { results } = await new window.google.maps.Geocoder().geocode({ location: { lat, lng } });
+                    address = results?.[0]?.formatted_address || "";
+                } catch (error) {
+                    console.error("Reverse geocoding failed:", error);
+                }
+                setForm((p) => ({
+                    ...p,
+                    coordinates: { lat, lng },
+                    formattedAddress: address || `Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`
+                }));
+                setLocating(false);
+                toast.showSuccess("Location captured");
+            },
+            (error) => {
+                setLocating(false);
+                toast.showError(
+                    error.code === error.PERMISSION_DENIED
+                        ? "Location permission denied. Please allow location access and try again."
+                        : "Unable to get your location. Please search your address instead."
+                );
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+    };
 
     const hydrateFromProfile = (v, comp) => {
         setVendorData(v);
@@ -296,7 +346,10 @@ export default function VendorCompleteProfile() {
             multipleStates: Array.isArray(v?.multipleStates) ? v.multipleStates : [],
             willingToTravel: v?.willingToTravel || "Yes",
             modeOfTravel: Array.isArray(v?.modeOfTravel) && v.modeOfTravel.length > 0 ? v.modeOfTravel : ["Bike"],
-            travelChargesPerKm: v?.travelChargesPerKm !== undefined && v?.travelChargesPerKm !== null ? String(v.travelChargesPerKm) : "0"
+            travelChargesPerKm: v?.travelChargesPerKm !== undefined && v?.travelChargesPerKm !== null ? String(v.travelChargesPerKm) : "0",
+            workingDays: normalizeWorkingDays(v?.workingDays),
+            workingHoursStart: normalizeWorkingHours(v?.workingHours).start,
+            workingHoursEnd: normalizeWorkingHours(v?.workingHours).end
         }));
     };
 
@@ -636,6 +689,14 @@ export default function VendorCompleteProfile() {
                 toast.showError("Select at least one Mode of Travel");
                 return false;
             }
+            if (form.workingDays.length === 0) {
+                toast.showError("Select at least one working day");
+                return false;
+            }
+            if (!form.workingHoursStart || !form.workingHoursEnd || form.workingHoursEnd <= form.workingHoursStart) {
+                toast.showError("Working hours end time must be after the start time");
+                return false;
+            }
 
             payload = {
                 state: form.state,
@@ -660,7 +721,13 @@ export default function VendorCompleteProfile() {
                 multipleStates: form.serviceRadius === "Multiple states" ? form.multipleStates : [],
                 willingToTravel: form.willingToTravel,
                 modeOfTravel: form.willingToTravel === "Yes" ? form.modeOfTravel : [],
-                travelChargesPerKm: form.willingToTravel === "Yes" ? Number(form.travelChargesPerKm || 0) : 0
+                travelChargesPerKm: form.willingToTravel === "Yes" ? Number(form.travelChargesPerKm || 0) : 0,
+                workingDays: form.workingDays,
+                workingHours: {
+                    start: form.workingHoursStart,
+                    end: form.workingHoursEnd,
+                    preset: detectHoursPreset({ start: form.workingHoursStart, end: form.workingHoursEnd })
+                }
             };
         }
 
@@ -1364,6 +1431,15 @@ export default function VendorCompleteProfile() {
                                 placeholder="Search your office or home landmark..."
                                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
                             />
+                            <button
+                                type="button"
+                                onClick={useCurrentLocation}
+                                disabled={locating}
+                                className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-extrabold text-[#0A84FF] hover:bg-blue-50 cursor-pointer disabled:opacity-50"
+                            >
+                                <IoLocationOutline className="text-lg" />
+                                <span>{locating ? "Locating..." : "Use Current Location"}</span>
+                            </button>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1440,6 +1516,57 @@ export default function VendorCompleteProfile() {
                                 </div>
                             </div>
                         )}
+
+                        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-1.5">Working Days *</label>
+                                <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+                                    {ALL_WEEKDAYS.map((day) => {
+                                        const isSelected = form.workingDays.includes(day);
+                                        return (
+                                            <button
+                                                key={day}
+                                                type="button"
+                                                aria-pressed={isSelected}
+                                                onClick={() => setForm((p) => ({
+                                                    ...p,
+                                                    workingDays: ALL_WEEKDAYS.filter((d) =>
+                                                        d === day ? !isSelected : p.workingDays.includes(d)
+                                                    )
+                                                }))}
+                                                className={`py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                                                    isSelected
+                                                        ? "bg-[#0A84FF] text-white"
+                                                        : "bg-white text-slate-600 border border-slate-200"
+                                                }`}
+                                            >
+                                                {day.substring(0, 3)}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                {[
+                                    ["workingHoursStart", "Start Time *"],
+                                    ["workingHoursEnd", "End Time *"]
+                                ].map(([field, label]) => (
+                                    <div key={field}>
+                                        <label htmlFor={field} className="block text-xs font-bold text-slate-600 mb-1">{label}</label>
+                                        <input
+                                            id={field}
+                                            type="time"
+                                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                            value={form[field]}
+                                            onChange={(e) => setForm((p) => ({ ...p, [field]: e.target.value }))}
+                                        />
+                                        <span className="text-[11px] font-semibold text-blue-600 block mt-0.5">
+                                            {formatTimeToAMPM(form[field])}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
 
                         <div className="flex justify-between pt-2">
                             <button
