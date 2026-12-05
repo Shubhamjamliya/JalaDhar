@@ -5,6 +5,8 @@
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-key';
 process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'test-refresh-secret-key';
 
+// These cover the switched-off city/zone matching mode
+process.env.CITY_ZONE_MATCHING_ENABLED = 'true';
 const assert = require('assert');
 const express = require('express');
 const request = require('supertest');

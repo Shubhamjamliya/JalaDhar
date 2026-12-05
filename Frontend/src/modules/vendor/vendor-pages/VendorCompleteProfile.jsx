@@ -33,7 +33,7 @@ import PageContainer from "../../shared/components/PageContainer";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
 import CustomDropdown from "../../shared/components/CustomDropdown";
 import AuthPolicyLinks from "../../shared/components/AuthPolicyLinks";
-import MultipleStatesDropdown from "../../shared/components/MultipleStatesDropdown";
+import { useDefaultServiceRadius, toRadiusValue, getRadiusOptions, radiusHint } from "../../../hooks/useServiceRadius";
 import {
     ALL_WEEKDAYS,
     detectHoursPreset,
@@ -70,18 +70,6 @@ const DESIGNATION_OPTIONS = [
     "Earth Scientist",
     "Surveyor"
 ].map((d) => ({ value: d, label: d }));
-
-const SERVICE_RADIUS_OPTIONS = [
-    "10 km",
-    "20 km",
-    "30 km",
-    "50 km",
-    "100 km",
-    "200 km",
-    "Entire District",
-    "Entire State",
-    "Multiple states"
-].map((r) => ({ value: r, label: r }));
 
 const TRAVEL_MODES = ["Bus", "Car", "Bike", "Train"];
 
@@ -216,6 +204,7 @@ export default function VendorCompleteProfile() {
         ? requestedTab
         : unlockedTabs[unlockedTabs.length - 1].id;
     const [activeCities, setActiveCities] = useState([]);
+    const defaultRadiusKm = useDefaultServiceRadius();
     const [activeZones, setActiveZones] = useState([]);
 
     const [form, setForm] = useState({
@@ -257,7 +246,7 @@ export default function VendorCompleteProfile() {
         coverAllCityZones: true,
         waitlistCity: false,
         requestedCity: "",
-        serviceRadius: "50 km",
+        serviceRadius: "",
         multipleStates: [],
         willingToTravel: "Yes",
         modeOfTravel: ["Bike"],
@@ -360,9 +349,9 @@ export default function VendorCompleteProfile() {
             coverAllCityZones: v?.coverAllCityZones !== false,
             waitlistCity: v?.coverageStatus === "WAITLISTED_CITY",
             requestedCity: v?.requestedCity || "",
-            serviceRadius: v?.serviceRadius || "50 km",
+            serviceRadius: v?.serviceRadius || "",
             multipleStates: Array.isArray(v?.multipleStates) ? v.multipleStates : [],
-            willingToTravel: v?.willingToTravel || "Yes",
+            willingToTravel: "Yes",
             modeOfTravel: Array.isArray(v?.modeOfTravel) && v.modeOfTravel.length > 0 ? v.modeOfTravel : ["Bike"],
             travelChargesPerKm: v?.travelChargesPerKm !== undefined && v?.travelChargesPerKm !== null ? String(v.travelChargesPerKm) : "0",
             workingDays: normalizeWorkingDays(v?.workingDays),
@@ -695,16 +684,16 @@ export default function VendorCompleteProfile() {
         } else if (activeTab === "address") {
             if (!form.state) { toast.showError("State is required"); return false; }
             if (!form.district.trim()) { toast.showError("District / City is required"); return false; }
+            if (!form.coordinates?.lat || !form.coordinates?.lng) {
+                toast.showError("Search your address or use your current location. Distance to customers is measured from this location.");
+                return false;
+            }
             if (!form.waitlistCity && activeCities.length > 0 && !form.cityId) {
                 toast.showError("Select an Operating City or enable Expansion Waitlist");
                 return false;
             }
             if (!form.waitlistCity && form.cityId && zonesInCity.length > 1 && !form.coverAllCityZones && !form.zoneId) {
                 toast.showError("Select a Primary Zone or enable 'Serve all active zones in this city'");
-                return false;
-            }
-            if (form.serviceRadius === "Multiple states" && form.multipleStates.length === 0) {
-                toast.showError("Select at least one state for Multiple states service");
                 return false;
             }
             if (form.willingToTravel === "Yes" && form.modeOfTravel.length === 0) {
@@ -740,7 +729,7 @@ export default function VendorCompleteProfile() {
                 coverAllCityZones: form.coverAllCityZones,
                 zoneId: form.waitlistCity || form.coverAllCityZones ? null : (form.zoneId || null),
                 serviceRadius: form.serviceRadius,
-                multipleStates: form.serviceRadius === "Multiple states" ? form.multipleStates : [],
+                multipleStates: [],
                 willingToTravel: form.willingToTravel,
                 modeOfTravel: form.willingToTravel === "Yes" ? form.modeOfTravel : [],
                 travelChargesPerKm: form.willingToTravel === "Yes" ? Number(form.travelChargesPerKm || 0) : 0,
@@ -1378,7 +1367,7 @@ export default function VendorCompleteProfile() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">District / City *</label>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Primary District *</label>
                                 <CustomDropdown
                                     options={districtOptions}
                                     value={form.district}
@@ -1447,7 +1436,7 @@ export default function VendorCompleteProfile() {
                         )}
 
                         <div>
-                            <label className="block text-xs font-bold text-slate-600 mb-1">Full Address / Map Pin (Optional)</label>
+                            <label className="block text-xs font-bold text-slate-600 mb-1">Map Location * (distance to customers is measured from here)</label>
                             <PlaceAutocompleteInput
                                 value={form.formattedAddress}
                                 onChange={(e) => setForm((p) => ({ ...p, formattedAddress: e.target.value }))}
@@ -1472,36 +1461,16 @@ export default function VendorCompleteProfile() {
                             </button>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">Service Radius *</label>
-                                <CustomDropdown
-                                    options={SERVICE_RADIUS_OPTIONS}
-                                    value={form.serviceRadius}
-                                    onChange={(val) => setForm((p) => ({ ...p, serviceRadius: val }))}
-                                    placeholder="Select Service Radius"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">Willing to Travel? *</label>
-                                <CustomDropdown
-                                    options={[
-                                        { value: "Yes", label: "Yes" },
-                                        { value: "No", label: "No" }
-                                    ]}
-                                    value={form.willingToTravel}
-                                    onChange={(val) => setForm((p) => ({ ...p, willingToTravel: val }))}
-                                />
-                            </div>
-                        </div>
-
-                        {form.serviceRadius === "Multiple states" && (
-                            <MultipleStatesDropdown
-                                label="Select Additional States *"
-                                value={form.multipleStates}
-                                onChange={(selected) => setForm((p) => ({ ...p, multipleStates: selected }))}
+                        <div>
+                            <label className="block text-xs font-bold text-slate-600 mb-1">Service Radius *</label>
+                            <CustomDropdown
+                                options={getRadiusOptions(defaultRadiusKm)}
+                                value={toRadiusValue(form.serviceRadius, defaultRadiusKm)}
+                                onChange={(val) => setForm((p) => ({ ...p, serviceRadius: val }))}
+                                placeholder="Select Service Radius"
                             />
-                        )}
+                            <p className="text-[11px] font-semibold text-slate-500 mt-1">{radiusHint(defaultRadiusKm)}</p>
+                        </div>
 
                         {form.willingToTravel === "Yes" && (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

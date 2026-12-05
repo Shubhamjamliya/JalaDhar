@@ -261,10 +261,11 @@ const vendorSchema = new mongoose.Schema({
     trim: true,
     default: null
   },
+  // Only set when the expert chose more than the admin default, e.g. "300 km"
   serviceRadius: {
     type: String,
     trim: true,
-    default: "50 km"
+    default: null
   },
   multipleStates: [{
     type: String,

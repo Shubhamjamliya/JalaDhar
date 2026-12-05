@@ -5,7 +5,11 @@ const Service = require('../../models/Service');
 const Vendor = require('../../models/Vendor');
 const VendorDocument = require('../../models/VendorDocument');
 const Payment = require('../../models/Payment');
-const { BOOKING_STATUS, PAYMENT_STATUS } = require('../../utils/constants');
+const { BOOKING_STATUS, PAYMENT_STATUS, CITY_ZONE_MATCHING_ENABLED } = require('../../utils/constants');
+const { isRadiusMatchingEnabled, findVendorsInRange, checkVendorInRange, waitlistFilter } = require('../../services/serviceRadiusService');
+const { getRoadDistances } = require('../../services/roadDistanceService');
+const { withArrangedExperts, findExpertOffer } = require('../../services/expertOfferService');
+const { extractLatLng } = require('../../utils/geoZoneUtils');
 const { createOrder } = require('../../services/razorpayService');
 const { sendBookingConfirmationEmail, sendBookingStatusUpdateEmail } = require('../../services/emailService');
 const { uploadToCloudinary } = require('../../services/cloudinaryService');
@@ -42,7 +46,7 @@ const getAvailableVendors = async (req, res) => {
       });
     }
 
-    const areaCheck = await checkAreaAvailability({ state, city, lat, lng });
+    const areaCheck = await checkAreaAvailability({ state, city, lat, lng, customer: true });
     if (areaCheck.blocked) {
       return res.json({
         success: true,
@@ -97,23 +101,39 @@ const getAvailableVendors = async (req, res) => {
     let vendors = await Vendor.find({
       isActive: true,
       isApproved: true,
-      coverageStatus: { $ne: 'WAITLISTED_CITY' },
+      ...waitlistFilter(),
       verificationStatus: {
         $nin: ['INCOMPLETE', 'APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED']
       },
       services: serviceId
     })
       .populate('zoneId', 'name displayName state district')
-      .select('name email phone experience rating address cityId stateId coverAllCityZones coverageStatus zoneId additionalZoneIds workingDays workingHours aboutExpert languages availableServices instruments isApproved verificationStatus expertId isOnline pausedUntil pauseReason lastOnlineAt lastOfflineAt');
+      .select('name email phone experience rating serviceRadius address cityId stateId coverAllCityZones coverageStatus zoneId additionalZoneIds workingDays workingHours aboutExpert languages availableServices instruments isApproved verificationStatus expertId isOnline pausedUntil pauseReason lastOnlineAt lastOfflineAt');
 
     if (resolvedZone) {
       vendors = vendors.filter((v) => isVendorInZone(v, resolvedZone));
     }
 
+    // Radius matching: only experts whose road distance covers the site, nearest first
+    let rangeById = null;
+    const sitePoint = isRadiusMatchingEnabled() ? extractLatLng({ lat, lng }) : null;
+    if (sitePoint) {
+      // Plus any expert admin arranged for this customer, even beyond their radius
+      const inRange = await withArrangedExperts(req.userId, vendors, sitePoint, await findVendorsInRange(vendors, sitePoint));
+      vendors = inRange.map((r) => r.vendor);
+      rangeById = new Map(inRange.map((r) => [String(r.vendor._id), r]));
+    } else if (isRadiusMatchingEnabled()) {
+      // Experts are matched by distance, so without a pin nobody can be booked
+      vendors = [];
+    }
+
     // Calculate distance and sort vendors
     const vendorsWithDistance = vendors.map(vendor => {
       let distance = null;
-      if (lat && lng && vendor.address?.coordinates?.lat && vendor.address?.coordinates?.lng) {
+      const range = rangeById?.get(String(vendor._id));
+      if (range) {
+        distance = range.distanceKm;
+      } else if (lat && lng && vendor.address?.coordinates?.lat && vendor.address?.coordinates?.lng) {
         distance = calculateDistance(
           vendor.address.coordinates.lat,
           vendor.address.coordinates.lng,
@@ -125,13 +145,15 @@ const getAvailableVendors = async (req, res) => {
       return {
         ...vendor.toObject(),
         distance,
+        arrangedByAdmin: !!range?.arrangedByAdmin,
         successRatio: vendor.rating?.successRatio || 0,
         averageRating: vendor.rating?.averageRating || 0
       };
     });
 
     // Sort by: Rating (desc), Success Ratio (desc), Experience (desc), Distance (asc)
-    vendorsWithDistance.sort((a, b) => {
+    // (radius results are already nearest first)
+    if (!rangeById) vendorsWithDistance.sort((a, b) => {
       if (b.averageRating !== a.averageRating) return b.averageRating - a.averageRating;
       if (b.successRatio !== a.successRatio) return b.successRatio - a.successRatio;
       if (b.experience !== a.experience) return b.experience - a.experience;
@@ -298,7 +320,7 @@ const createBooking = async (req, res) => {
 
     if (
       !vendor.isApproved ||
-      vendor.coverageStatus === 'WAITLISTED_CITY' ||
+      (CITY_ZONE_MATCHING_ENABLED && vendor.coverageStatus === 'WAITLISTED_CITY') ||
       ['INCOMPLETE', 'APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED'].includes(vendor.verificationStatus)
     ) {
       return res.status(400).json({
@@ -406,7 +428,7 @@ const createBooking = async (req, res) => {
 
     // Resolve effective base radius & travel rate (vendor custom settings take priority, admin acts as platform default)
     let baseRadius = adminBaseRadius;
-    if (vendor.serviceRadius) {
+    if (CITY_ZONE_MATCHING_ENABLED && vendor.serviceRadius) {
       const parsedRadius = parseInt(vendor.serviceRadius, 10);
       if (!isNaN(parsedRadius) && parsedRadius > 0) {
         baseRadius = parsedRadius;
@@ -456,7 +478,8 @@ const createBooking = async (req, res) => {
       state: address?.state || req.body?.state || '',
       city: address?.city || address?.district || req.body?.city || '',
       lat: !isNaN(parsedUserLat) ? parsedUserLat : null,
-      lng: !isNaN(parsedUserLng) ? parsedUserLng : null
+      lng: !isNaN(parsedUserLng) ? parsedUserLng : null,
+      customer: true
     });
     if (bookingAreaCheck.blocked) {
       return res.status(400).json({
@@ -471,7 +494,7 @@ const createBooking = async (req, res) => {
     const zoneEnforcement = await getZoneEnforcementStatus();
     let bookingZone = null;
 
-    if (zoneId && mongoose.Types.ObjectId.isValid(zoneId)) {
+    if (CITY_ZONE_MATCHING_ENABLED && zoneId && mongoose.Types.ObjectId.isValid(zoneId)) {
       bookingZone = await getEffectiveActiveZoneById(zoneId);
       if (!bookingZone) {
         return res.status(400).json({
@@ -511,14 +534,30 @@ const createBooking = async (req, res) => {
       }
     }
 
-    if (vendorLat != null && vendorLng != null && !isNaN(parsedUserLat) && !isNaN(parsedUserLng)) {
-      distance = calculateDistance(Number(vendorLat), Number(vendorLng), parsedUserLat, parsedUserLng);
-      if (typeof distance === 'number' && !isNaN(distance)) {
-        const { getTravelSlab } = require('../../utils/distanceCalculator');
-        const slabInfo = getTravelSlab(distance, settings.TRAVEL_CHARGE_SLABS);
-        travelCharges = slabInfo.charge;
-        travelSlab = slabInfo.slab;
+    let distanceSource = null;
+    if (isRadiusMatchingEnabled()) {
+      const range = await checkVendorInRange(vendor, { lat: parsedUserLat, lng: parsedUserLng });
+      const arranged = !range.inRange && typeof range.distanceKm === 'number' &&
+        await findExpertOffer(req.userId, vendor._id, { lat: parsedUserLat, lng: parsedUserLng });
+      if (!range.inRange && !arranged) {
+        return res.status(400).json({
+          success: false,
+          serviceStatus: 'OUT_OF_SERVICE',
+          message: range.message
+        });
       }
+      distance = range.distanceKm;
+      distanceSource = range.distanceSource;
+    } else if (vendorLat != null && vendorLng != null && !isNaN(parsedUserLat) && !isNaN(parsedUserLng)) {
+      distance = calculateDistance(Number(vendorLat), Number(vendorLng), parsedUserLat, parsedUserLng);
+      distanceSource = 'ESTIMATE';
+    }
+
+    if (typeof distance === 'number' && !isNaN(distance)) {
+      const { getTravelSlab } = require('../../utils/distanceCalculator');
+      const slabInfo = getTravelSlab(distance, settings.TRAVEL_CHARGE_SLABS);
+      travelCharges = slabInfo.charge;
+      travelSlab = slabInfo.slab;
     }
 
     // Calculate amounts according to standard formula:
@@ -628,6 +667,7 @@ const createBooking = async (req, res) => {
         distance: (distance !== null && !isNaN(distance)) ? parseFloat(distance.toFixed(2)) : null,
         travelCharges: travelChargesRounded,
         travelSlab,
+        distanceSource,
         subtotal,
         gst,
         totalAmount,
@@ -1344,7 +1384,7 @@ const getAllServices = async (req, res) => {
   try {
     const { category, zoneId, lat, lng, page = 1, limit = 20 } = req.query;
 
-    let activeZoneId = (zoneId && mongoose.Types.ObjectId.isValid(zoneId)) ? zoneId : null;
+    let activeZoneId = (CITY_ZONE_MATCHING_ENABLED && zoneId && mongoose.Types.ObjectId.isValid(zoneId)) ? zoneId : null;
     if (!activeZoneId && lat !== undefined && lng !== undefined) {
       const { detectZoneForPoint } = require('../../services/zoneService');
       const detection = await detectZoneForPoint(lat, lng);
@@ -1414,7 +1454,7 @@ const getAllServices = async (req, res) => {
  */
 const getNearbyVendors = async (req, res) => {
   try {
-    const { lat, lng, zoneId, city, state, radius = 50, limit = 10, minPrice, maxPrice, minRating, minExperience, serviceType } = req.query;
+    const { lat, lng, zoneId, city, state, limit = 10, minPrice, maxPrice, minRating, minExperience, serviceType } = req.query;
 
     const Zone = require('../../models/Zone');
     const {
@@ -1427,7 +1467,7 @@ const getNearbyVendors = async (req, res) => {
       checkAreaAvailability
     } = require('../../services/zoneService');
 
-    const areaCheck = await checkAreaAvailability({ state, city, lat, lng });
+    const areaCheck = await checkAreaAvailability({ state, city, lat, lng, customer: true });
     if (areaCheck.blocked) {
       return res.json({
         success: true,
@@ -1447,7 +1487,7 @@ const getNearbyVendors = async (req, res) => {
     let resolvedZone = null;
     let serviceStatus = 'IN_SERVICE';
 
-    if (zoneId && mongoose.Types.ObjectId.isValid(zoneId)) {
+    if (CITY_ZONE_MATCHING_ENABLED && zoneId && mongoose.Types.ObjectId.isValid(zoneId)) {
       resolvedZone = await getEffectiveActiveZoneById(zoneId);
       if (!resolvedZone) {
         serviceStatus = 'OUT_OF_SERVICE';
@@ -1474,18 +1514,10 @@ const getNearbyVendors = async (req, res) => {
       });
     }
 
-    // Validate and set radius (50-100km range)
-    let searchRadius = parseFloat(radius);
-    if (isNaN(searchRadius) || searchRadius < 50) {
-      searchRadius = 50;
-    } else if (searchRadius > 100) {
-      searchRadius = 100;
-    }
-
     const query = {
       isActive: true,
       isApproved: true,
-      coverageStatus: { $ne: 'WAITLISTED_CITY' },
+      ...waitlistFilter(),
       verificationStatus: {
         $nin: ['INCOMPLETE', 'APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED']
       }
@@ -1507,6 +1539,19 @@ const getNearbyVendors = async (req, res) => {
 
     if (resolvedZone) {
       vendors = vendors.filter((v) => isVendorInZone(v, resolvedZone));
+    }
+
+    // Radius matching: only experts whose road distance covers the user, nearest first
+    let rangeById = null;
+    const sitePoint = isRadiusMatchingEnabled() ? extractLatLng({ lat, lng }) : null;
+    if (sitePoint) {
+      // Plus any expert admin arranged for this customer, even beyond their radius
+      const inRange = await withArrangedExperts(req.userId, vendors, sitePoint, await findVendorsInRange(vendors, sitePoint));
+      vendors = inRange.map((r) => r.vendor);
+      rangeById = new Map(inRange.map((r) => [String(r.vendor._id), r]));
+    } else if (isRadiusMatchingEnabled()) {
+      // Experts are matched by distance, so without a pin nobody can be booked
+      vendors = [];
     }
 
     if (vendors.length === 0) {
@@ -1561,6 +1606,8 @@ const getNearbyVendors = async (req, res) => {
         const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         distance = R * c;
       }
+      const range = rangeById?.get(String(vendor._id));
+      if (range) distance = range.distanceKm;
 
       // Get primary service category
       const primaryService = vendor.services && vendor.services.length > 0
@@ -1591,6 +1638,7 @@ const getNearbyVendors = async (req, res) => {
         ...vendor, // Already a plain object due to lean()
         expertId: vendor.expertId || `EXP-${vendor._id.toString().slice(-6).toUpperCase()}`,
         distance,
+        arrangedByAdmin: !!range?.arrangedByAdmin,
         profilePicture: profilePicMap[vendor._id.toString()] || null,
         experience: vendor.experience || 0,
         experienceDetails: vendor.experienceDetails || null,
@@ -1674,6 +1722,8 @@ const getNearbyVendors = async (req, res) => {
 
     // Sort by distance (if available), then by rating
     filteredVendors.sort((a, b) => {
+      // Experts admin arranged for this customer stay first, so the limit never drops them
+      if (!!a.arrangedByAdmin !== !!b.arrangedByAdmin) return a.arrangedByAdmin ? -1 : 1;
       if (a.distance !== null && b.distance !== null) {
         return a.distance - b.distance;
       }
@@ -1754,7 +1804,11 @@ const getVendorProfile = async (req, res) => {
 
     // Calculate distance if user location provided
     let distance = null;
-    if (lat && lng && vendor.address?.coordinates?.lat && vendor.address?.coordinates?.lng) {
+    const profileSite = isRadiusMatchingEnabled() ? extractLatLng({ lat, lng }) : null;
+    const expertPoint = extractLatLng(vendor.address?.coordinates);
+    if (profileSite && expertPoint) {
+      [{ km: distance }] = await getRoadDistances([expertPoint], profileSite);
+    } else if (lat && lng && vendor.address?.coordinates?.lat && vendor.address?.coordinates?.lng) {
       const R = 6371; // Earth's radius in km
       const dLat = (vendor.address.coordinates.lat - parseFloat(lat)) * Math.PI / 180;
       const dLon = (vendor.address.coordinates.lng - parseFloat(lng)) * Math.PI / 180;
@@ -2036,25 +2090,13 @@ const cancelBooking = async (req, res) => {
 
     // Claw back travel allowance from vendor wallet if it was credited upon acceptance
     try {
-      if (booking.vendor && booking.payment?.travelCharges > 0) {
-        const WalletTransaction = require('../../models/WalletTransaction');
-        const { debitFromVendorWallet } = require('../../services/walletService');
-        const vendorIdToDebit = booking.vendor._id || booking.vendor;
-        const existingTravelTx = await WalletTransaction.findOne({
-          vendor: vendorIdToDebit,
-          booking: booking._id,
-          type: 'TRAVEL_CHARGES',
-          status: 'SUCCESS'
-        });
-        if (existingTravelTx) {
-          await debitFromVendorWallet(
-            vendorIdToDebit,
-            booking.payment.travelCharges,
-            'TRAVEL_CHARGES_REVERSAL',
-            booking._id,
-            { description: `Travel allowance reversed due to user cancellation of booking #${booking._id.toString().slice(-6).toUpperCase()}` }
-          );
-        }
+      if (booking.vendor) {
+        const { reverseTravelAllowance } = require('../../services/walletService');
+        await reverseTravelAllowance(
+          booking.vendor._id || booking.vendor,
+          booking._id,
+          `Travel allowance reversed due to user cancellation of booking #${booking._id.toString().slice(-6).toUpperCase()}`
+        );
       }
     } catch (clawbackErr) {
       console.error('[cancelBooking] Error clawing back vendor travel allowance:', clawbackErr);
@@ -2210,7 +2252,7 @@ const calculateBookingCharges = async (req, res) => {
 
     // Resolve effective base radius & travel rate (vendor custom settings take priority, admin acts as platform default)
     let baseRadius = adminBaseRadius;
-    if (vendor.serviceRadius) {
+    if (CITY_ZONE_MATCHING_ENABLED && vendor.serviceRadius) {
       const parsedRadius = parseInt(vendor.serviceRadius, 10);
       if (!isNaN(parsedRadius) && parsedRadius > 0) {
         baseRadius = parsedRadius;
@@ -2251,7 +2293,8 @@ const calculateBookingCharges = async (req, res) => {
       state: address?.state || req.body?.state || '',
       city: address?.city || address?.district || req.body?.city || '',
       lat: !isNaN(parsedUserLat) ? parsedUserLat : null,
-      lng: !isNaN(parsedUserLng) ? parsedUserLng : null
+      lng: !isNaN(parsedUserLng) ? parsedUserLng : null,
+      customer: true
     });
     if (bookingAreaCheck.blocked) {
       return res.status(400).json({
@@ -2266,7 +2309,7 @@ const calculateBookingCharges = async (req, res) => {
     const zoneEnforcement = await getZoneEnforcementStatus();
     let bookingZone = null;
 
-    if (zoneId && mongoose.Types.ObjectId.isValid(zoneId)) {
+    if (CITY_ZONE_MATCHING_ENABLED && zoneId && mongoose.Types.ObjectId.isValid(zoneId)) {
       bookingZone = await getEffectiveActiveZoneById(zoneId);
       if (!bookingZone) {
         return res.status(400).json({
@@ -2306,14 +2349,30 @@ const calculateBookingCharges = async (req, res) => {
       }
     }
 
-    if (vendorLat != null && vendorLng != null && !isNaN(parsedUserLat) && !isNaN(parsedUserLng)) {
-      distance = calculateDistance(Number(vendorLat), Number(vendorLng), parsedUserLat, parsedUserLng);
-      if (typeof distance === 'number' && !isNaN(distance)) {
-        const { getTravelSlab } = require('../../utils/distanceCalculator');
-        const slabInfo = getTravelSlab(distance, settings.TRAVEL_CHARGE_SLABS);
-        travelCharges = slabInfo.charge;
-        travelSlab = slabInfo.slab;
+    let distanceSource = null;
+    if (isRadiusMatchingEnabled()) {
+      const range = await checkVendorInRange(vendor, { lat: parsedUserLat, lng: parsedUserLng });
+      const arranged = !range.inRange && typeof range.distanceKm === 'number' &&
+        await findExpertOffer(req.userId, vendor._id, { lat: parsedUserLat, lng: parsedUserLng });
+      if (!range.inRange && !arranged) {
+        return res.status(400).json({
+          success: false,
+          serviceStatus: 'OUT_OF_SERVICE',
+          message: range.message
+        });
       }
+      distance = range.distanceKm;
+      distanceSource = range.distanceSource;
+    } else if (vendorLat != null && vendorLng != null && !isNaN(parsedUserLat) && !isNaN(parsedUserLng)) {
+      distance = calculateDistance(Number(vendorLat), Number(vendorLng), parsedUserLat, parsedUserLng);
+      distanceSource = 'ESTIMATE';
+    }
+
+    if (typeof distance === 'number' && !isNaN(distance)) {
+      const { getTravelSlab } = require('../../utils/distanceCalculator');
+      const slabInfo = getTravelSlab(distance, settings.TRAVEL_CHARGE_SLABS);
+      travelCharges = slabInfo.charge;
+      travelSlab = slabInfo.slab;
     }
 
     const gst = calculateGST(baseServiceFee, gstPercentage);
@@ -2346,6 +2405,7 @@ const calculateBookingCharges = async (req, res) => {
         distance: (distance !== null && !isNaN(distance)) ? parseFloat(distance.toFixed(2)) : null,
         travelCharges: parseFloat(travelCharges.toFixed(2)),
         travelSlab,
+        distanceSource,
         travelChargeDefinition: settings.TRAVEL_CHARGE_DEFINITION || "The applicable slab is determined by the one-way road distance between the expert's starting location and the survey site. The corresponding Travel Charge covers two-way travel and applicable toll charges.",
         overnightAccommodationPolicy: settings.OVERNIGHT_ACCOMMODATION_POLICY || "Overnight accommodation is not included in the Travel Charge and will not be provided by Jaladhaara.",
         subtotal: parseFloat(subtotal.toFixed(2)),
@@ -2469,13 +2529,22 @@ const getAvailableReplacementVendors = async (req, res) => {
       _id: { $nin: excludedVendors },
       isApproved: true,
       isActive: true,
-      coverageStatus: { $ne: 'WAITLISTED_CITY' },
+      ...waitlistFilter(),
       name: { $not: /^test\b/i },
       email: { $not: /@example\.com$/i }
     };
 
     let vendorsList = [];
-    if (booking.zoneId) {
+    const sitePoint = isRadiusMatchingEnabled() ? extractLatLng(booking.address?.coordinates) : null;
+    if (sitePoint) {
+      const candidates = await Vendor.find(baseFilter)
+        .select('name expertId designation email phone rating profilePicture experience workingDays workingHours specialization address machineType aboutExpert isOnline pausedUntil pauseReason serviceRadius');
+      vendorsList = (await findVendorsInRange(candidates, sitePoint))
+        .slice(0, 10)
+        .map((r) => ({ ...r.vendor.toObject(), distance: r.distanceKm }));
+    }
+
+    if (!sitePoint && booking.zoneId) {
       const bookingZone = await getEffectiveActiveZoneById(booking.zoneId);
       if (bookingZone) {
         const zoneCandidates = await Vendor.find({
@@ -2490,7 +2559,7 @@ const getAvailableReplacementVendors = async (req, res) => {
     }
 
     // Legacy district fallback if booking has no zoneId (or strict mode disabled)
-    if (vendorsList.length === 0) {
+    if (!sitePoint && vendorsList.length === 0) {
       const { getZoneEnforcementStatus } = require('../../services/zoneService');
       const enforcement = await getZoneEnforcementStatus();
       const allowDistrictFallback = !booking.zoneId || !enforcement.strictZoneEnforcement;
@@ -2541,6 +2610,38 @@ const getAvailableReplacementVendors = async (req, res) => {
 };
 
 /**
+ * Reprice travel allowance for a replacement or switched expert without changing
+ * what the customer already paid; the platform covers any excess distance.
+ */
+const applyReplacementTravel = async (booking, newVendor, precomputedRange = null) => {
+  let newDistance = precomputedRange?.distanceKm ?? null;
+  let newDistanceSource = precomputedRange?.distanceSource ?? null;
+  const site = extractLatLng(booking.address?.coordinates);
+  const origin = extractLatLng(newVendor?.address?.coordinates);
+  if (typeof newDistance !== 'number' && site && origin) {
+    const [road] = await getRoadDistances([origin], site);
+    newDistance = road?.km ?? null;
+    newDistanceSource = road?.source ?? null;
+  }
+  if (typeof newDistance === 'number' && !isNaN(newDistance)) {
+    const { getTravelSlab } = require('../../utils/distanceCalculator');
+    const { TRAVEL_CHARGE_SLABS } = await getSettings(['TRAVEL_CHARGE_SLABS']);
+    const slabInfo = getTravelSlab(newDistance, TRAVEL_CHARGE_SLABS);
+    const customerPaid = booking.payment?.travelCharges || 0;
+    booking.payment.replacementTravel = {
+      distance: parseFloat(newDistance.toFixed(2)),
+      distanceSource: newDistanceSource,
+      travelSlab: slabInfo.slab,
+      allowance: slabInfo.charge,
+      platformCover: Math.max(0, slabInfo.charge - customerPaid)
+    };
+  } else {
+    // Expert location unknown: pay what the customer paid, as before
+    booking.payment.replacementTravel = undefined;
+  }
+};
+
+/**
  * Reassign booking to a replacement expert chosen by the customer (₹0 Extra Fee)
  */
 const reassignReplacementVendor = async (req, res) => {
@@ -2580,7 +2681,7 @@ const reassignReplacementVendor = async (req, res) => {
       _id: vendorId,
       isApproved: true,
       isActive: true,
-      coverageStatus: { $ne: 'WAITLISTED_CITY' }
+      ...waitlistFilter()
     });
 
     if (!newVendor) {
@@ -2588,6 +2689,14 @@ const reassignReplacementVendor = async (req, res) => {
         success: false,
         message: 'Selected replacement expert is not active or available'
       });
+    }
+
+    let replacementRange = null;
+    if (isRadiusMatchingEnabled() && extractLatLng(booking.address?.coordinates)) {
+      replacementRange = await checkVendorInRange(newVendor, booking.address.coordinates);
+      if (!replacementRange.inRange) {
+        return res.status(400).json({ success: false, message: replacementRange.message });
+      }
     }
 
     if (booking.zoneId) {
@@ -2603,6 +2712,10 @@ const reassignReplacementVendor = async (req, res) => {
         });
       }
     }
+
+    // The customer pays nothing extra, but the new expert is paid travel for their own
+    // distance. The platform covers the gap when they live farther than the first expert.
+    await applyReplacementTravel(booking, newVendor, replacementRange);
 
     // Keep the previous vendor in rejectedVendors
     if (!booking.rejectedVendors) {
@@ -2658,6 +2771,19 @@ const reassignReplacementVendor = async (req, res) => {
     };
 
     await booking.save();
+
+    // The booking skips the expert's "accept" step, which is where travel is normally
+    // credited, so credit the new expert here.
+    try {
+      if (booking.payment?.advancePaid) {
+        const { creditTravelAllowance } = require('../../services/walletService');
+        await creditTravelAllowance(newVendor._id, booking, {
+          description: `Travel charges for replacement booking #${booking._id.toString().slice(-6).toUpperCase()}`
+        });
+      }
+    } catch (walletErr) {
+      console.error('[reassignReplacementVendor] Error crediting travel charges:', walletErr);
+    }
 
     // Send notifications to the new vendor and user
     let io = null;
@@ -2971,13 +3097,21 @@ const getAvailableRescheduleExperts = async (req, res) => {
       _id: { $nin: excludedVendors },
       isApproved: true,
       isActive: true,
-      coverageStatus: { $ne: 'WAITLISTED_CITY' },
+      ...waitlistFilter(),
       name: { $not: /^test\b/i },
       email: { $not: /@example\.com$/i }
     };
 
     let candidateVendors = [];
-    if (booking.zoneId) {
+    const sitePoint = isRadiusMatchingEnabled() ? extractLatLng(booking.address?.coordinates) : null;
+    if (sitePoint) {
+      const candidates = await Vendor.find(baseFilter)
+        .select('name expertId designation email phone rating profilePicture experience workingDays workingHours specialization address machineType aboutExpert serviceRadius');
+      candidateVendors = (await findVendorsInRange(candidates, sitePoint))
+        .map((r) => ({ ...r.vendor.toObject(), distance: r.distanceKm }));
+    }
+
+    if (!sitePoint && booking.zoneId) {
       const bookingZone = await Zone.findById(booking.zoneId).lean();
       if (bookingZone) {
         const zoneMatches = await Vendor.find({
@@ -2991,7 +3125,7 @@ const getAvailableRescheduleExperts = async (req, res) => {
       }
     }
 
-    if (candidateVendors.length === 0) {
+    if (!sitePoint && candidateVendors.length === 0) {
       const { getZoneEnforcementStatus } = require('../../services/zoneService');
       const enforcement = await getZoneEnforcementStatus();
       const allowDistrictFallback = !booking.zoneId || !enforcement.strictZoneEnforcement;
@@ -3205,7 +3339,7 @@ const rescheduleBooking = async (req, res) => {
         _id: newVendorId,
         isApproved: true,
         isActive: true,
-        coverageStatus: { $ne: 'WAITLISTED_CITY' }
+        ...waitlistFilter()
       });
 
       if (!newVendor) {
@@ -3213,6 +3347,14 @@ const rescheduleBooking = async (req, res) => {
           success: false,
           message: 'Selected replacement expert is not active or available'
         });
+      }
+
+      let rescheduleRange = null;
+      if (isRadiusMatchingEnabled() && extractLatLng(booking.address?.coordinates)) {
+        rescheduleRange = await checkVendorInRange(newVendor, booking.address.coordinates);
+        if (!rescheduleRange.inRange) {
+          return res.status(400).json({ success: false, message: rescheduleRange.message });
+        }
       }
 
       if (booking.zoneId) {
@@ -3238,6 +3380,7 @@ const rescheduleBooking = async (req, res) => {
         });
       }
 
+      await applyReplacementTravel(booking, newVendor, rescheduleRange);
       booking.vendor = newVendor._id;
       isReassigned = true;
 
@@ -3312,6 +3455,19 @@ const rescheduleBooking = async (req, res) => {
     });
 
     await booking.save();
+
+    if (isReassigned && previousVendorId) {
+      try {
+        const { reverseTravelAllowance } = require('../../services/walletService');
+        await reverseTravelAllowance(
+          previousVendorId,
+          booking._id,
+          `Travel allowance reversed due to reschedule reassignment of booking #${booking._id.toString().slice(-6).toUpperCase()}`
+        );
+      } catch (revErr) {
+        console.error('[rescheduleBooking] Error reversing previous vendor travel allowance:', revErr);
+      }
+    }
 
     // Send notifications to Vendor and User
     const shortBookingId = booking._id.toString().slice(-4).toUpperCase();

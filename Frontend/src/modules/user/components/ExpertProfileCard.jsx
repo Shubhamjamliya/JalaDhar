@@ -128,6 +128,11 @@ const ExpertProfileCard = ({ expert, selectedService, onSelect, actionLabel = "S
 
           {/* Status + Rating row */}
           <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+            {expert.arrangedByAdmin && (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200">
+                Arranged for you by JalaDhar
+              </span>
+            )}
             <span
               className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${
                 liveStatus.status === 'ONLINE'

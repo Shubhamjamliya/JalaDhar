@@ -48,6 +48,7 @@ import {
   getNextAvailableDates,
   normalizeWorkingDays
 } from "../../../utils/availabilityUtils";
+import { NoExpertNearby } from "../../../components/AreaRequestForm";
 
 const CROP_OPTIONS = [
   { value: "Paddy", label: "Paddy (Rice)" },
@@ -1182,9 +1183,9 @@ const ExpertSelection = ({ location, category, onSelect, onBack }) => {
               : "No experts are currently available for this location."}
           </p>
           {!areaStatus.areaDisabled && (
-            <p className="text-xs text-gray-500 max-w-sm">
-              Try pinning a nearby town or check back shortly as experts come online in {location.city || location.state || "this area"}.
-            </p>
+            <div className="w-full max-w-md">
+              <NoExpertNearby location={location} />
+            </div>
           )}
           <button
             type="button"

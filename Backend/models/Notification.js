@@ -86,6 +86,9 @@ const notificationSchema = new mongoose.Schema({
       'NEW_RATING',
       // Inquiries
       'NEW_CONTACT_INQUIRY',
+      'EXPERT_ARRANGED',
+      'CUSTOMER_ARRANGED',
+      'EXPERT_OFFER_WITHDRAWN',
       // Admin Custom / Onboarding Broadcasts
       'ADMIN_ANNOUNCEMENT',
       'ONBOARDING_REMINDER',

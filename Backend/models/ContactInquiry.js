@@ -27,7 +27,7 @@ const contactInquirySchema = new mongoose.Schema({
   },
   inquiryCategory: {
     type: String,
-    enum: ['GENERAL', 'EXPANSION_REQUEST'],
+    enum: ['GENERAL', 'EXPANSION_REQUEST', 'NO_EXPERT_NEARBY'],
     default: 'GENERAL',
     index: true
   },
@@ -37,6 +37,26 @@ const contactInquirySchema = new mongoose.Schema({
     address: { type: String, trim: true, default: null },
     lat: { type: Number, default: null },
     lng: { type: Number, default: null }
+  },
+  // Customer account, when the request was sent while logged in
+  user: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+    index: true
+  },
+  // Expert that admin arranged for a "No Expert Nearby" request. While it is
+  // valid, this customer can see and book this expert near the requested spot,
+  // even beyond the expert's service radius.
+  expertOffer: {
+    vendor: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', default: null },
+    distanceKm: { type: Number, default: null },
+    distanceSource: { type: String, enum: ['ROAD', 'ESTIMATE', null], default: null },
+    status: { type: String, enum: ['OFFERED', 'BOOKED', 'CANCELLED', null], default: null },
+    offeredAt: { type: Date, default: null },
+    expiresAt: { type: Date, default: null },
+    offeredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    booking: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', default: null }
   },
   message: {
     type: String,

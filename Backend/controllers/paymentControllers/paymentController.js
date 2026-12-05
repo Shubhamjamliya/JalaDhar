@@ -6,7 +6,8 @@ const { generateInvoice } = require('../../services/pdfService');
 const { sendPaymentConfirmationEmail } = require('../../services/emailService');
 const { sendNotification } = require('../../services/notificationService');
 const { getIO } = require('../../sockets');
-const { creditToVendorWallet } = require('../../services/walletService');
+const { creditToVendorWallet, creditTravelAllowance } = require('../../services/walletService');
+const { markOfferBookedSafe } = require('../../services/expertOfferService');
 const { sendBookingConfirmedWhatsApp } = require('../../services/bhashWhatsappService');
 
 /**
@@ -222,6 +223,7 @@ const verifyAdvancePayment = async (req, res) => {
     booking.userStatus = BOOKING_STATUS.ASSIGNED;
 
     await booking.save();
+    markOfferBookedSafe(booking);
 
     // Trigger WhatsApp booking-confirmed notification safely in background (concurrency-safe & isolated)
     dispatchBookingConfirmedWhatsAppSafe(booking._id);
@@ -229,36 +231,15 @@ const verifyAdvancePayment = async (req, res) => {
     // Credit travel charges to vendor wallet when booking is confirmed
     // Credit travel charges only if booking has already been ACCEPTED by the expert
     // (If ASSIGNED/PENDING, travel charges are credited upon acceptance in acceptBooking to prevent premature credit)
-    if (booking.status === BOOKING_STATUS.ACCEPTED && booking.payment.travelCharges && booking.payment.travelCharges > 0) {
+    if (booking.status === BOOKING_STATUS.ACCEPTED) {
       try {
-        // Check if travel charges were already credited for this booking
-        const WalletTransaction = require('../../models/WalletTransaction');
-        const existingTransaction = await WalletTransaction.findOne({
-          vendor: booking.vendor._id,
-          booking: booking._id,
-          type: 'TRAVEL_CHARGES',
-          status: 'SUCCESS'
+        const walletResult = await creditTravelAllowance(booking.vendor._id, booking, {
+          description: `Travel charges for booking #${booking._id.toString().slice(-6)}`
         });
-
-        if (!existingTransaction) {
-          // Credit travel charges to vendor wallet
-          const walletResult = await creditToVendorWallet(
-            booking.vendor._id,
-            booking.payment.travelCharges,
-            'TRAVEL_CHARGES',
-            booking._id,
-            {
-              description: `Travel charges for booking #${booking._id.toString().slice(-6)}`,
-              bookingId: booking._id.toString(),
-              distance: booking.payment.distance || null
-            }
-          );
-
-          if (!walletResult.success) {
-            console.error('Failed to credit travel charges to vendor wallet:', walletResult.error);
-            // Don't fail the payment verification if wallet credit fails
-            // The transaction is recorded as failed and can be retried
-          }
+        if (!walletResult.success) {
+          console.error('Failed to credit travel charges to vendor wallet:', walletResult.error);
+          // Don't fail the payment verification if wallet credit fails
+          // The transaction is recorded as failed and can be retried
         }
       } catch (walletError) {
         console.error('Error crediting travel charges to vendor wallet:', walletError);
@@ -795,6 +776,7 @@ const handleOrderPaid = async (orderData, paymentDetails) => {
     }
 
     await booking.save();
+    if (paymentType === 'ADVANCE') markOfferBookedSafe(booking);
     console.log(`Webhook: Booking ${bookingId} confirmed via order.paid`);
 
     // Trigger WhatsApp notification safely in background if advance payment confirmed
@@ -872,6 +854,7 @@ const handlePaymentCaptured = async (paymentData) => {
         }
         booking.payment.status = PAYMENT_STATUS.SUCCESS;
         await booking.save();
+        if (payment.paymentType === 'ADVANCE') markOfferBookedSafe(booking);
 
         if (payment.paymentType === 'ADVANCE') {
           dispatchBookingConfirmedWhatsAppSafe(booking._id);

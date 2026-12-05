@@ -23,6 +23,7 @@ import {
 import { useAdminAuth } from "../../../contexts/AdminAuthContext";
 import { hasAdminPermission } from "../../../utils/permissionUtils";
 import api from "../../../services/api";
+import { CITY_ZONE_MATCHING_ENABLED } from "../../../utils/featureFlags";
 
 const navSections = [
     {
@@ -87,15 +88,15 @@ const navSections = [
             },
             {
                 id: "zones",
-                label: "Service Zones",
-                to: "/admin/zones",
+                label: CITY_ZONE_MATCHING_ENABLED ? "Service Zones" : "States",
+                to: CITY_ZONE_MATCHING_ENABLED ? "/admin/zones" : "/admin/locations",
                 Icon: IoMapOutline,
                 permission: "zones",
                 roles: ["SUPER_ADMIN", "ADMIN", "OPERATIONS_ADMIN"],
-                children: [
+                children: CITY_ZONE_MATCHING_ENABLED ? [
                     { label: "States & Cities", to: "/admin/locations" },
                     { label: "Zone Polygons", to: "/admin/zones", end: true }
-                ]
+                ] : undefined
             },
         ]
     },

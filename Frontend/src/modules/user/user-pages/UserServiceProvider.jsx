@@ -12,6 +12,7 @@ import ErrorMessage from "../../shared/components/ErrorMessage";
 import LocationSelector from "../../../components/LocationSelector";
 import ExpertProfileCard from "../components/ExpertProfileCard";
 import PageContainer from "../../shared/components/PageContainer";
+import { NoExpertNearby } from "../../../components/AreaRequestForm";
 
 
 export default function UserServiceProvider() {
@@ -158,6 +159,7 @@ export default function UserServiceProvider() {
                 {vendors.length === 0 ? (
                     <div className="bg-white rounded-lg p-8 text-center shadow-[0_4px_12px_rgba(0,0,0,0.08)]">
                         <p className="text-[#4A4A4A] text-sm">No experts available</p>
+                        {!areaNotice.areaDisabled && <NoExpertNearby location={userLocation} />}
                     </div>
                 ) : (
                     vendors.map((vendor) => (

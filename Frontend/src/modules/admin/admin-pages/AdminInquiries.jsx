@@ -20,6 +20,7 @@ import {
   deleteAdminInquiry
 } from '../../../services/inquiryApi';
 import LoadingSpinner from '../../shared/components/LoadingSpinner';
+import ArrangeExpertPanel from '../admin-component/ArrangeExpertPanel';
 import CustomDropdown from '../../shared/components/CustomDropdown';
 import { useToast } from '../../../hooks/useToast';
 
@@ -311,7 +312,12 @@ export default function AdminInquiries() {
                       </span>
                       {inq.inquiryCategory === 'EXPANSION_REQUEST' && (
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                          Expansion Request
+                          Area Not Open
+                        </span>
+                      )}
+                      {inq.inquiryCategory === 'NO_EXPERT_NEARBY' && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                          No Expert Nearby
                         </span>
                       )}
                       <span
@@ -362,6 +368,19 @@ export default function AdminInquiries() {
                           </a>
                         )}
                       </div>
+                    )}
+                    {inq.inquiryCategory === 'NO_EXPERT_NEARBY' && inq.locationContext?.lat != null && (
+                      <ArrangeExpertPanel
+                        inquiry={inq}
+                        onUpdated={(updated) => {
+                          setInquiries((prev) => prev.map((item) => (
+                            item._id === updated._id
+                              ? { ...item, expertOffer: updated.expertOffer, status: updated.status, respondedAt: updated.respondedAt }
+                              : item
+                          )));
+                          fetchStats();
+                        }}
+                      />
                     )}
 
                     {/* Admin Response info if any */}

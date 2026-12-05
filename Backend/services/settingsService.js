@@ -71,7 +71,7 @@ const setSetting = async (key, value, label, description, type = 'string', categ
     if (!finalCategory || finalCategory === 'general') {
       if (key.startsWith('BILLING_')) {
         finalCategory = 'billing';
-      } else if (['TRAVEL_CHARGE_PER_KM', 'BASE_RADIUS_KM', 'GST_PERCENTAGE', 'PLATFORM_FEE_PERCENTAGE', 'TRAVEL_CHARGE_SLABS', 'TRAVEL_CHARGE_DEFINITION', 'OVERNIGHT_ACCOMMODATION_POLICY', 'ADVANCE_PAYMENT_PERCENTAGE', 'REMAINING_PAYMENT_PERCENTAGE', 'REQUIRE_ADMIN_REPORT_APPROVAL_FOR_PAYOUT', 'ENABLE_AUTO_APPROVE_REPORT_SLA', 'AUTO_APPROVE_REPORT_SLA_HOURS'].includes(key)) {
+      } else if (['TRAVEL_CHARGE_PER_KM', 'BASE_RADIUS_KM', 'DEFAULT_SERVICE_RADIUS_KM', 'ARRANGED_EXPERT_OFFER_DAYS', 'ARRANGED_EXPERT_SITE_TOLERANCE_KM', 'GST_PERCENTAGE', 'PLATFORM_FEE_PERCENTAGE', 'TRAVEL_CHARGE_SLABS', 'TRAVEL_CHARGE_DEFINITION', 'OVERNIGHT_ACCOMMODATION_POLICY', 'ADVANCE_PAYMENT_PERCENTAGE', 'REMAINING_PAYMENT_PERCENTAGE', 'REQUIRE_ADMIN_REPORT_APPROVAL_FOR_PAYOUT', 'ENABLE_AUTO_APPROVE_REPORT_SLA', 'AUTO_APPROVE_REPORT_SLA_HOURS'].includes(key)) {
         finalCategory = 'pricing';
       } else if (existing && existing.category) {
         finalCategory = existing.category;
@@ -152,6 +152,30 @@ const initializeDefaultSettings = async () => {
       value: 30,
       label: 'Base Radius (km)',
       description: 'Distance within which no travel charges apply',
+      type: 'number',
+      category: 'pricing'
+    },
+    {
+      key: 'DEFAULT_SERVICE_RADIUS_KM',
+      value: 200,
+      label: 'Default Expert Service Radius (km)',
+      description: 'Road distance every expert serves at minimum. Experts can only raise it, up to 500 km.',
+      type: 'number',
+      category: 'pricing'
+    },
+    {
+      key: 'ARRANGED_EXPERT_OFFER_DAYS',
+      value: 7,
+      label: 'Arranged Expert Offer Validity (days)',
+      description: 'How long a customer can book an expert that admin arranged for a "No Expert Nearby" request.',
+      type: 'number',
+      category: 'pricing'
+    },
+    {
+      key: 'ARRANGED_EXPERT_SITE_TOLERANCE_KM',
+      value: 5,
+      label: 'Arranged Expert Site Distance (km)',
+      description: 'How far the booked survey site may be from the pin the customer sent with the request.',
       type: 'number',
       category: 'pricing'
     },

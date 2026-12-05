@@ -11,8 +11,34 @@ const publicApi = axios.create({
 /**
  * Public: Submit a contact inquiry from the landing page
  */
-export const submitContactInquiry = async (data) => {
-  const response = await publicApi.post('/contact', data);
+export const submitContactInquiry = async (data, { asCustomer = false } = {}) => {
+  // A logged-in customer's request is linked to their account, so admin can arrange an expert
+  const token = asCustomer ? localStorage.getItem('accessToken') : null;
+  const response = await publicApi.post('/contact', data, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
+  return response.data;
+};
+
+/**
+ * Admin: closest experts to a "No Expert Nearby" request, by road
+ */
+export const getInquiryNearestExperts = async (id) => {
+  const response = await api.get(`/admin/inquiries/${id}/nearest-experts`);
+  return response.data;
+};
+
+/**
+ * Admin: offer an expert to the customer of a request
+ */
+export const offerInquiryExpert = async (id, vendorId) => {
+  const response = await api.post(`/admin/inquiries/${id}/offer`, { vendorId });
+  return response.data;
+};
+
+/**
+ * Admin: withdraw an offered expert
+ */
+export const cancelInquiryExpertOffer = async (id) => {
+  const response = await api.delete(`/admin/inquiries/${id}/offer`);
   return response.data;
 };
 

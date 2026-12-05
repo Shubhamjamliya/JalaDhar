@@ -54,6 +54,7 @@ import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
 import ExpertProfileCard from "../components/ExpertProfileCard";
 import { detectZone } from "../../../services/zoneApi";
 import { saveUserLocation, detectZoneForLocation } from "../../../utils/geoZoneUtils";
+import { NoExpertNearby } from "../../../components/AreaRequestForm";
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 
@@ -1038,6 +1039,7 @@ export default function UserDashboard() {
                 {vendors.length === 0 ? (
                     <div className="bg-white rounded-2xl p-8 text-center shadow-xs border border-gray-100">
                         <p className="text-gray-500 text-sm font-semibold">{t('noExpertsNearby', 'No groundwater experts available nearby')}</p>
+                        {!detectedZoneInfo.areaDisabled && <NoExpertNearby location={userLocation} />}
                     </div>
                 ) : (
                     <>

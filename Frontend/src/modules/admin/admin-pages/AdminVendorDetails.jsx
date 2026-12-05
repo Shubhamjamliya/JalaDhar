@@ -28,9 +28,12 @@ import InputModal from "../../shared/components/InputModal";
 import CorrectionRequestModal from "../admin-component/CorrectionRequestModal";
 import { getCorrectionSectionLabel } from "../../../utils/correctionSections";
 import CustomDropdown from "../../shared/components/CustomDropdown";
+import { CITY_ZONE_MATCHING_ENABLED } from "../../../utils/featureFlags";
+import { useDefaultServiceRadius, toRadiusValue } from "../../../hooks/useServiceRadius";
 
 
 export default function AdminVendorDetails() {
+    const defaultRadiusKm = useDefaultServiceRadius();
     const { vendorId } = useParams();
     const navigate = useNavigate();
     const { admin: currentAdmin } = useAdminAuth();
@@ -779,12 +782,12 @@ export default function AdminVendorDetails() {
                                             </span>
                                         </p>
                                     )}
-                                    <p><span className="font-semibold text-gray-500">Service Radius:</span> <span className="font-bold">{vendor.serviceRadius || "50 km"}</span></p>
-                                    <p><span className="font-semibold text-gray-500">Willing to Travel:</span> <span className="font-bold">{vendor.willingToTravel || "Yes"}</span></p>
+                                    <p><span className="font-semibold text-gray-500">Service Radius:</span> <span className="font-bold">{toRadiusValue(vendor.serviceRadius, defaultRadiusKm)}</span></p>
+                                    <p><span className="font-semibold text-gray-500">Map Location:</span> <span className="font-bold">{vendor.address?.coordinates?.lat ? "Set" : "Missing (not shown to customers)"}</span></p>
                                     <p><span className="font-semibold text-gray-500">Travel Rate:</span> <span className="font-bold text-gray-700">Platform Standard</span></p>
                                 </div>
 
-                                {(allCities.length > 0 || allZones.length > 0) && (() => {
+                                {CITY_ZONE_MATCHING_ENABLED && (allCities.length > 0 || allZones.length > 0) && (() => {
                                     const filteredCityZones = selectedCityId
                                         ? allZones.filter((z) => (z.cityId?._id || z.cityId) === selectedCityId)
                                         : [];

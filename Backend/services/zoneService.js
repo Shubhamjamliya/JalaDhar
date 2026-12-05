@@ -4,6 +4,7 @@ const Zone = require('../models/Zone');
 const State = require('../models/State');
 const City = require('../models/City');
 const { getSetting } = require('./settingsService');
+const { CITY_ZONE_MATCHING_ENABLED } = require('../utils/constants');
 const {
   isValidLatLng,
   extractLatLng,
@@ -162,6 +163,7 @@ async function filterParentActiveZones(zones = []) {
  * Returns null if the zone does not exist, is inactive, or is paused by an inactive parent.
  */
 async function getEffectiveActiveZoneById(zoneId) {
+  if (!CITY_ZONE_MATCHING_ENABLED) return null;
   if (!zoneId || !mongoose.Types.ObjectId.isValid(zoneId)) return null;
   const zone = await Zone.findOne({ _id: zoneId, isActive: true }).lean();
   if (!zone) return null;
@@ -173,6 +175,7 @@ async function getEffectiveActiveZoneById(zoneId) {
  * Fetch all active zones whose parent State & City are also active, sorted by priority desc, createdAt asc.
  */
 async function getActiveZones() {
+  if (!CITY_ZONE_MATCHING_ENABLED) return [];
   const zones = await Zone.find({ isActive: true })
     .sort({ priority: -1, createdAt: 1 })
     .lean();
@@ -183,6 +186,9 @@ async function getActiveZones() {
  * Check whether strict polygon zone enforcement is enabled and whether effective active zones exist.
  */
 async function getZoneEnforcementStatus() {
+  if (!CITY_ZONE_MATCHING_ENABLED) {
+    return { strictZoneEnforcement: false, hasActiveZones: false, activeZonesCount: 0 };
+  }
   const [strictSetting, activeZones] = await Promise.all([
     getSetting('STRICT_ZONE_ENFORCEMENT', true),
     getActiveZones()
@@ -202,6 +208,10 @@ async function getZoneEnforcementStatus() {
  * Overlapping zones are resolved deterministically by: priority DESC, polygon area ASC, createdAt ASC.
  */
 async function detectZoneForPoint(lat, lng) {
+  // With zones off no location is ever out of service because of a polygon
+  if (!CITY_ZONE_MATCHING_ENABLED) {
+    return { status: 'IN_SERVICE', zone: null, matchedZones: [] };
+  }
   if (!isValidLatLng(lat, lng)) {
     return {
       status: 'OUT_OF_SERVICE',
@@ -300,6 +310,7 @@ async function isPointInZone(lat, lng, zoneOrId) {
  * 2) Vendor's saved geo coordinates falling inside the zone polygon (legacy/fallback)
  */
 function isVendorInZone(vendor, zone) {
+  if (!CITY_ZONE_MATCHING_ENABLED) return true;
   if (!vendor || !zone) return false;
   const targetZoneId = (zone._id || zone.id || zone).toString();
 
@@ -340,7 +351,7 @@ function isVendorInZone(vendor, zone) {
  * Pair with `isVendorInZone(v, zone)` post-filter so legacy docs without geoPoint are handled cleanly.
  */
 function buildVendorZoneFilter(zone) {
-  if (!zone || !zone._id) return {};
+  if (!CITY_ZONE_MATCHING_ENABLED || !zone || !zone._id) return {};
   const orClauses = [
     { zoneId: zone._id },
     { additionalZoneIds: zone._id }
@@ -379,11 +390,15 @@ function buildVendorZoneFilter(zone) {
  * Check whether a state or city has been explicitly disabled by Admin, returning any custom message.
  * Checks by exact state/city name AND by any polygon zone containing (lat, lng) whose parent City or State is disabled.
  */
-async function checkAreaAvailability({ state = '', city = '', lat = null, lng = null } = {}) {
+async function checkAreaAvailability({ state = '', city = '', lat = null, lng = null, customer = false } = {}) {
+  // Radius mode: customers book only inside States the admin has listed
+  if (!CITY_ZONE_MATCHING_ENABLED && customer) {
+    return require('./serviceAreaService').checkCustomerArea({ state, lat, lng });
+  }
   const escapeRx = (val) => String(val).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const cleanState = String(state || '').trim();
-  const cleanCity = String(city || '').trim();
-  const hasCoords = isValidLatLng(lat, lng);
+  const cleanCity = CITY_ZONE_MATCHING_ENABLED ? String(city || '').trim() : '';
+  const hasCoords = CITY_ZONE_MATCHING_ENABLED && isValidLatLng(lat, lng);
 
   if (!cleanState && !cleanCity && !hasCoords) {
     return { blocked: false, scope: null, unavailableMessage: null };

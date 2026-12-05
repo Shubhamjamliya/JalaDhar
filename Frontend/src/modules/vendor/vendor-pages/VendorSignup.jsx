@@ -36,7 +36,7 @@ import { useToast } from "../../../hooks/useToast";
 import { handleApiError } from "../../../utils/toastHelper";
 import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
 import CustomDropdown from "../../shared/components/CustomDropdown";
-import MultipleStatesDropdown from "../../shared/components/MultipleStatesDropdown";
+import { useDefaultServiceRadius, toRadiusValue, getRadiusOptions, radiusHint } from "../../../hooks/useServiceRadius";
 import { getStatesList, getDistrictsList, findStateForDistrict } from "../../../utils/indianStatesDistricts";
 import { getActiveZones, getActiveCities, getLocationsStatus } from "../../../services/zoneApi";
 import { findMatchingZone, isPointInPolygon } from "../../../utils/geoZoneUtils";
@@ -306,7 +306,7 @@ export default function VendorSignup() {
                 timeframe: false,
                 agreement: false
             },
-            serviceRadius: initialData?.serviceRadius || d.serviceRadius || "50 km",
+            serviceRadius: initialData?.serviceRadius || d.serviceRadius || "",
             multipleStates: Array.isArray(initialData?.multipleStates)
                 ? initialData.multipleStates
                 : (Array.isArray(d.multipleStates)
@@ -314,7 +314,7 @@ export default function VendorSignup() {
                     : (typeof d.multipleStates === 'string' && d.multipleStates
                         ? d.multipleStates.split(',').map(s => s.trim()).filter(Boolean)
                         : [])),
-            willingToTravel: initialData?.willingToTravel || d.willingToTravel || "Yes",
+            willingToTravel: "Yes",
             modeOfTravel: Array.isArray(initialData?.modeOfTravel)
                 ? initialData.modeOfTravel
                 : (Array.isArray(d.modeOfTravel)
@@ -394,6 +394,7 @@ export default function VendorSignup() {
 
     const [activeZones, setActiveZones] = useState([]);
     const [activeCities, setActiveCities] = useState([]);
+    const defaultRadiusKm = useDefaultServiceRadius();
     const [disabledStates, setDisabledStates] = useState([]);
     const [disabledCities, setDisabledCities] = useState([]);
     const [strictZoneEnforcement, setStrictZoneEnforcement] = useState(true);
@@ -783,21 +784,13 @@ export default function VendorSignup() {
                             const lng = parseFloat(ipData.longitude);
                             const formattedAddress = [ipData.city, ipData.region, ipData.country_name].filter(Boolean).join(", ");
                             
+                            // Network location is only approximate: fill the area, but the expert must still pin
                             setFormData(prev => ({
                                 ...prev,
                                 district: ipData.city || prev.district,
-                                state: ipData.region || prev.state,
-                                address: {
-                                    coordinates: { lat, lng },
-                                    geoLocation: {
-                                        formattedAddress,
-                                        placeId: null,
-                                        geocodedAt: new Date()
-                                    }
-                                }
+                                state: ipData.region || prev.state
                             }));
-                            setFullAddress(formattedAddress);
-                            toast.showSuccess("Location found via network!");
+                            toast.showWarning(`Approximate area: ${formattedAddress || `${lat}, ${lng}`}. Please search your exact address to pin your location.`);
                             setGettingLocation(false);
                             return;
                         }
@@ -913,6 +906,10 @@ export default function VendorSignup() {
     const validateAddress = () => {
         if (!formData.district) { toast.showError("District is required"); return false; }
         if (!formData.state) { toast.showError("State is required"); return false; }
+        if (!formData.address?.coordinates?.lat || !formData.address?.coordinates?.lng) {
+            toast.showError("Search your address or tap GPS Pin. Distance to customers is measured from this location.");
+            return false;
+        }
         const disabledMsg = getDisabledAreaWarning(formData.state, formData.requestedCity || formData.district);
         if (disabledMsg && !formData.cityId) {
             toast.showError(disabledMsg);
@@ -943,12 +940,6 @@ export default function VendorSignup() {
                 }
             }
         }
-        if (!formData.serviceRadius) { toast.showError("Service Radius is required"); return false; }
-        if (formData.serviceRadius === "Multiple states" && (!formData.multipleStates || formData.multipleStates.length === 0)) {
-            toast.showError("Please select at least one State for Multiple States service");
-            return false;
-        }
-        if (!formData.willingToTravel) { toast.showError("Willing to Travel option is required"); return false; }
         if (formData.willingToTravel === "Yes") {
             if (!formData.modeOfTravel || formData.modeOfTravel.length === 0) {
                 toast.showError("Please select at least one Mode of Travel");
@@ -2149,7 +2140,7 @@ export default function VendorSignup() {
                                             </div>
                                             <div>
                                                 <SelectBox
-                                                    label="District *"
+                                                    label="Primary District *"
                                                     name="district"
                                                     options={[
                                                         { value: "", label: formData.state ? `Select District in ${formData.state}` : "Select District" },
@@ -2167,64 +2158,12 @@ export default function VendorSignup() {
                                             <SelectBox
                                                 label="Service Radius *"
                                                 name="serviceRadius"
-                                                options={[
-                                                    { value: "", label: "Select Service Radius" },
-                                                    { value: "10 km", label: "10 km" },
-                                                    { value: "20 km", label: "20 km" },
-                                                    { value: "30 km", label: "30 km" },
-                                                    { value: "50 km", label: "50 km" },
-                                                    { value: "100 km", label: "100 km" },
-                                                    { value: "200 km", label: "200 km" },
-                                                    { value: "Entire District", label: "Entire District" },
-                                                    { value: "Entire State", label: "Entire State" },
-                                                    { value: "Multiple states", label: "Multiple states" }
-                                                ]}
-                                                value={formData.serviceRadius}
+                                                options={getRadiusOptions(defaultRadiusKm)}
+                                                value={toRadiusValue(formData.serviceRadius, defaultRadiusKm)}
                                                 onChange={handleInputChange}
                                                 disabled={loading}
                                             />
-                                        </div>
-
-                                        {/* Multiple States Dropdown (Shown when "Multiple states" is selected) */}
-                                        {formData.serviceRadius === "Multiple states" && (
-                                            <div className="pt-1">
-                                                <MultipleStatesDropdown
-                                                    label="Multiple states drop down menu *"
-                                                    value={formData.multipleStates}
-                                                    onChange={(selected) => {
-                                                        setFormData(prev => ({
-                                                            ...prev,
-                                                            multipleStates: selected
-                                                        }));
-                                                    }}
-                                                    disabled={loading}
-                                                />
-                                            </div>
-                                        )}
-
-                                        {/* Willing to Travel */}
-                                        <div>
-                                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 px-1">
-                                                Willing to Travel? *
-                                            </label>
-                                            <div className="grid grid-cols-2 gap-3">
-                                                {['Yes', 'No'].map((opt) => (
-                                                    <button
-                                                        key={opt}
-                                                        type="button"
-                                                        onClick={() => setFormData(prev => ({ ...prev, willingToTravel: opt }))}
-                                                        disabled={loading}
-                                                        className={`py-3 px-4 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 border transition-all cursor-pointer ${
-                                                            formData.willingToTravel === opt
-                                                                ? 'bg-[#0A84FF] text-white border-[#0A84FF] shadow-md shadow-blue-500/20'
-                                                                : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-                                                        }`}
-                                                    >
-                                                        {formData.willingToTravel === opt && <IoCheckmarkOutline className="text-base" />}
-                                                        {opt}
-                                                    </button>
-                                                ))}
-                                            </div>
+                                            <p className="text-[11px] font-semibold text-slate-500 mt-1.5 px-1">{radiusHint(defaultRadiusKm)}</p>
                                         </div>
 
                                         {/* Mode of travel & Travel Charges (Shown when Willing to Travel is Yes) */}

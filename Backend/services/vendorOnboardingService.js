@@ -1,3 +1,4 @@
+const { CITY_ZONE_MATCHING_ENABLED } = require('../utils/constants');
 const Vendor = require('../models/Vendor');
 const VendorBankDetails = require('../models/VendorBankDetails');
 const VendorDocument = require('../models/VendorDocument');
@@ -59,7 +60,9 @@ async function getOptionalExpertFields() {
  * Works identically for auth responses, profile updates, submit validation, and admin lead summaries.
  */
 function computeVendorProfileCompletion(vendor, bankDetails = null, documents = [], options = {}) {
-  const { hasActiveCities = true, optionalFields = [] } = options;
+  const { optionalFields = [] } = options;
+  // No caller can require an operating city while zone matching is off
+  const hasActiveCities = CITY_ZONE_MATCHING_ENABLED && (options.hasActiveCities ?? true);
   const isRequired = (key) => !optionalFields.includes(key);
   if (!vendor) {
     return {
@@ -172,7 +175,6 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
         hasText(vendor.requestedCity)
       );
   if (!hasCoverageSelection) addressMissing.push('Operating City / Service Zone');
-  if (!hasText(vendor.serviceRadius)) addressMissing.push('Service Radius');
   if (!hasText(vendor.willingToTravel)) {
     addressMissing.push('Willing to Travel Preference');
   } else if (vendor.willingToTravel === 'Yes' && (!Array.isArray(vendor.modeOfTravel) || vendor.modeOfTravel.length === 0)) {

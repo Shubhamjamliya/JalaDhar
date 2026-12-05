@@ -211,6 +211,22 @@ const bookingSchema = new mongoose.Schema({
       type: String,
       default: null
     },
+    // ROAD = Google road distance, ESTIMATE = straight line
+    distanceSource: {
+      type: String,
+      enum: ['ROAD', 'ESTIMATE', null],
+      default: null
+    },
+    // Set when the customer picks a replacement expert after a cancellation.
+    // The customer still pays the original travel charge; the expert is paid
+    // for their own distance and the platform covers any difference.
+    replacementTravel: {
+      distance: { type: Number, default: null },
+      distanceSource: { type: String, enum: ['ROAD', 'ESTIMATE', null], default: null },
+      travelSlab: { type: String, default: null },
+      allowance: { type: Number, default: null, min: 0 },
+      platformCover: { type: Number, default: 0, min: 0 }
+    },
     gst: {
       type: Number,
       default: 0,

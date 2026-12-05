@@ -56,7 +56,7 @@ const detectZone = async (req, res) => {
       detectZoneForPoint(Number(lat), Number(lng)),
       getZoneEnforcementStatus(),
       State.find({ isActive: true }).select('name').sort({ name: 1 }).lean(),
-      checkAreaAvailability({ state, city, lat: Number(lat), lng: Number(lng) })
+      checkAreaAvailability({ state, city, lat: Number(lat), lng: Number(lng), customer: true })
     ]);
 
     const effectiveStatus = areaCheck.blocked ? 'OUT_OF_SERVICE' : detection.status;
@@ -66,7 +66,7 @@ const detectZone = async (req, res) => {
       message: areaCheck.blocked
         ? areaCheck.unavailableMessage
         : (effectiveStatus === 'IN_SERVICE'
-          ? `Location is inside service zone: ${detection.zone.displayName || detection.zone.name}`
+          ? (detection.zone ? `Location is inside service zone: ${detection.zone.displayName || detection.zone.name}` : 'Location is serviceable')
           : 'Location is outside active service zones'),
       data: {
         status: effectiveStatus,

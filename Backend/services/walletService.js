@@ -326,6 +326,59 @@ const debitFromVendorWallet = async (vendorId, amount, type, bookingId = null, m
 };
 
 /**
+ * Travel allowance owed to the booking's current expert. It differs from what the
+ * customer paid only after a replacement expert who lives farther away.
+ */
+const getExpertTravelAllowance = (booking) => {
+  const allowance = booking?.payment?.replacementTravel?.allowance;
+  return typeof allowance === 'number' ? allowance : (booking?.payment?.travelCharges || 0);
+};
+
+/** Travel allowance this expert holds for the booking: credited minus reversed */
+const getTravelHeld = async (vendorId, bookingId) => {
+  const vendorObjectId = new mongoose.Types.ObjectId((vendorId._id || vendorId).toString());
+  const bookingObjectId = new mongoose.Types.ObjectId((bookingId._id || bookingId).toString());
+  const [totals] = await WalletTransaction.aggregate([
+    {
+      $match: {
+        vendor: vendorObjectId,
+        booking: bookingObjectId,
+        type: { $in: ['TRAVEL_CHARGES', 'TRAVEL_CHARGES_REVERSAL'] },
+        status: 'SUCCESS'
+      }
+    },
+    { $group: { _id: null, net: { $sum: '$amount' } } }
+  ]);
+  return parseFloat((totals?.net || 0).toFixed(2));
+};
+
+/**
+ * Pay the booking's current expert whatever travel allowance they are still owed.
+ * Safe to call more than once; an expert whose earlier credit was reversed is paid again.
+ */
+const creditTravelAllowance = async (vendorId, booking, metadata = {}) => {
+  const owed = parseFloat((getExpertTravelAllowance(booking) - await getTravelHeld(vendorId, booking._id)).toFixed(2));
+  if (owed <= 0) return { success: true, amount: 0 };
+  const result = await creditToVendorWallet(vendorId, owed, 'TRAVEL_CHARGES', booking._id, {
+    bookingId: booking._id.toString(),
+    distance: booking.payment?.replacementTravel?.distance ?? booking.payment?.distance ?? null,
+    ...metadata
+  });
+  return { ...result, amount: owed };
+};
+
+/**
+ * Take back the travel allowance this expert still holds for the booking: what was
+ * credited minus what was already reversed. Never debits an expert who was not paid.
+ */
+const reverseTravelAllowance = async (vendorId, bookingId, description) => {
+  const held = await getTravelHeld(vendorId, bookingId);
+  if (held <= 0) return { success: true, amount: 0 };
+  const result = await debitFromVendorWallet(vendorId, held, 'TRAVEL_CHARGES_REVERSAL', bookingId, { description });
+  return { ...result, amount: held };
+};
+
+/**
  * Retry failed wallet credits
  * @param {String} transactionId - Failed transaction ID
  * @returns {Object} - Retry result
@@ -878,6 +931,10 @@ module.exports = {
   creditToVendorWallet,
   deductPlatformFee,
   debitFromVendorWallet,
+  getExpertTravelAllowance,
+  getTravelHeld,
+  creditTravelAllowance,
+  reverseTravelAllowance,
   retryFailedCredit,
   getVendorWalletBalance,
   createWithdrawalRequest,

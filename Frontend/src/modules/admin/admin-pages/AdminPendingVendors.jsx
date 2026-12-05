@@ -24,6 +24,7 @@ import ConfirmModal from "../../shared/components/ConfirmModal";
 import InputModal from "../../shared/components/InputModal";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
 import AssignmentHistoryModal from "../admin-component/AssignmentHistoryModal";
+import { CITY_ZONE_MATCHING_ENABLED } from "../../../utils/featureFlags";
 
 export default function AdminPendingVendors() {
     const navigate = useNavigate();
@@ -197,11 +198,11 @@ export default function AdminPendingVendors() {
                                         <span className="px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 text-[10px] font-black tracking-widest uppercase">
                                             Needs Review
                                         </span>
-                                        {vendor.coverageStatus === 'WAITLISTED_CITY' ? (
+                                        {CITY_ZONE_MATCHING_ENABLED && vendor.coverageStatus === 'WAITLISTED_CITY' ? (
                                             <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
                                                 Waitlisted Expansion: {[vendor.requestedCity || vendor.district, vendor.state].filter(Boolean).join(', ')}
                                             </span>
-                                        ) : (vendor.cityId?.name || vendor.zoneId?.name) ? (
+                                        ) : CITY_ZONE_MATCHING_ENABLED && (vendor.cityId?.name || vendor.zoneId?.name) ? (
                                             <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
                                                 City: {vendor.cityId?.name || vendor.zoneId?.displayName || vendor.zoneId?.name}
                                             </span>

@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
 const Vendor = require('../../models/Vendor');
+const { isRadiusMatchingEnabled, getDefaultRadiusKm, normalizeServiceRadius } = require('../../services/serviceRadiusService');
+const { ensureVendorCoordinates } = require('../../services/vendorLocationService');
 const VendorBankDetails = require('../../models/VendorBankDetails');
 const VendorDocument = require('../../models/VendorDocument');
 const Token = require('../../models/Token');
@@ -141,7 +143,7 @@ const register = async (req, res) => {
       });
     }
 
-    const {
+    let {
       name,
       email,
       phone,
@@ -283,6 +285,10 @@ const register = async (req, res) => {
       }
     }
 
+    if (isRadiusMatchingEnabled()) {
+      zoneId = cityId = waitlistCity = additionalZoneIds = undefined;
+    }
+
     const enforcement = await getZoneEnforcementStatus();
     let resolvedZoneId = null;
     let resolvedCityId = null;
@@ -375,6 +381,9 @@ const register = async (req, res) => {
     const resolvedCoverageStatus = isWaitlistRequested && !resolvedCityId && !resolvedZoneId
       ? 'WAITLISTED_CITY'
       : (resolvedCityId || resolvedZoneId ? 'ACTIVE_CITY' : 'UNASSIGNED');
+    const radiusToStore = isRadiusMatchingEnabled()
+      ? normalizeServiceRadius(serviceRadius, await getDefaultRadiusKm())
+      : (serviceRadius || null);
 
     // Parse optional additionalZoneIds
     let parsedAdditionalZoneIds = [];
@@ -741,7 +750,7 @@ const register = async (req, res) => {
       additionalZoneIds: parsedAdditionalZoneIds,
       district: district || (parsedAddress?.district || null),
       state: state || (parsedAddress?.state || null),
-      serviceRadius: serviceRadius || "50 km",
+      serviceRadius: radiusToStore,
       multipleStates: parsedMultipleStates,
       willingToTravel: willingToTravel || "Yes",
       modeOfTravel: parsedModeOfTravel,
@@ -754,6 +763,13 @@ const register = async (req, res) => {
 
     if (documents?.profilePicture?.url) {
       vendorData.profilePicture = documents.profilePicture.url;
+    }
+
+    if (isRadiusMatchingEnabled()) {
+      const located = new Vendor(vendorData);
+      if (await ensureVendorCoordinates(located)) {
+        vendorData.address = located.toObject().address;
+      }
     }
 
     // Auto-assign to available Expert Verification Admin using Least-Active-Load engine

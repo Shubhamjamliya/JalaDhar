@@ -111,7 +111,12 @@ const PAYMENT_STATUS = {
   REFUNDED: 'REFUNDED'
 };
 
+// City/zone polygon matching is switched off in favour of expert service radius.
+// Set CITY_ZONE_MATCHING_ENABLED=true to go back to zones.
+const CITY_ZONE_MATCHING_ENABLED = process.env.CITY_ZONE_MATCHING_ENABLED === 'true';
+
 module.exports = {
+  CITY_ZONE_MATCHING_ENABLED,
   ROLES,
   TOKEN_TYPES,
   VENDOR_VERIFICATION_STATUS,

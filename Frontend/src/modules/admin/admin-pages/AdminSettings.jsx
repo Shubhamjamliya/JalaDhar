@@ -247,6 +247,9 @@ export default function AdminSettings({ defaultTab = "general" }) {
     const [pricingSettings, setPricingSettings] = useState({
         TRAVEL_CHARGE_PER_KM: 10,
         BASE_RADIUS_KM: 30,
+        DEFAULT_SERVICE_RADIUS_KM: 200,
+        ARRANGED_EXPERT_OFFER_DAYS: 7,
+        ARRANGED_EXPERT_SITE_TOLERANCE_KM: 5,
         GST_PERCENTAGE: 18,
         PLATFORM_FEE_PERCENTAGE: 15,
         REQUIRE_ADMIN_REPORT_APPROVAL_FOR_PAYOUT: true,
@@ -1174,6 +1177,9 @@ export default function AdminSettings({ defaultTab = "general" }) {
                 const settings = [
                     { key: 'TRAVEL_CHARGE_PER_KM', value: Number(pricingSettings.TRAVEL_CHARGE_PER_KM) },
                     { key: 'BASE_RADIUS_KM', value: Number(pricingSettings.BASE_RADIUS_KM) },
+                    { key: 'DEFAULT_SERVICE_RADIUS_KM', value: Math.min(500, Math.max(1, Number(pricingSettings.DEFAULT_SERVICE_RADIUS_KM) || 200)), category: 'pricing' },
+                    { key: 'ARRANGED_EXPERT_OFFER_DAYS', value: Math.min(30, Math.max(1, Math.round(Number(pricingSettings.ARRANGED_EXPERT_OFFER_DAYS)) || 7)), category: 'pricing' },
+                    { key: 'ARRANGED_EXPERT_SITE_TOLERANCE_KM', value: Math.min(50, Math.max(1, Number(pricingSettings.ARRANGED_EXPERT_SITE_TOLERANCE_KM) || 5)), category: 'pricing' },
                     { key: 'GST_PERCENTAGE', value: Number(pricingSettings.GST_PERCENTAGE) },
                     { key: 'PLATFORM_FEE_PERCENTAGE', value: Number(pricingSettings.PLATFORM_FEE_PERCENTAGE) || 15 },
                     { key: 'REQUIRE_ADMIN_REPORT_APPROVAL_FOR_PAYOUT', value: Boolean(pricingSettings.REQUIRE_ADMIN_REPORT_APPROVAL_FOR_PAYOUT) },
@@ -3197,6 +3203,80 @@ export default function AdminSettings({ defaultTab = "general" }) {
                                                     </div>
                                                     <p className="text-[11px] text-gray-500 mt-1">
                                                         GST percentage applied on customer invoice (base fee only; no GST on travelling charges).
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-2xs">
+                                            <label className="block text-sm font-bold text-gray-900 mb-1">
+                                                Default Expert Service Radius (km)
+                                            </label>
+                                            <p className="text-xs text-gray-500 mb-2">
+                                                Every expert is shown to customers within at least this road distance. Experts can only increase it. Maximum 500 km.
+                                            </p>
+                                            <input
+                                                type="number"
+                                                value={pricingSettings.DEFAULT_SERVICE_RADIUS_KM}
+                                                onChange={(e) =>
+                                                    setPricingSettings({
+                                                        ...pricingSettings,
+                                                        DEFAULT_SERVICE_RADIUS_KM: e.target.value,
+                                                    })
+                                                }
+                                                min="1"
+                                                max="500"
+                                                step="1"
+                                                className="w-full sm:w-48 px-3.5 py-2 text-xs border border-gray-200 rounded-lg focus:ring-1 focus:ring-[#0A84FF] bg-white"
+                                            />
+                                        </div>
+
+                                        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-2xs space-y-4">
+                                            <div>
+                                                <h3 className="text-sm font-bold text-gray-900">Arranged Experts</h3>
+                                                <p className="text-xs text-gray-500 mt-1">
+                                                    When no expert is near a customer, you can offer one from the Inquiries page. These control that offer.
+                                                </p>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                <div>
+                                                    <label className="block text-xs font-bold text-gray-800 mb-1">Offer valid for (days)</label>
+                                                    <input
+                                                        type="number"
+                                                        value={pricingSettings.ARRANGED_EXPERT_OFFER_DAYS}
+                                                        onChange={(e) =>
+                                                            setPricingSettings({
+                                                                ...pricingSettings,
+                                                                ARRANGED_EXPERT_OFFER_DAYS: e.target.value,
+                                                            })
+                                                        }
+                                                        min="1"
+                                                        max="30"
+                                                        step="1"
+                                                        className="w-full sm:w-48 px-3.5 py-2 text-xs border border-gray-200 rounded-lg focus:ring-1 focus:ring-[#0A84FF] bg-white"
+                                                    />
+                                                    <p className="text-[11px] text-gray-500 mt-1">
+                                                        How long the customer can book the offered expert. 1 to 30 days.
+                                                    </p>
+                                                </div>
+                                                <div>
+                                                    <label className="block text-xs font-bold text-gray-800 mb-1">Survey site distance from request pin (km)</label>
+                                                    <input
+                                                        type="number"
+                                                        value={pricingSettings.ARRANGED_EXPERT_SITE_TOLERANCE_KM}
+                                                        onChange={(e) =>
+                                                            setPricingSettings({
+                                                                ...pricingSettings,
+                                                                ARRANGED_EXPERT_SITE_TOLERANCE_KM: e.target.value,
+                                                            })
+                                                        }
+                                                        min="1"
+                                                        max="50"
+                                                        step="1"
+                                                        className="w-full sm:w-48 px-3.5 py-2 text-xs border border-gray-200 rounded-lg focus:ring-1 focus:ring-[#0A84FF] bg-white"
+                                                    />
+                                                    <p className="text-[11px] text-gray-500 mt-1">
+                                                        The customer can book the offered expert only for a site this close to the pin they sent. 1 to 50 km.
                                                     </p>
                                                 </div>
                                             </div>

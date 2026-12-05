@@ -34,6 +34,7 @@ import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
 import { extractAddressComponents } from "../../../utils/geoZoneUtils";
 import { getStatesList, getStateCode } from "../../../utils/indianStatesDistricts";
 import { getCitiesForState } from "../../../utils/indiaCitiesByState";
+import { CITY_ZONE_MATCHING_ENABLED } from "../../../utils/featureFlags";
 
 const EMPTY_STATE_FORM = { name: "", code: "", country: "India", isActive: true, unavailableMessage: "" };
 const EMPTY_CITY_FORM = { name: "", stateId: "", isActive: true, autoCreateZone: true, unavailableMessage: "" };
@@ -275,13 +276,16 @@ export default function AdminLocations() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             <IoGlobeOutline className="text-blue-600" />
-            States &amp; Cities Management
+            {CITY_ZONE_MATCHING_ENABLED ? <>States &amp; Cities Management</> : "States"}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Step 1: Add States &rarr; Step 2: Add Cities inside a State &rarr; Step 3: Draw Service Zones inside each City.
+            {CITY_ZONE_MATCHING_ENABLED
+              ? <>Step 1: Add States &rarr; Step 2: Add Cities inside a State &rarr; Step 3: Draw Service Zones inside each City.</>
+              : "Customers can book only in the active States listed here. Until you add a State, all of India is open. Experts can live anywhere and are matched by their service radius."}
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {CITY_ZONE_MATCHING_ENABLED && (
           <button
             type="button"
             onClick={() => navigate("/admin/zones")}
@@ -290,6 +294,7 @@ export default function AdminLocations() {
             <IoMapOutline className="text-lg" />
             Manage Zone Polygons
           </button>
+          )}
           <button
             type="button"
             onClick={loadAll}
@@ -308,7 +313,7 @@ export default function AdminLocations() {
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* ── LEFT: STATES PANEL (4 cols) ───────────────────────────────────── */}
-          <div className="xl:col-span-4 space-y-5">
+          <div className={`${CITY_ZONE_MATCHING_ENABLED ? "xl:col-span-4" : "xl:col-span-6"} space-y-5`}>
             {/* Add / Edit State Card */}
             <form
               onSubmit={handleSaveState}
@@ -334,71 +339,73 @@ export default function AdminLocations() {
                 )}
               </div>
 
-              <div className="flex items-end gap-2.5">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      State / UT <span className="text-rose-500">*</span>
-                    </label>
-                    {customStateMode && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomStateMode(false);
-                          setStateForm((p) => ({ ...p, name: "", code: "" }));
-                        }}
-                        className="text-[11px] font-semibold text-blue-600 hover:underline"
-                      >
-                        From list
-                      </button>
-                    )}
-                  </div>
-                  {customStateMode ? (
-                    <input
-                      type="text"
-                      required
-                      placeholder="Custom state name"
-                      value={stateForm.name}
-                      onChange={(e) => setStateForm((p) => ({ ...p, name: e.target.value }))}
-                      className="w-full h-10 rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 outline-none"
-                    />
-                  ) : (
-                    <CustomDropdown
-                      size="sm"
-                      searchable
-                      searchPlaceholder="Search state or UT..."
-                      placeholder="Select State / UT"
-                      value={stateForm.name}
-                      onChange={(val) => {
-                        if (val === "__CUSTOM__") {
-                          setCustomStateMode(true);
-                          setStateForm((p) => ({ ...p, name: "", code: "" }));
-                          return;
-                        }
-                        setStateForm((p) => ({
-                          ...p,
-                          name: val,
-                          code: getStateCode(val) || p.code,
-                        }));
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    State / UT <span className="text-rose-500">*</span>
+                  </label>
+                  {customStateMode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomStateMode(false);
+                        setStateForm((p) => ({ ...p, name: "", code: "" }));
                       }}
-                      options={[
-                        ...getStatesList().map((stName) => {
-                          const alreadyAdded = states.some(
-                            (s) => s._id !== editingStateId && s.name?.toLowerCase() === stName.toLowerCase()
-                          );
-                          return {
-                            value: stName,
-                            label: stName,
-                            badge: alreadyAdded ? "Added" : getStateCode(stName),
-                            disabled: alreadyAdded,
-                          };
-                        }),
-                        { value: "__CUSTOM__", label: "+ Enter Custom State Name..." },
-                      ]}
-                    />
+                      className="text-[11px] font-semibold text-blue-600 hover:underline"
+                    >
+                      From list
+                    </button>
                   )}
                 </div>
-                <div className="w-20 shrink-0">
+                {customStateMode ? (
+                  <input
+                    type="text"
+                    required
+                    placeholder="Custom state name"
+                    value={stateForm.name}
+                    onChange={(e) => setStateForm((p) => ({ ...p, name: e.target.value }))}
+                    className="w-full h-10 rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 outline-none"
+                  />
+                ) : (
+                  <CustomDropdown
+                    size="sm"
+                    searchable
+                    searchPlaceholder="Search state or UT..."
+                    placeholder="Select State / UT"
+                    value={stateForm.name}
+                    onChange={(val) => {
+                      if (val === "__CUSTOM__") {
+                        setCustomStateMode(true);
+                        setStateForm((p) => ({ ...p, name: "", code: "" }));
+                        return;
+                      }
+                      setStateForm((p) => ({
+                        ...p,
+                        name: val,
+                        code: getStateCode(val) || p.code,
+                      }));
+                    }}
+                    options={[
+                      ...getStatesList().map((stName) => {
+                        const alreadyAdded = states.some(
+                          (s) => s._id !== editingStateId && s.name?.toLowerCase() === stName.toLowerCase()
+                        );
+                        return {
+                          value: stName,
+                          label: stName,
+                          badge: alreadyAdded ? "Added" : getStateCode(stName),
+                          disabled: alreadyAdded,
+                        };
+                      }),
+                      { value: "__CUSTOM__", label: "+ Enter Custom State Name..." },
+                    ]}
+                  />
+                )}
+              </div>
+
+              {/* Listed States fill their code automatically; a custom State needs one typed in */}
+              {(customStateMode || CITY_ZONE_MATCHING_ENABLED) && (
+                <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Code</label>
                   <input
                     type="text"
@@ -406,10 +413,10 @@ export default function AdminLocations() {
                     maxLength={6}
                     value={stateForm.code}
                     onChange={(e) => setStateForm((p) => ({ ...p, code: e.target.value.toUpperCase() }))}
-                    className="w-full h-10 rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-semibold text-center uppercase focus:border-blue-500 outline-none"
+                    className="w-24 h-10 rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-semibold text-center uppercase focus:border-blue-500 outline-none"
                   />
                 </div>
-              </div>
+              )}
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -499,9 +506,11 @@ export default function AdminLocations() {
                               </span>
                             )}
                           </div>
+{CITY_ZONE_MATCHING_ENABLED && (
                           <p className="text-xs text-slate-500 mt-0.5">
                             {st.cityCount || 0} {st.cityCount === 1 ? "city" : "cities"} &middot; {st.zoneCount || 0} {st.zoneCount === 1 ? "zone" : "zones"}
                           </p>
+                          )}
                           {!st.isActive && st.unavailableMessage && (
                             <p className="text-[11px] text-amber-700 italic mt-0.5 truncate" title={st.unavailableMessage}>
                               Msg: {st.unavailableMessage}
@@ -562,6 +571,7 @@ export default function AdminLocations() {
           </div>
 
           {/* ── RIGHT: CITIES PANEL (8 cols) ──────────────────────────────────── */}
+          {CITY_ZONE_MATCHING_ENABLED && (
           <div className="xl:col-span-8 space-y-5">
             {/* Add / Edit City Card */}
             <form
@@ -938,6 +948,7 @@ export default function AdminLocations() {
               )}
             </div>
           </div>
+          )}
         </div>
       )}
 

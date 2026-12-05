@@ -765,6 +765,33 @@ export default function AdminBookingDetails() {
                             <span className="text-gray-600">Travel Charges:</span>
                             <span className="font-medium">{formatAmount(booking.payment.travelCharges)}</span>
                         </div>
+                        {typeof booking.payment.distance === "number" && (
+                            <div className="flex justify-between">
+                                <span className="text-gray-600">Travel Distance:</span>
+                                <span className="font-medium text-right">
+                                    {booking.payment.distance.toFixed(1)} km
+                                    {booking.payment.travelSlab ? ` (${booking.payment.travelSlab} slab)` : ""}
+                                    <span className={`block text-xs ${booking.payment.distanceSource === "ROAD" ? "text-emerald-600" : "text-amber-600"}`}>
+                                        {booking.payment.distanceSource === "ROAD"
+                                            ? "By road"
+                                            : "Straight-line estimate (road distance unavailable)"}
+                                    </span>
+                                </span>
+                            </div>
+                        )}
+                        {typeof booking.payment.replacementTravel?.allowance === "number" && (
+                            <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800 space-y-0.5">
+                                <p className="font-semibold">Replacement expert travel</p>
+                                <p>
+                                    {booking.payment.replacementTravel.distance?.toFixed(1)} km
+                                    {booking.payment.replacementTravel.distanceSource === "ROAD" ? " by road" : " (straight-line estimate)"}
+                                    {" · paid "}{formatAmount(booking.payment.replacementTravel.allowance)}
+                                </p>
+                                {booking.payment.replacementTravel.platformCover > 0 && (
+                                    <p>Covered by platform: {formatAmount(booking.payment.replacementTravel.platformCover)} (customer paid no extra)</p>
+                                )}
+                            </div>
+                        )}
                         <div className="flex justify-between">
                             <span className="text-gray-600">Platform Fee:</span>
                             <span className="font-medium text-red-500">- {formatAmount(booking.vendorWalletPayments?.platformFee || 0)}</span>

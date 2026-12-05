@@ -61,7 +61,7 @@ import LoadingSpinner from "../../shared/components/LoadingSpinner";
 import ErrorMessage from "../../shared/components/ErrorMessage";
 import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
 import CustomDropdown from "../../shared/components/CustomDropdown";
-import MultipleStatesDropdown from "../../shared/components/MultipleStatesDropdown";
+import { useDefaultServiceRadius, toRadiusValue, getRadiusOptions, radiusHint } from "../../../hooks/useServiceRadius";
 import { getStatesList, getDistrictsList, findStateForDistrict } from "../../../utils/indianStatesDistricts";
 import { getActiveZones, getActiveCities } from "../../../services/zoneApi";
 import { findMatchingZone, isPointInPolygon } from "../../../utils/geoZoneUtils";
@@ -186,7 +186,7 @@ export default function VendorProfile() {
         additionalZoneIds: [],
         district: "",
         state: "",
-        serviceRadius: "50 km",
+        serviceRadius: "",
         multipleStates: [],
         willingToTravel: "Yes",
         modeOfTravel: ['Car', 'Bike'],
@@ -211,6 +211,7 @@ export default function VendorProfile() {
 
     const [activeZones, setActiveZones] = useState([]);
     const [activeCities, setActiveCities] = useState([]);
+    const defaultRadiusKm = useDefaultServiceRadius();
     const [waltaPdf, setWaltaPdf] = useState(null);
 
     const findMatchingCity = (cities, { matchedZone, cityOrDistrict, state }) => {
@@ -356,13 +357,13 @@ export default function VendorProfile() {
                         : [],
                     district: vendorData.district || vendorData.address?.district || "",
                     state: vendorData.state || vendorData.address?.state || "",
-                    serviceRadius: vendorData.serviceRadius || "50 km",
+                    serviceRadius: vendorData.serviceRadius || "",
                     multipleStates: Array.isArray(vendorData.multipleStates)
                         ? vendorData.multipleStates
                         : (typeof vendorData.multipleStates === 'string' && vendorData.multipleStates
                             ? vendorData.multipleStates.split(',').map(s => s.trim()).filter(Boolean)
                             : []),
-                    willingToTravel: vendorData.willingToTravel || "Yes",
+                    willingToTravel: "Yes",
                     modeOfTravel: Array.isArray(vendorData.modeOfTravel)
                         ? vendorData.modeOfTravel
                         : (typeof vendorData.modeOfTravel === 'string' && vendorData.modeOfTravel
@@ -824,14 +825,12 @@ export default function VendorProfile() {
                 additionalZoneIds: (profileData.additionalZoneIds || []).filter(id => id !== profileData.zoneId),
                 district: profileData.district || null,
                 state: profileData.state || null,
-                serviceRadius: profileData.serviceRadius || "50 km",
-                multipleStates: profileData.multipleStates || [],
+                serviceRadius: profileData.serviceRadius || "",
+                multipleStates: [],
                 serviceAreas: (profileData.serviceAreas && profileData.serviceAreas.length > 0)
                     ? profileData.serviceAreas
-                    : (profileData.multipleStates?.length > 0
-                        ? profileData.multipleStates
-                        : [profileData.district, profileData.state].filter(Boolean)),
-                willingToTravel: profileData.willingToTravel || "Yes",
+                    : [profileData.district, profileData.state].filter(Boolean),
+                willingToTravel: "Yes",
                 modeOfTravel: profileData.modeOfTravel || [],
                 bankDetails: (() => {
                     const activeBank = bankAccounts.find(b => b.isPrimary) || bankAccounts[0] || profileData.bankDetails;
@@ -1734,7 +1733,7 @@ export default function VendorProfile() {
                                         </div>
                                         <div>
                                             <CustomDropdown
-                                                label="District *"
+                                                label="Primary District *"
                                                 name="district"
                                                 options={[
                                                     { value: "", label: profileData.state ? `Select District in ${profileData.state}` : "Select District" },
@@ -1752,59 +1751,12 @@ export default function VendorProfile() {
                                         <CustomDropdown
                                             label="Service Radius *"
                                             name="serviceRadius"
-                                            options={[
-                                                { value: "", label: "Select Service Radius" },
-                                                { value: "10 km", label: "10 km" },
-                                                { value: "20 km", label: "20 km" },
-                                                { value: "30 km", label: "30 km" },
-                                                { value: "50 km", label: "50 km" },
-                                                { value: "100 km", label: "100 km" },
-                                                { value: "200 km", label: "200 km" },
-                                                { value: "Entire District", label: "Entire District" },
-                                                { value: "Entire State", label: "Entire State" },
-                                                { value: "Multiple states", label: "Multiple states" }
-                                            ]}
-                                            value={profileData.serviceRadius}
+                                            options={getRadiusOptions(defaultRadiusKm)}
+                                            value={toRadiusValue(profileData.serviceRadius, defaultRadiusKm)}
                                             onChange={(e) => setProfileData(prev => ({ ...prev, serviceRadius: e.target.value }))}
                                             disabled={saving}
                                         />
-                                    </div>
-
-                                    {/* Multiple States Multi-select (Shown when "Multiple states" is selected) */}
-                                    {profileData.serviceRadius === "Multiple states" && (
-                                        <div>
-                                            <MultipleStatesDropdown
-                                                label="Multiple states drop down menu *"
-                                                value={profileData.multipleStates}
-                                                onChange={(selected) => setProfileData(prev => ({ ...prev, multipleStates: selected }))}
-                                                disabled={saving}
-                                            />
-                                        </div>
-                                    )}
-
-                                    {/* Willing to Travel Toggle */}
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                                            Willing to Travel? *
-                                        </label>
-                                        <div className="grid grid-cols-2 gap-3 max-w-xs">
-                                            {['Yes', 'No'].map((opt) => (
-                                                <button
-                                                    key={opt}
-                                                    type="button"
-                                                    onClick={() => setProfileData(prev => ({ ...prev, willingToTravel: opt }))}
-                                                    disabled={saving}
-                                                    className={`py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 border transition-all cursor-pointer ${
-                                                        profileData.willingToTravel === opt
-                                                            ? 'bg-[#0A84FF] text-white border-[#0A84FF] shadow-xs'
-                                                            : 'bg-gray-50 text-slate-700 border-gray-200 hover:border-gray-300'
-                                                    }`}
-                                                >
-                                                    {profileData.willingToTravel === opt && <IoCheckmarkOutline className="text-sm" />}
-                                                    {opt}
-                                                </button>
-                                            ))}
-                                        </div>
+                                        <p className="text-[11px] font-semibold text-slate-500 mt-1.5">{radiusHint(defaultRadiusKm)}</p>
                                     </div>
 
                                     {/* Mode of travel & Travel charges */}
@@ -1860,6 +1812,12 @@ export default function VendorProfile() {
                                 </div>
                             ) : (
                                 <div className="space-y-3">
+                                    {vendor && !vendor.address?.coordinates?.lat && (
+                                        <p className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">
+                                            Customers cannot see you yet. Edit your profile and pin your location on the map.
+                                        </p>
+                                    )}
+
                                     <div className="flex items-start gap-3.5 p-4 bg-gray-50 rounded-2xl border border-gray-100">
                                         <div className="h-10 w-10 rounded-xl bg-blue-100 flex items-center justify-center shrink-0 text-blue-600">
                                             <IoHomeOutline className="text-lg" />
@@ -1879,33 +1837,18 @@ export default function VendorProfile() {
                                         <div className="p-3.5 bg-gray-50 rounded-2xl border border-gray-100">
                                             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Service Radius</p>
                                             <p className="text-sm font-extrabold text-slate-800">
-                                                {areaNotSet ? "Not set yet" : profileData.serviceRadius || "50 km"}
+                                                {areaNotSet ? "Not set yet" : toRadiusValue(profileData.serviceRadius, defaultRadiusKm)}
                                             </p>
                                         </div>
                                         <div className="p-3.5 bg-gray-50 rounded-2xl border border-gray-100">
-                                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Willing to Travel</p>
+                                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Mode of Travel</p>
                                             <p className="text-sm font-extrabold text-slate-800">
                                                 {areaNotSet
                                                     ? 'Not set yet'
-                                                    : profileData.willingToTravel === 'Yes'
-                                                    ? `Yes (${profileData.modeOfTravel?.length > 0 ? profileData.modeOfTravel.join(', ') : 'All Modes'})`
-                                                    : 'No'}
+                                                    : (profileData.modeOfTravel?.length > 0 ? profileData.modeOfTravel.join(', ') : 'All Modes')}
                                             </p>
                                         </div>
                                     </div>
-
-                                    {profileData.serviceRadius === "Multiple states" && profileData.multipleStates?.length > 0 && (
-                                        <div className="p-3.5 bg-blue-50/60 rounded-2xl border border-blue-100/80">
-                                            <p className="text-[10px] font-bold text-blue-600 uppercase tracking-wider mb-1.5">Covered States</p>
-                                            <div className="flex flex-wrap gap-1.5">
-                                                {profileData.multipleStates.map((st) => (
-                                                    <span key={st} className="px-2.5 py-0.5 bg-white border border-blue-200 text-blue-700 text-xs font-bold rounded-lg shadow-2xs">
-                                                        {st}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
                                 </div>
                             )}
                         </div>

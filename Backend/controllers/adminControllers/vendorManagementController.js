@@ -21,6 +21,7 @@ const getAllVendors = async (req, res) => {
       verificationStatus,
       zoneId,
       search,
+      missingLocation,
       sortBy = 'createdAt',
       sortOrder = 'desc'
     } = req.query;
@@ -55,6 +56,14 @@ const getAllVendors = async (req, res) => {
       query.$and = query.$and || [];
       query.$and.push({
         $or: [{ zoneId }, { additionalZoneIds: zoneId }]
+      });
+    }
+
+    // Experts customers cannot find because they have no map location
+    if (missingLocation === 'true') {
+      query.$and = query.$and || [];
+      query.$and.push({
+        $or: [{ 'address.coordinates.lat': null }, { 'address.coordinates.lng': null }]
       });
     }
 

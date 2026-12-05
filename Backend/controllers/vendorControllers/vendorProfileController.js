@@ -6,8 +6,20 @@ const City = require('../../models/City');
 const { validationResult } = require('express-validator');
 const { validateAccountNumber, validateIFSC } = require('../../utils/bankValidator');
 const { computeVendorProfileCompletion, getVendorCompletionSummary, getOptionalExpertFields, hasVendorAcceptedBooking, formatVendorDocuments } = require('../../services/vendorOnboardingService');
-const { VENDOR_VERIFICATION_STATUS } = require('../../utils/constants');
+const { VENDOR_VERIFICATION_STATUS, CITY_ZONE_MATCHING_ENABLED } = require('../../utils/constants');
+const { isRadiusMatchingEnabled, getDefaultRadiusKm, normalizeServiceRadius } = require('../../services/serviceRadiusService');
+const { ensureVendorCoordinates } = require('../../services/vendorLocationService');
+const { extractLatLng } = require('../../utils/geoZoneUtils');
 const { uploadToCloudinary, deleteFromCloudinary } = require('../../services/cloudinaryService');
+
+const readLocation = (vendor) => ({
+  state: String(vendor.state || vendor.address?.state || '').trim().toLowerCase(),
+  district: String(vendor.district || vendor.address?.district || '').trim().toLowerCase(),
+  point: extractLatLng(vendor.address?.coordinates)
+});
+
+const isSamePoint = (a, b) =>
+  Boolean(a && b) && Math.abs(a.lat - b.lat) < 1e-6 && Math.abs(a.lng - b.lng) < 1e-6;
 
 /**
  * Get vendor profile
@@ -195,6 +207,9 @@ const updateProfile = async (req, res) => {
       vendor.email = rawEmail;
     }
 
+    // Location before this update, to tell a real move from an unchanged resend
+    const locationBefore = readLocation(vendor);
+
     // Update allowed fields
     allowedFields.forEach(field => {
       if (req.body[field] !== undefined) {
@@ -243,15 +258,56 @@ const updateProfile = async (req, res) => {
     vendor.markModified('instruments');
     vendor.markModified('educationalQualifications');
 
+    if (isRadiusMatchingEnabled()) {
+      if (req.body.serviceRadius !== undefined) {
+        vendor.serviceRadius = normalizeServiceRadius(req.body.serviceRadius, await getDefaultRadiusKm());
+      }
+      if (req.body.address !== undefined || req.body.district !== undefined || req.body.state !== undefined) {
+        const locationAfter = readLocation(vendor);
+        const stateChanged = locationAfter.state !== locationBefore.state;
+
+        // A paused State blocks experts moving into it, not those already there
+        if (stateChanged) {
+          const { checkAreaAvailability } = require('../../services/zoneService');
+          const areaCheck = await checkAreaAvailability({ state: locationAfter.state });
+          if (areaCheck.blocked) {
+            return res.status(400).json({
+              success: false,
+              areaDisabled: true,
+              disabledScope: areaCheck.scope,
+              message: areaCheck.unavailableMessage
+            });
+          }
+        }
+
+        const moved = Boolean(
+          (locationBefore.district && locationAfter.district !== locationBefore.district) ||
+          (locationBefore.state && stateChanged)
+        );
+        // The form resends the old pin when only the district is changed
+        if (moved && isSamePoint(locationBefore.point, locationAfter.point)) {
+          vendor.set('address.coordinates', undefined);
+          vendor.set('address.geoLocation', undefined);
+        }
+        const located = await ensureVendorCoordinates(vendor, { districtOnly: moved });
+        if (!located && moved) {
+          return res.status(400).json({
+            success: false,
+            message: 'We could not find your new district on the map. Please pin your location and save again.'
+          });
+        }
+      }
+    }
+
     // Validate and synchronize cityId, coverAllCityZones, zoneId, waitlistCity & additionalZoneIds when updated
-    if (
+    if (CITY_ZONE_MATCHING_ENABLED && (
       req.body.cityId !== undefined ||
       req.body.coverAllCityZones !== undefined ||
       req.body.zoneId !== undefined ||
       req.body.address !== undefined ||
       req.body.additionalZoneIds !== undefined ||
       req.body.waitlistCity !== undefined
-    ) {
+    )) {
       const { extractLatLng } = require('../../utils/geoZoneUtils');
       const {
         isPointInZone,

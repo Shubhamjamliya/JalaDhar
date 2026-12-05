@@ -27,6 +27,7 @@ import ConfirmModal from "../../shared/components/ConfirmModal";
 import InputModal from "../../shared/components/InputModal";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
 import CustomDropdown from "../../shared/components/CustomDropdown";
+import { CITY_ZONE_MATCHING_ENABLED } from "../../../utils/featureFlags";
 
 export default function AdminVendors() {
     const navigate = useNavigate();
@@ -46,6 +47,7 @@ export default function AdminVendors() {
         isActive: "",
         verificationStatus: "",
         zoneId: "",
+        missingLocation: "",
         page: 1,
         limit: 10
     });
@@ -66,7 +68,7 @@ export default function AdminVendors() {
 
     useEffect(() => {
         loadVendors();
-    }, [filters.page, filters.isApproved, filters.isActive, filters.verificationStatus, filters.zoneId, filters.search]);
+    }, [filters.page, filters.isApproved, filters.isActive, filters.verificationStatus, filters.zoneId, filters.missingLocation, filters.search]);
 
     const loadVendors = async () => {
         try {
@@ -78,7 +80,8 @@ export default function AdminVendors() {
                 isApproved: filters.isApproved,
                 isActive: filters.isActive,
                 verificationStatus: filters.verificationStatus || undefined,
-                zoneId: filters.zoneId || undefined
+                zoneId: filters.zoneId || undefined,
+                missingLocation: filters.missingLocation || undefined
             };
             const response = await getAllVendors(params);
             if (response.success) {
@@ -177,7 +180,19 @@ export default function AdminVendors() {
                     <p className="text-gray-500 text-sm">Review, approve, and manage service providers</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                    {zonesList.length > 0 && (
+                    <div className="min-w-[170px]">
+                        <CustomDropdown
+                            size="sm"
+                            value={filters.missingLocation}
+                            onChange={(val) => setFilters({ ...filters, missingLocation: val, page: 1 })}
+                            options={[
+                                { value: "", label: "Any Map Location" },
+                                { value: "true", label: "No Map Location" },
+                            ]}
+                            triggerClassName="rounded-2xl border-gray-100 shadow-sm text-sm"
+                        />
+                    </div>
+                    {CITY_ZONE_MATCHING_ENABLED && zonesList.length > 0 && (
                         <div className="min-w-[170px]">
                             <CustomDropdown
                                 size="sm"

@@ -4,6 +4,8 @@ const Service = require('../models/Service');
 const { BOOKING_STATUS, PAYMENT_STATUS } = require('../utils/constants');
 const { calculateDistance, calculateTravelCharges, calculateGST } = require('../utils/distanceCalculator');
 const { getSettings } = require('./settingsService');
+const { isRadiusMatchingEnabled, findVendorsInRange } = require('./serviceRadiusService');
+const { CITY_ZONE_MATCHING_ENABLED } = require('../utils/constants');
 const { sendNotification } = require('./notificationService');
 const { getIO } = require('../sockets');
 
@@ -71,12 +73,19 @@ const autoReassignBooking = async (bookingId, reason, initiatorRole = 'VENDOR') 
       const v = s.vendor;
       if (!v || v.isActive === false || v.isApproved === false) return false;
       if (['INCOMPLETE', 'APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'REJECTED'].includes(v.verificationStatus)) return false;
-      if (v.coverageStatus === 'WAITLISTED_CITY') return false;
+      if (CITY_ZONE_MATCHING_ENABLED && v.coverageStatus === 'WAITLISTED_CITY') return false;
       if (v.isOnline === false) return false;
       if (v.pausedUntil && new Date(v.pausedUntil) > now) return false;
       if (targetZone && !isVendorInZone(v, targetZone)) return false;
       return true;
     });
+
+    let rangeById = null;
+    if (isRadiusMatchingEnabled()) {
+      const inRange = await findVendorsInRange(similarServices.map(s => s.vendor), { lat: userLat, lng: userLng });
+      rangeById = new Map(inRange.map(r => [String(r.vendor._id), r]));
+      similarServices = similarServices.filter(s => rangeById.has(String(s.vendor._id)));
+    }
 
     if (similarServices.length === 0) {
       // No other services available
@@ -126,8 +135,9 @@ const autoReassignBooking = async (bookingId, reason, initiatorRole = 'VENDOR') 
     // Calculate distance and sort vendors
     const vendorsWithDistance = similarServices.map(service => {
       const vendor = service.vendor;
-      let distance = null;
-      if (vendor.address?.coordinates?.lat && vendor.address?.coordinates?.lng) {
+      const range = rangeById?.get(String(vendor._id));
+      let distance = range ? range.distanceKm : null;
+      if (!range && vendor.address?.coordinates?.lat && vendor.address?.coordinates?.lng) {
         distance = calculateDistance(
           vendor.address.coordinates.lat,
           vendor.address.coordinates.lng,
@@ -140,6 +150,7 @@ const autoReassignBooking = async (bookingId, reason, initiatorRole = 'VENDOR') 
         vendor,
         service,
         distance,
+        distanceSource: range ? range.distanceSource : 'ESTIMATE',
         successRatio: vendor.rating?.successRatio || 0,
         averageRating: vendor.rating?.averageRating || 0,
         experience: vendor.experience || 0
@@ -148,6 +159,8 @@ const autoReassignBooking = async (bookingId, reason, initiatorRole = 'VENDOR') 
 
     // Sort by: Rating (desc), Success Ratio (desc), Experience (desc), Distance (asc)
     vendorsWithDistance.sort((a, b) => {
+      // Radius matching: nearest expert first
+      if (rangeById && a.distance !== b.distance) return a.distance - b.distance;
       if (b.averageRating !== a.averageRating) return b.averageRating - a.averageRating;
       if (b.successRatio !== a.successRatio) return b.successRatio - a.successRatio;
       if (b.experience !== a.experience) return b.experience - a.experience;
@@ -161,7 +174,7 @@ const autoReassignBooking = async (bookingId, reason, initiatorRole = 'VENDOR') 
     const newDistance = bestMatch.distance;
 
     // Get settings for charge calculation
-    const settings = await getSettings(['TRAVEL_CHARGE_PER_KM', 'BASE_RADIUS_KM', 'GST_PERCENTAGE', 'TRAVEL_CHARGE_SLABS']);
+    const settings = await getSettings(['TRAVEL_CHARGE_PER_KM', 'BASE_RADIUS_KM', 'GST_PERCENTAGE', 'TRAVEL_CHARGE_SLABS', 'ADVANCE_PAYMENT_PERCENTAGE']);
     const travelChargePerKm = settings.TRAVEL_CHARGE_PER_KM || 10;
     const baseRadius = settings.BASE_RADIUS_KM || 30;
     const gstPercentage = settings.GST_PERCENTAGE || 18;
@@ -180,26 +193,14 @@ const autoReassignBooking = async (bookingId, reason, initiatorRole = 'VENDOR') 
 
     // Reverse previous vendor's travel charges if they were credited
     const oldVendorId = booking.vendor;
-    const oldTravelCharges = booking.payment?.travelCharges || 0;
-    if (oldVendorId && oldTravelCharges > 0 && booking.payment?.advancePaid) {
+    if (oldVendorId) {
       try {
-        const WalletTransaction = require('../models/WalletTransaction');
-        const { debitFromVendorWallet, creditToVendorWallet } = require('./walletService');
-        const existingTx = await WalletTransaction.findOne({
-          vendor: oldVendorId,
-          booking: booking._id,
-          type: 'TRAVEL_CHARGES',
-          status: 'SUCCESS'
-        });
-        if (existingTx) {
-          await debitFromVendorWallet(
-            oldVendorId,
-            oldTravelCharges,
-            'TRAVEL_CHARGES_REVERSAL',
-            booking._id,
-            { description: `Travel charges reversal due to booking rejection/reassignment` }
-          );
-        }
+        const { reverseTravelAllowance } = require('./walletService');
+        await reverseTravelAllowance(
+          oldVendorId,
+          booking._id,
+          'Travel charges reversal due to booking rejection/reassignment'
+        );
       } catch (revError) {
         console.error('Error reversing old vendor travel charges:', revError);
       }
@@ -209,6 +210,9 @@ const autoReassignBooking = async (bookingId, reason, initiatorRole = 'VENDOR') 
     booking.vendor = newVendor._id;
     booking.service = newService._id;
     booking.payment.distance = newDistance;
+    booking.payment.distanceSource = bestMatch.distanceSource;
+    // Travel is re-priced for the new expert, so no replacement top-up applies
+    booking.payment.replacementTravel = undefined;
     booking.payment.baseServiceFee = baseServiceFee;
     booking.payment.travelCharges = travelCharges;
     booking.payment.travelSlab = travelSlab;
@@ -217,7 +221,8 @@ const autoReassignBooking = async (bookingId, reason, initiatorRole = 'VENDOR') 
     booking.payment.totalAmount = totalAmount;
 
     // Adjust remaining amount based on new total
-    const advancePercentage = settings.ADVANCE_PAYMENT_PERCENTAGE || 50;
+    // Same fallback as booking creation, so a reassigned booking matches a fresh one
+    const advancePercentage = Number(settings.ADVANCE_PAYMENT_PERCENTAGE) || 40;
     if (booking.payment.advancePaid) {
       booking.payment.remainingAmount = parseFloat((totalAmount - booking.payment.advanceAmount).toFixed(2));
     } else {
