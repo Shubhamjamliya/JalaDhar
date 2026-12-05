@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.jaladhaara.expert",
+      "sha256_cert_fingerprints": ["D7:7B:86:14:69:1E:10:02:D7:15:AB:7E:EC:95:96:AE:33:77:73:81:9B:A3:64:06:D6:57:F8:03:FC:40:B8:9A"]
+    }
+  }
+]
