@@ -142,6 +142,7 @@ const AdminNavbar = lazy(() => import("./modules/admin/admin-component/AdminNavb
 
 import NotificationsRedirect from "./components/NotificationsRedirect";
 const VerifyReport = lazy(() => import("./modules/shared/pages/VerifyReport"));
+const OpenInApp = lazy(() => import("./modules/shared/pages/OpenInApp"));
 
 // RouteTracker records active authenticated routes for deep state resumption on app restart
 function RouteTracker() {
@@ -408,6 +409,15 @@ function App() {
                                         element={
                                             <Suspense fallback={<LoadingSpinner />}>
                                                 <VerifyReport />
+                                            </Suspense>
+                                        }
+                                    />
+                                    {/* ---------- EMAIL LINKS: open the app or the Play Store ---------- */}
+                                    <Route
+                                        path="/open"
+                                        element={
+                                            <Suspense fallback={<LoadingSpinner />}>
+                                                <OpenInApp />
                                             </Suspense>
                                         }
                                     />

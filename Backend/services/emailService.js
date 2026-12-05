@@ -700,7 +700,7 @@ const sendBookingStatusUpdateEmail = async ({ email, name, bookingId, status, me
       </p>
     </div>
     <div style="text-align: center; margin: 24px 0;">
-      <a href="${(process.env.FRONTEND_URL || 'http://localhost:5173') + '/user/bookings/' + bookingId}" style="display: inline-block; padding: 12px 28px; background: #0284C7; color: #FFFFFF; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 14px; box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);">
+      <a href="${escapeEmailHtml(toEmailLink(process.env.FRONTEND_URL || 'http://localhost:5173', '/user/booking/' + bookingId))}" style="display: inline-block; padding: 12px 28px; background: #0284C7; color: #FFFFFF; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 14px; box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);">
         Track Live Status
       </a>
     </div>
@@ -869,14 +869,20 @@ const escapeEmailHtml = (value = '') =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+// App pages in emails go through /open, which opens the app or the Play Store on Android
+const APP_PATH = /^\/(vendor|user|booking)\//;
+const toEmailLink = (base, path) => {
+  const site = String(base).replace(/\/+$/, '');
+  return APP_PATH.test(path) ? `${site}/open?to=${encodeURIComponent(path)}` : `${site}${path}`;
+};
+
 const resolveNotificationActionHref = (actionUrl, frontendUrl) => {
   if (!actionUrl || typeof actionUrl !== 'string') return null;
   const trimmed = actionUrl.trim();
   if (!trimmed) return null;
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   if (trimmed.startsWith('/')) {
-    const base = (frontendUrl || process.env.FRONTEND_URL || 'https://jaladhaaraapp.in').replace(/\/+$/, '');
-    return `${base}${trimmed}`;
+    return toEmailLink(frontendUrl || process.env.FRONTEND_URL || 'https://jaladhaaraapp.in', trimmed);
   }
   return null;
 };
@@ -964,7 +970,7 @@ const sendAdminCustomNotificationEmail = async ({
 async function sendExpertEmail({ email, name, subject, paragraphs = [], list = [], closing = [], ctaText, ctaPath }) {
   const frontendUrl = (process.env.FRONTEND_URL || 'https://jaladhaaraapp.in').replace(/\/$/, '');
   const expertName = String(name || 'Expert').trim() || 'Expert';
-  const href = ctaPath ? `${frontendUrl}${ctaPath}` : null;
+  const href = ctaPath ? toEmailLink(frontendUrl, ctaPath) : null;
   const p = (text) => `<p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.7; color: #1E293B;">${escapeEmailHtml(String(text))}</p>`;
 
   const contentHtml = `
