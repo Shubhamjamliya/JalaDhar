@@ -233,6 +233,7 @@ export const VendorAuthProvider = ({ children }) => {
             isOnline: freshVendor.isOnline,
             verificationStatus: freshVendor.verificationStatus,
             rejectionReason: freshVendor.rejectionReason || null,
+            correctionRequest: freshVendor.correctionRequest || null,
             hasAcceptedBooking: Boolean(freshVendor.hasAcceptedBooking ?? res.data.hasAcceptedBooking),
             profileCompletion: res.data.profileCompletion || freshVendor.profileCompletion || null
           };

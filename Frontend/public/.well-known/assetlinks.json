@@ -6,5 +6,13 @@
       "package_name": "com.jaladhaara.expert",
       "sha256_cert_fingerprints": ["D7:7B:86:14:69:1E:10:02:D7:15:AB:7E:EC:95:96:AE:33:77:73:81:9B:A3:64:06:D6:57:F8:03:FC:40:B8:9A"]
     }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.jaladhaara.userapp",
+      "sha256_cert_fingerprints": ["DC:A5:2E:E3:9D:B6:BC:2C:2A:0A:2B:91:D4:3E:B8:CF:E9:80:10:51:21:26:64:F7:D9:F3:A7:5E:88:02:37:01"]
+    }
   }
 ]

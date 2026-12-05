@@ -200,7 +200,8 @@ async function sendCorrectionRequired(vendor, sectionKey, reason) {
       'Please log in to the Jaladhaara Expert App and review the feedback provided by our verification team.',
       `Correction Required: ${section.name}`,
       `Reason: ${reason}`,
-      'Please update the required information and resubmit your profile for verification.'
+      `How to re-upload: log in, open ${section.name}, remove the old file and upload a clear, correct one. Then go to KYC & Bank Details and tap "Submit for Verification".`,
+      'Your profile will be reviewed again only after you submit it.'
     ],
     ctaText: `Update ${section.name}`,
     ctaPath: stepPath(section.key)

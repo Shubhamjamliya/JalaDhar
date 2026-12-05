@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useVendorAuth } from '../contexts/VendorAuthContext';
 
 /**
@@ -7,6 +7,7 @@ import { useVendorAuth } from '../contexts/VendorAuthContext';
  */
 export default function VendorProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useVendorAuth();
+  const location = useLocation();
 
   if (loading) {
     // Show loading spinner while checking auth
@@ -22,7 +23,8 @@ export default function VendorProtectedRoute({ children }) {
 
   if (!isAuthenticated) {
     // Redirect to login if not authenticated
-    return <Navigate to="/vendorlogin" replace />;
+    const target = location.pathname + location.search;
+    return <Navigate to={`/vendorlogin?redirect=${encodeURIComponent(target)}`} replace />;
   }
 
   return children;

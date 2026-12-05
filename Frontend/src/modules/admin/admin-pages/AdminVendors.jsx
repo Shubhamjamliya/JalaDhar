@@ -210,7 +210,7 @@ export default function AdminVendors() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[
                     { label: "Partner Base", value: pagination.totalVendors || 0, icon: IoBusinessOutline, color: "blue" },
-                    { label: "In Review", value: vendors.filter(v => !v.isApproved && !v.rejectionReason && v.verificationStatus !== 'INCOMPLETE').length, icon: IoTimeOutline, color: "orange" },
+                    { label: "In Review", value: vendors.filter(v => !v.isApproved && !v.rejectionReason && !['INCOMPLETE', 'MORE_DOCS_NEEDED'].includes(v.verificationStatus)).length, icon: IoTimeOutline, color: "orange" },
                     { label: "Approved", value: vendors.filter(v => v.isApproved).length, icon: IoCheckmarkCircleOutline, color: "green" },
                     { label: "Status Range", value: "Verified", icon: IoCheckmarkOutline, color: "purple" },
                 ].map((stat, i) => (
@@ -369,7 +369,7 @@ export default function AdminVendors() {
                                             <IoNotificationsOutline className="text-sm" />
                                             <span>Remind</span>
                                         </button>
-                                    ) : (!vendor.isApproved && !vendor.rejectionReason && vendor.verificationStatus !== 'VERIFIED_PENDING_AGREEMENT' && (
+                                    ) : (!vendor.isApproved && !vendor.rejectionReason && !['VERIFIED_PENDING_AGREEMENT', 'MORE_DOCS_NEEDED'].includes(vendor.verificationStatus) && (
                                         <button
                                             onClick={() => { setSelectedVendorId(vendor._id); setShowApproveConfirm(true); }}
                                             className="w-10 h-10 bg-green-600 text-white rounded-xl shadow-lg shadow-green-600/20 hover:bg-green-700 transition-all flex items-center justify-center"

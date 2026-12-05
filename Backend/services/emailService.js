@@ -1,4 +1,6 @@
 const nodemailer = require('nodemailer');
+const MailComposer = require('nodemailer/lib/mail-composer');
+const { ImapFlow } = require('imapflow');
 const path = require('path');
 const fs = require('fs');
 
@@ -19,11 +21,46 @@ const createTransporter = (useExperts = false) => {
   });
 };
 
+// SMTP does not save to Sent, so we upload a copy over IMAP.
+// Gmail saves its own copy, so it is skipped.
+const getImapHost = () => {
+  const smtpHost = process.env.EMAIL_HOST || 'smtp.gmail.com';
+  if (smtpHost.includes('gmail')) return null;
+  return process.env.EMAIL_IMAP_HOST || smtpHost.replace(/^smtp\./, 'imap.');
+};
+
+const appendToSent = async (mailOptions, auth) => {
+  const host = getImapHost();
+  if (!host) return;
+
+  const raw = await new MailComposer(mailOptions).compile().build();
+  const client = new ImapFlow({ host, port: 993, secure: true, auth, logger: false, socketTimeout: 30000 });
+  client.on('error', (error) => console.warn('⚠️ IMAP connection error:', error.message));
+
+  try {
+    await client.connect();
+    const folders = await client.list();
+    const sent = folders.find((folder) => folder.specialUse === '\\Sent');
+    await client.append(sent ? sent.path : 'Sent', raw, ['\\Seen']);
+    await client.logout();
+  } finally {
+    client.close();
+  }
+};
+
+// One upload at a time, so bulk sends do not open many IMAP connections
+let sentQueue = Promise.resolve();
+const saveToSent = (mailOptions, auth) => {
+  sentQueue = sentQueue
+    .then(() => appendToSent(mailOptions, auth))
+    .catch((error) => console.warn('⚠️ Could not save copy to Sent:', error.message));
+};
+
 /**
  * Send email
- * @param {Object} options - { to, subject, html, text, attachments, replyTo }
+ * @param {Object} options - { to, subject, html, text, attachments, replyTo, keepCopy }
  */
-const sendEmail = async ({ to, subject, html, text, attachments = [], replyTo = SUPPORT_REPLY_TO, sender }) => {
+const sendEmail = async ({ to, subject, html, text, attachments = [], replyTo = SUPPORT_REPLY_TO, sender, keepCopy = true }) => {
   try {
     // Expert onboarding mail uses its own mailbox; falls back to the default login if not configured
     const useExperts = sender === 'experts' && Boolean(process.env.EXPERTS_EMAIL_USER && process.env.EXPERTS_EMAIL_PASS);
@@ -80,6 +117,8 @@ const sendEmail = async ({ to, subject, html, text, attachments = [], replyTo = 
 
     const info = await transporter.sendMail(mailOptions);
     console.log('✅ Email sent successfully:', info.messageId);
+    // Not awaited: a slow or failed upload must not affect the send
+    if (keepCopy) saveToSent({ ...mailOptions, messageId: info.messageId }, transporter.options.auth);
     return { success: true, messageId: info.messageId };
   } catch (error) {
     console.error('❌ Email sending error:', {
@@ -274,7 +313,8 @@ If you didn't request this, please ignore this email.
 © ${new Date().getFullYear()} Jaladhaara. All rights reserved.
   `;
 
-  return await sendEmail({ to: email, subject, html, text });
+  // No mailbox copy: OTP codes must not pile up in a shared inbox
+  return await sendEmail({ to: email, subject, html, text, keepCopy: false });
 };
 
 /**
@@ -835,7 +875,7 @@ const resolveNotificationActionHref = (actionUrl, frontendUrl) => {
   if (!trimmed) return null;
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   if (trimmed.startsWith('/')) {
-    const base = (frontendUrl || process.env.FRONTEND_URL || 'https://jaladhaaraapp.com').replace(/\/+$/, '');
+    const base = (frontendUrl || process.env.FRONTEND_URL || 'https://jaladhaaraapp.in').replace(/\/+$/, '');
     return `${base}${trimmed}`;
   }
   return null;

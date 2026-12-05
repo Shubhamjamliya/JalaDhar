@@ -1,12 +1,10 @@
 import { useState } from "react";
 import CustomDropdown from "../../shared/components/CustomDropdown";
+import { CORRECTION_SECTIONS } from "../../../utils/correctionSections";
 
-const SECTION_OPTIONS = [
-    { value: "basic", label: "Basic Information" },
-    { value: "qualification", label: "Qualification" },
-    { value: "training", label: "Instrumentation" },
-    { value: "address", label: "Survey Areas & Availability Timings" },
-    { value: "kyc", label: "KYC & Bank Details" }
+const QUICK_REASONS = [
+    { label: "Low quality", text: "The uploaded image is blurry or not readable. Please re-upload a clear photo or scan." },
+    { label: "Incorrect file", text: "The uploaded file is not the correct document. Please re-upload the right one." }
 ];
 
 export default function CorrectionRequestModal({ isOpen, onClose, onSubmit }) {
@@ -33,10 +31,17 @@ export default function CorrectionRequestModal({ isOpen, onClose, onSubmit }) {
                 <h3 className="text-lg font-bold text-gray-900">Request Correction</h3>
                 <div>
                     <label className="block text-xs font-bold text-gray-600 mb-1">Section</label>
-                    <CustomDropdown options={SECTION_OPTIONS} value={section} onChange={setSection} />
+                    <CustomDropdown options={CORRECTION_SECTIONS} value={section} onChange={setSection} />
                 </div>
                 <div>
                     <label className="block text-xs font-bold text-gray-600 mb-1">Reason (the expert will see this)</label>
+                    <div className="flex flex-wrap gap-2 mb-2">
+                        {QUICK_REASONS.map((quick) => (
+                            <button key={quick.label} type="button" onClick={() => setReason(quick.text)} className="px-3 py-1 rounded-full border border-amber-200 bg-amber-50 text-xs font-semibold text-amber-800 cursor-pointer">
+                                {quick.label}
+                            </button>
+                        ))}
+                    </div>
                     <textarea
                         rows={4}
                         maxLength={500}

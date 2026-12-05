@@ -1,3 +1,4 @@
+import { getCorrectionSectionLabel } from "../../../utils/correctionSections";
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import {
@@ -487,7 +488,8 @@ export default function VendorDashboard() {
                 if (effectiveStatus === 'INCOMPLETE' || effectiveStatus === 'MORE_DOCS_NEEDED') {
                     const pct = completion?.percentage ?? 0;
                     const steps = completion?.steps || {};
-                    const nextStep = effectiveStatus === 'MORE_DOCS_NEEDED' ? 'kyc' : (completion?.nextStep && completion.nextStep !== 'submit' ? completion.nextStep : 'basic');
+                    const correction = vendorProfileData?.correctionRequest || vendor?.correctionRequest;
+                    const nextStep = effectiveStatus === 'MORE_DOCS_NEEDED' ? (correction?.section || 'kyc') : (completion?.nextStep && completion.nextStep !== 'submit' ? completion.nextStep : 'basic');
                     const checklist = [
                         { id: 'basic', label: 'Basic Info', done: Boolean(steps.basic) },
                         { id: 'qualification', label: 'Qualification', done: Boolean(steps.qualification) },
@@ -505,12 +507,12 @@ export default function VendorDashboard() {
                                     </div>
                                     <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
                                         {effectiveStatus === 'MORE_DOCS_NEEDED'
-                                            ? 'Update your KYC documents to get verified'
+                                            ? `Correction required: ${getCorrectionSectionLabel(correction?.section)}`
                                             : 'Complete your profile to start getting survey bookings'}
                                     </h3>
                                     <p className="text-xs text-slate-600 mt-0.5">
-                                        {effectiveStatus === 'MORE_DOCS_NEEDED' && (vendorProfileData?.rejectionReason || vendor?.rejectionReason)
-                                            ? `Admin Note: ${vendorProfileData?.rejectionReason || vendor?.rejectionReason}`
+                                        {effectiveStatus === 'MORE_DOCS_NEEDED' && correction?.reason
+                                            ? `Admin Note: ${correction.reason}`
                                             : 'One step at a time. Tap Save & Next to keep your progress.'}
                                     </p>
                                 </div>
@@ -519,7 +521,7 @@ export default function VendorDashboard() {
                                     onClick={() => navigate(`/vendor/complete-profile?step=${nextStep}`)}
                                     className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0A84FF] to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white text-xs sm:text-sm font-extrabold shadow-sm transition-all active:scale-95 cursor-pointer shrink-0"
                                 >
-                                    {completion?.canSubmitForReview ? 'Review & Submit Application' : 'Complete Profile →'}
+                                    {effectiveStatus === 'MORE_DOCS_NEEDED' ? 'Fix & Resubmit →' : completion?.canSubmitForReview ? 'Review & Submit Application' : 'Complete Profile →'}
                                 </button>
                             </div>
 

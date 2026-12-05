@@ -1,3 +1,4 @@
+import { getCorrectionSectionLabel } from "../../../utils/correctionSections";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -884,6 +885,14 @@ export default function VendorCompleteProfile() {
                         </span>
                     </div>
                 </div>
+
+                {vendorData?.verificationStatus === "MORE_DOCS_NEEDED" && vendorData?.correctionRequest && (
+                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                        <p className="font-extrabold">Correction required: {getCorrectionSectionLabel(vendorData.correctionRequest.section)}</p>
+                        <p className="mt-0.5">{vendorData.correctionRequest.reason}</p>
+                        <p className="mt-1.5">Remove the old file, upload a new one, then open KYC &amp; Bank Details and tap "Submit for Verification".</p>
+                    </div>
+                )}
 
                 <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden mt-3">
                     <div

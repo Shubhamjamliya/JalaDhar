@@ -26,6 +26,7 @@ import { getExpertLiveStatus, formatWorkingDays, formatWorkingHours } from "../.
 import ConfirmModal from "../../shared/components/ConfirmModal";
 import InputModal from "../../shared/components/InputModal";
 import CorrectionRequestModal from "../admin-component/CorrectionRequestModal";
+import { getCorrectionSectionLabel } from "../../../utils/correctionSections";
 import CustomDropdown from "../../shared/components/CustomDropdown";
 
 
@@ -340,6 +341,10 @@ export default function AdminVendorDetails() {
                                         ? "Profile Incomplete"
                                         : vendor.verificationStatus === 'VERIFIED_PENDING_AGREEMENT'
                                         ? "Awaiting Expert Agreement"
+                                        : vendor.verificationStatus === 'MORE_DOCS_NEEDED'
+                                        ? "Correction Requested"
+                                        : vendor.verificationStatus === 'REJECTED'
+                                        ? "Rejected"
                                         : "Pending Approval"}
                                 </span>
                                 <span
@@ -1222,7 +1227,15 @@ export default function AdminVendorDetails() {
                 )}
 
                 {/* Rejection Info */}
-                {vendor.rejectionReason && (
+                {vendor.verificationStatus === 'MORE_DOCS_NEEDED' && vendor.correctionRequest && (
+                    <div className="mt-6 bg-amber-50 border border-amber-200 rounded-[12px] p-6">
+                        <h3 className="text-lg font-bold text-amber-800 mb-2">Correction Requested: {getCorrectionSectionLabel(vendor.correctionRequest.section)}</h3>
+                        <p className="text-sm text-amber-800">{vendor.correctionRequest.reason}</p>
+                        <p className="text-xs text-amber-700 mt-2">Sent on {formatDate(vendor.correctionRequest.requestedAt)}. Waiting for the expert to resubmit.</p>
+                    </div>
+                )}
+
+                {vendor.verificationStatus === 'REJECTED' && vendor.rejectionReason && (
                     <div className="mt-6 bg-red-50 border border-red-200 rounded-[12px] p-6">
                         <h3 className="text-lg font-bold text-red-800 mb-2">Rejection Reason</h3>
                         <p className="text-sm text-red-700">{vendor.rejectionReason}</p>

@@ -318,6 +318,7 @@ const approveVendor = async (req, res) => {
     vendor.approvedBy = adminId;
     vendor.approvedAt = new Date();
     vendor.rejectionReason = null;
+    vendor.correctionRequest = null;
     await vendor.save();
 
     // Decrement assigned admin's active KYC workload
@@ -455,6 +456,7 @@ const rejectVendor = async (req, res) => {
     vendor.isApproved = false;
     vendor.verificationStatus = 'REJECTED';
     vendor.rejectionReason = rejectionReason.trim();
+    vendor.correctionRequest = null;
     vendor.approvedBy = null;
     vendor.approvedAt = null;
     await vendor.save();
@@ -855,7 +857,7 @@ const requestVendorCorrection = async (req, res) => {
     }
 
     vendor.verificationStatus = 'MORE_DOCS_NEEDED';
-    vendor.rejectionReason = `${section.name}: ${reason}`;
+    vendor.rejectionReason = null;
     vendor.correctionRequest = { section: section.key, reason, requestedAt: new Date() };
     await vendor.save();
 

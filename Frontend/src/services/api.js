@@ -190,7 +190,7 @@ const purgeSessionAndRedirect = (role) => {
     localStorage.removeItem('vendor');
     localStorage.removeItem('lastActiveRoute');
     if (pathname.startsWith('/vendor') && pathname !== '/vendorlogin' && pathname !== '/vendorsignup') {
-      window.location.href = '/vendorlogin';
+      window.location.href = `/vendorlogin?redirect=${encodeURIComponent(pathname + window.location.search)}`;
     }
   } else if (role === 'user') {
     localStorage.removeItem('accessToken');

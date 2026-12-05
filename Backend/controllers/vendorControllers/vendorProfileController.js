@@ -1027,10 +1027,6 @@ const uploadKycDocument = async (req, res) => {
       vendor.profilePicture = newDoc.url;
       vendorChanged = true;
     }
-    if (vendor.verificationStatus === 'MORE_DOCS_NEEDED') {
-      vendor.verificationStatus = 'APPLICATION_SUBMITTED';
-      vendorChanged = true;
-    }
     if (vendorChanged) {
       await vendor.save();
     }
@@ -1039,7 +1035,9 @@ const uploadKycDocument = async (req, res) => {
 
     res.json({
       success: true,
-      message: 'Document uploaded successfully and submitted for verification',
+      message: vendor.verificationStatus === 'MORE_DOCS_NEEDED'
+        ? 'Document uploaded. Submit for verification once your corrections are complete'
+        : 'Document uploaded successfully',
       data: { document: newDoc, profileCompletion }
     });
   } catch (error) {
@@ -1145,6 +1143,8 @@ const submitApplication = async (req, res) => {
       !vendor.verificationStatus
     ) {
       vendor.verificationStatus = VENDOR_VERIFICATION_STATUS.APPLICATION_SUBMITTED;
+      vendor.correctionRequest = null;
+      vendor.rejectionReason = null;
     }
     vendor.onboardingCompletedAt = vendor.onboardingCompletedAt || new Date();
 

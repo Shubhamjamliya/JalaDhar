@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
     IoCallOutline,
     IoShieldCheckmarkOutline,
@@ -24,6 +24,10 @@ const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 export default function VendorLogin() {
     const navigate = useNavigate();
     const { loginWithOTP, isAuthenticated } = useVendorAuth();
+    const [searchParams] = useSearchParams();
+    // Only paths inside the expert area, so a crafted link cannot send the user elsewhere
+    const redirect = searchParams.get("redirect");
+    const afterLoginPath = redirect?.startsWith("/vendor/") ? redirect : "/vendor/dashboard";
     const toast = useToast();
 
     // OTP sub-steps: 'phone' | 'otp' | 'basics'
@@ -50,9 +54,9 @@ export default function VendorLogin() {
     useEffect(() => {
         window.scrollTo(0, 0);
         if (isAuthenticated) {
-            navigate("/vendor/dashboard", { replace: true });
+            navigate(afterLoginPath, { replace: true });
         }
-    }, [isAuthenticated, navigate]);
+    }, [isAuthenticated, navigate, afterLoginPath]);
 
     useEffect(() => {
         if (cooldown <= 0) return;
@@ -132,7 +136,7 @@ export default function VendorLogin() {
 
             if (result.success) {
                 toast.showSuccess("Login successful! Redirecting...");
-                setTimeout(() => navigate("/vendor/dashboard", { replace: true }), 300);
+                setTimeout(() => navigate(afterLoginPath, { replace: true }), 300);
             } else {
                 toast.showError(result.message || "Invalid OTP");
             }
@@ -276,7 +280,7 @@ export default function VendorLogin() {
 
             if (result.success) {
                 toast.showSuccess("Welcome to Jaladhaara! Complete your profile from the dashboard.");
-                setTimeout(() => navigate("/vendor/dashboard", { replace: true }), 300);
+                setTimeout(() => navigate(afterLoginPath, { replace: true }), 300);
             } else {
                 toast.showError(result.message || "Could not create account");
             }

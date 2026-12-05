@@ -2852,7 +2852,7 @@ export default function VendorProfile() {
                                                 ? await uploadProfilePicture(file)
                                                 : await uploadVendorDocument(docType, file, file.name, replaceDocId);
                                             if (res.success) {
-                                                toast.showSuccess(docType === "PROFILE_PICTURE" ? "Passport photo / selfie updated!" : "Document uploaded and submitted for verification");
+                                                toast.showSuccess(docType === "PROFILE_PICTURE" ? "Passport photo / selfie updated!" : (vendor?.verificationStatus === "MORE_DOCS_NEEDED" ? "Document uploaded. Tap Fix & Resubmit to send it for review" : "Document uploaded"));
                                                 await loadProfile();
                                             }
                                         } catch (err) {
@@ -3150,6 +3150,8 @@ export default function VendorProfile() {
                                         ? 'Verified Partner'
                                         : vendor?.verificationStatus === 'INCOMPLETE'
                                         ? 'Profile Incomplete'
+                                        : vendor?.verificationStatus === 'MORE_DOCS_NEEDED'
+                                        ? 'Correction Required'
                                         : 'Verification Pending'}
                                 </p>
                                 <p className="text-xs text-gray-500">
@@ -3157,10 +3159,21 @@ export default function VendorProfile() {
                                         ? 'You have full access to all features'
                                         : vendor?.verificationStatus === 'INCOMPLETE'
                                         ? 'Complete your onboarding steps to submit for verification'
+                                        : vendor?.verificationStatus === 'MORE_DOCS_NEEDED'
+                                        ? vendor?.correctionRequest?.reason || 'Update your details and resubmit'
                                         : 'Your account is under review'}
                                 </p>
                             </div>
                         </div>
+                        {vendor?.verificationStatus === 'MORE_DOCS_NEEDED' && (
+                            <button
+                                type="button"
+                                onClick={() => navigate(`/vendor/complete-profile?step=${vendor?.correctionRequest?.section || 'kyc'}`)}
+                                className="mt-4 w-full py-2.5 rounded-xl bg-amber-500 text-white text-xs font-extrabold hover:bg-amber-600 transition-colors cursor-pointer"
+                            >
+                                Fix &amp; Resubmit →
+                            </button>
+                        )}
                         {vendor?.verificationStatus === 'INCOMPLETE' && (
                             <button
                                 type="button"
