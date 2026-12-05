@@ -59,6 +59,7 @@ async function sendOnce(vendor, key, mail) {
   if (!vendor?.email || !(await claim(vendor._id, key))) return;
   const result = await sendExpertEmail({ email: vendor.email, name: vendor.name, ...mail });
   if (!result?.success) await release(vendor._id, key);
+  return result;
 }
 
 // Triggers run after the user's request, so a mail failure must never break it
@@ -74,9 +75,12 @@ const findVendor = (vendorId) => Vendor.findById(vendorId)
   .select('name email expertId verificationStatus assignedTo onboardingEmails')
   .lean();
 
+// A dropped mail connection must not lose the welcome email
+const WELCOME_RETRY_DELAYS = [60 * 1000, 5 * 60 * 1000, 15 * 60 * 1000];
+
 // Email 1
-const onSignup = safely('welcome', async (vendorId) => {
-  await sendOnce(await findVendor(vendorId), 'welcome', {
+const onSignup = safely('welcome', async (vendorId, attempt = 0) => {
+  const result = await sendOnce(await findVendor(vendorId), 'welcome', {
     subject: 'Welcome to Jaladhaara',
     paragraphs: [
       'Welcome to Jaladhaara!',
@@ -87,6 +91,10 @@ const onSignup = safely('welcome', async (vendorId) => {
     ctaText: SECTIONS[0].cta,
     ctaPath: stepPath('basic')
   });
+
+  if (result && !result.success && attempt < WELCOME_RETRY_DELAYS.length) {
+    setTimeout(() => onSignup(vendorId, attempt + 1), WELCOME_RETRY_DELAYS[attempt]).unref();
+  }
 });
 
 // Emails 2-5 (new signups only)
