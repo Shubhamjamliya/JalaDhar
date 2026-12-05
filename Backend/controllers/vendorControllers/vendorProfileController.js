@@ -1147,6 +1147,20 @@ const submitApplication = async (req, res) => {
       vendor.verificationStatus = VENDOR_VERIFICATION_STATUS.APPLICATION_SUBMITTED;
     }
     vendor.onboardingCompletedAt = vendor.onboardingCompletedAt || new Date();
+
+    // Assign a verification admin; a resubmission keeps the one already assigned
+    if (vendor.verificationStatus === VENDOR_VERIFICATION_STATUS.APPLICATION_SUBMITTED && !vendor.assignedTo) {
+      const { autoAssignRequest } = require('../../services/workloadDistributionService');
+      const assignment = await autoAssignRequest({
+        department: 'VERIFICATION',
+        statusAtAssignment: 'APPLICATION_SUBMITTED',
+        notes: 'Auto-assigned on application submission'
+      });
+      if (assignment.assignedTo) {
+        vendor.assignedTo = assignment.assignedTo;
+        vendor.assignmentHistory.push(assignment.auditRecord);
+      }
+    }
     await vendor.save();
 
     // Ensure at least one Service record exists for booking matching once approved

@@ -56,10 +56,10 @@ const findBestAvailableAdmin = async (department) => {
     if (allowedRoles.length === 0) return null;
 
     // Find all active, on-duty admins for this department role
-    const candidates = await Admin.find({
+    const findLeastLoaded = (roles) => Admin.find({
       isActive: true,
       isAvailableForAssignment: true,
-      role: { $in: allowedRoles }
+      role: { $in: roles }
     })
       .sort({
         activeTicketsCount: 1, // 1. Least active load first
@@ -67,6 +67,12 @@ const findBestAvailableAdmin = async (department) => {
         createdAt: 1           // 3. Seniority fallback
       })
       .limit(1);
+
+    let candidates = await findLeastLoaded(allowedRoles);
+    // Expert applications must not stay unassigned when no verification admin exists
+    if (department === 'VERIFICATION' && !candidates?.length) {
+      candidates = await findLeastLoaded([ROLES.SUPER_ADMIN]);
+    }
 
     if (candidates && candidates.length > 0) {
       return candidates[0];
