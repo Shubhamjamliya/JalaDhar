@@ -40,6 +40,7 @@ import {
     normalizeWorkingDays,
     normalizeWorkingHours
 } from "../../../utils/availabilityUtils";
+import ImageCropModal from "../../shared/components/ImageCropModal";
 import PlaceAutocompleteInput from "../../../components/PlaceAutocompleteInput";
 import { getStatesList, getDistrictsList } from "../../../utils/indianStatesDistricts";
 
@@ -187,6 +188,22 @@ export default function VendorCompleteProfile() {
     const [saving, setSaving] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [uploadingKey, setUploadingKey] = useState("");
+    const [cropRequest, setCropRequest] = useState(null);
+
+    // Offer cropping for each picked image; PDFs pass through. Cancelled pictures are left out.
+    const cropImages = async (files) => {
+        const result = [];
+        for (const file of files) {
+            if (!file.type.startsWith("image/")) {
+                result.push(file);
+                continue;
+            }
+            const cropped = await new Promise((resolve) => setCropRequest({ file, resolve }));
+            setCropRequest(null);
+            if (cropped) result.push(cropped);
+        }
+        return result;
+    };
 
     const [vendorData, setVendorData] = useState(null);
     const [completion, setCompletion] = useState(null);
@@ -420,6 +437,8 @@ export default function VendorCompleteProfile() {
             toast.showError("Please choose an image file (JPG or PNG).");
             return;
         }
+        [file] = await cropImages([file]);
+        if (!file) return;
         if (file.size > 10 * 1024 * 1024) {
             toast.showError("Photo must be 10 MB or smaller.");
             return;
@@ -449,7 +468,7 @@ export default function VendorCompleteProfile() {
     };
 
     const handleUploadDocs = async (documentType, files, customName = "") => {
-        const list = Array.isArray(files) ? files : [files];
+        const list = await cropImages(Array.isArray(files) ? files : [files]);
         if (list.length === 0) return;
         for (const file of list) {
             const isImageOrPdf = file.type.startsWith("image/") || file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
@@ -516,10 +535,12 @@ export default function VendorCompleteProfile() {
 
     const handleUploadSurveyPhotos = async (files) => {
         if (!files || files.length === 0) return;
+        const photos = await cropImages(Array.from(files));
+        if (photos.length === 0) return;
         setUploadingKey("SURVEY_PHOTOS");
         const loadingToast = toast.showLoading("Uploading survey photos...");
         try {
-            const res = await uploadGalleryImages(Array.from(files));
+            const res = await uploadGalleryImages(photos);
             toast.dismissToast(loadingToast);
             if (res.success) {
                 toast.showSuccess(res.message || "Photos uploaded!");
@@ -1781,6 +1802,7 @@ export default function VendorCompleteProfile() {
                     </div>
                 )}
             </div>
+            {cropRequest && <ImageCropModal file={cropRequest.file} onDone={cropRequest.resolve} />}
         </PageContainer>
     );
 }
