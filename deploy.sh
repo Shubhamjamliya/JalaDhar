@@ -44,7 +44,9 @@ if git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
   log_info "Current branch: $CURRENT_BRANCH"
   git fetch origin "$CURRENT_BRANCH"
   SCRIPT_BEFORE="$(git rev-parse HEAD:deploy.sh)"
-  git pull origin "$CURRENT_BRANCH"
+  # The server only deploys, so make it match GitHub exactly. This also survives
+  # force pushes and lockfiles that npm install rewrote here.
+  git reset --hard "origin/$CURRENT_BRANCH"
   log_success "Git repository updated."
   # If the pull changed this script, restart so the new version does the whole deploy
   if [ "$SCRIPT_BEFORE" != "$(git rev-parse HEAD:deploy.sh)" ]; then
