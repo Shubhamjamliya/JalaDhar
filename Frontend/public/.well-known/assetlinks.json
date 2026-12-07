@@ -4,7 +4,10 @@
     "target": {
       "namespace": "android_app",
       "package_name": "com.jaladhaara.expert",
-      "sha256_cert_fingerprints": ["D7:7B:86:14:69:1E:10:02:D7:15:AB:7E:EC:95:96:AE:33:77:73:81:9B:A3:64:06:D6:57:F8:03:FC:40:B8:9A"]
+      "sha256_cert_fingerprints": [
+        "D7:7B:86:14:69:1E:10:02:D7:15:AB:7E:EC:95:96:AE:33:77:73:81:9B:A3:64:06:D6:57:F8:03:FC:40:B8:9A",
+        "16:99:A9:48:4A:76:3E:1A:5E:F7:84:47:29:32:F9:C5:3D:07:68:6D:E2:DA:4C:9B:53:0D:EB:A0:55:A5:DE:9E"
+      ]
     }
   },
   {
