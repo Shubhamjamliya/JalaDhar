@@ -21,7 +21,8 @@ export default function ExpertAgreementDocViewer({
     const [loading, setLoading] = useState(true);
     const [vendorData, setVendorData] = useState(null);
     const [agreementVersion, setAgreementVersion] = useState('v1.0');
-    const [logDetails, setLogDetails] = useState(null);
+    const [accepted, setAccepted] = useState(null);
+    const [agreementText, setAgreementText] = useState('');
 
     useEffect(() => {
         if (!isOpen) return;
@@ -31,7 +32,10 @@ export default function ExpertAgreementDocViewer({
                 setLoading(true);
                 const response = await api.get('/vendors/agreement/status');
                 if (response.data?.success && response.data?.data) {
-                    setAgreementVersion(response.data.data.activeVersion || 'v1.0');
+                    const { acceptedAgreement, activeVersion, agreementText } = response.data.data;
+                    setAccepted(acceptedAgreement);
+                    setAgreementVersion(acceptedAgreement?.version || activeVersion);
+                    setAgreementText(acceptedAgreement?.text || agreementText || '');
                 }
 
                 // Fetch Vendor Profile
@@ -143,7 +147,7 @@ export default function ExpertAgreementDocViewer({
                                 <div>
                                     <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">Date &amp; Time of Acceptance</span>
                                     <span className="font-medium text-slate-700">
-                                        {new Date(vendorData?.expertAgreementAcceptedAt || Date.now()).toLocaleString('en-IN')}
+                                        {accepted ? new Date(accepted.acceptedAt).toLocaleString('en-IN') : 'Not yet accepted'}
                                     </span>
                                 </div>
 
@@ -155,56 +159,11 @@ export default function ExpertAgreementDocViewer({
                                 </div>
                             </div>
 
-                            {/* 10 Clauses List */}
-                            <div className="space-y-3">
-                                <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                                    <IoDocumentTextOutline className="text-blue-600 text-base" />
-                                    <span>Agreement Clauses (10 Points)</span>
-                                </h4>
-
-                                <div className="space-y-2 text-xs leading-relaxed">
-                                    <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
-                                        <strong className="text-slate-900 block mb-0.5">1. Agreement Review:</strong>
-                                        I have read and understood this Agreement.
-                                    </div>
-                                    <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
-                                        <strong className="text-slate-900 block mb-0.5">2. Professional Standards:</strong>
-                                        I will provide groundwater survey services professionally, ethically, and in compliance with applicable laws.
-                                    </div>
-                                    <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
-                                        <strong className="text-slate-900 block mb-0.5">3. Sole Professional Responsibility:</strong>
-                                        I am solely responsible for my surveys, technical opinions, recommendations, reports, and professional conduct.
-                                    </div>
-                                    <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
-                                        <strong className="text-slate-900 block mb-0.5">4. Technology Platform Disclaimer:</strong>
-                                        I understand that Jaladhaara is only a technology platform connecting Customers with independent Experts and is not responsible for my professional services or survey outcomes.
-                                    </div>
-                                    <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
-                                        <strong className="text-slate-900 block mb-0.5">5. Privacy &amp; Confidentiality:</strong>
-                                        I will maintain the confidentiality of customer information and use it only for the booked service.
-                                    </div>
-                                    <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
-                                        <strong className="text-slate-900 block mb-0.5">6. No Off-Platform Solicitation:</strong>
-                                        I will not solicit customers outside the platform or accept unauthorized off-platform payments.
-                                    </div>
-                                    <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
-                                        <strong className="text-slate-900 block mb-0.5">7. Groundwater Availability Disclaimer:</strong>
-                                        I understand that groundwater occurrence depends on natural geological conditions, and I will not guarantee groundwater availability, borewell success, water yield, or water quality.
-                                    </div>
-                                    <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
-                                        <strong className="text-slate-900 block mb-0.5">8. Platform Policies Compliance:</strong>
-                                        I agree to comply with Jaladhaara's Terms &amp; Conditions, Privacy Policy, Booking &amp; Cancellation Policy, Refund Policy, and all other applicable platform policies.
-                                    </div>
-                                    <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
-                                        <strong className="text-slate-900 block mb-0.5">9. Account Suspension &amp; Termination:</strong>
-                                        I understand that Jaladhaara may suspend or terminate my account if I violate this Agreement or any platform policy.
-                                    </div>
-                                    <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
-                                        <strong className="text-slate-900 block mb-0.5">10. Governing Law &amp; Jurisdiction:</strong>
-                                        This Agreement shall be governed by the laws of India, and any dispute shall be subject to the exclusive jurisdiction of the competent courts at Hyderabad, Telangana.
-                                    </div>
-                                </div>
-                            </div>
+                            {/* Agreement text as accepted */}
+                            <div
+                                className="text-xs leading-relaxed [&_p]:mb-2 [&_h3]:font-black [&_h3]:text-slate-900 [&_h3]:mt-4 [&_h3]:mb-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:mb-1"
+                                dangerouslySetInnerHTML={{ __html: agreementText }}
+                            />
 
                             {/* Digital Consent Declaration Card */}
                             <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 text-xs text-emerald-950 space-y-1">

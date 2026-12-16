@@ -26,6 +26,11 @@ const expertAgreementLogSchema = new mongoose.Schema({
     required: true,
     default: 'v1.0'
   },
+  // Snapshot of what was accepted; empty on records from before v2.0
+  agreementText: {
+    type: String,
+    default: null
+  },
   acceptedAt: {
     type: Date,
     default: Date.now

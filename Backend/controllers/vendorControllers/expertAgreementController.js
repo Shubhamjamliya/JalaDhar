@@ -1,64 +1,59 @@
 const Settings = require('../../models/Settings');
 const Vendor = require('../../models/Vendor');
 const ExpertAgreementLog = require('../../models/ExpertAgreementLog');
-
-const DEFAULT_EXPERT_AGREEMENT = `<p><strong>Jaladhaara Expert Onboarding Agreement</strong></p>
-<p>By selecting "I Agree & Activate Account", I confirm that:</p>
-<ol>
-  <li><strong>Agreement Review:</strong> I have read and understood this Agreement.</li>
-  <li><strong>Professional Standards:</strong> I will provide groundwater survey services professionally, ethically, and in compliance with applicable laws.</li>
-  <li><strong>Sole Professional Responsibility:</strong> I am solely responsible for my surveys, technical opinions, recommendations, reports, and professional conduct.</li>
-  <li><strong>Technology Platform Disclaimer:</strong> I understand that Jaladhaara is only a technology platform connecting Customers with independent Experts and is not responsible for my professional services or survey outcomes.</li>
-  <li><strong>Privacy & Confidentiality:</strong> I will maintain the confidentiality of customer information and use it only for the booked service.</li>
-  <li><strong>No Off-Platform Solicitation:</strong> I will not solicit customers outside the platform or accept unauthorized off-platform payments.</li>
-  <li><strong>Groundwater Availability Disclaimer:</strong> I understand that groundwater occurrence depends on natural geological conditions, and I will not guarantee groundwater availability, borewell success, water yield, or water quality.</li>
-  <li><strong>Platform Policies Compliance:</strong> I agree to comply with Jaladhaara's Terms & Conditions, Privacy Policy, Booking & Cancellation Policy, Refund Policy, and all other applicable platform policies.</li>
-  <li><strong>Account Suspension & Termination:</strong> I understand that Jaladhaara may suspend or terminate my account if I violate this Agreement or any platform policy.</li>
-  <li><strong>Governing Law & Jurisdiction:</strong> This Agreement shall be governed by the laws of India, and any dispute shall be subject to the exclusive jurisdiction of the competent courts at Hyderabad, Telangana.</li>
-</ol>
-<p><strong>Declaration:</strong> I declare that all information and documents submitted by me are true and correct. I voluntarily accept this Agreement and agree to be bound by its terms.</p>`;
+const { CURRENT_VERSION, CURRENT_TEXT, LEGACY_VERSION, LEGACY_TEXT } = require('../../constants/expertAgreement');
 
 /**
- * Generate unique Expert ID e.g. EX-2026-1082
+ * Agreement currently in force. A version published by an admin takes priority
+ * over the one shipped with the code.
  */
-const generateUniqueExpertId = async () => {
-  const currentYear = new Date().getFullYear();
-  let unique = false;
-  let newExpertId = '';
-  
-  while (!unique) {
-    const randomNum = Math.floor(1000 + Math.random() * 9000);
-    newExpertId = `EX-${currentYear}-${randomNum}`;
-    const existing = await Vendor.findOne({ expertId: newExpertId });
-    if (!existing) {
-      unique = true;
-    }
+const getActiveAgreement = async () => {
+  const versionSetting = await Settings.findOne({ key: 'expert_onboarding_agreement_version' });
+  const textSetting = await Settings.findOne({ key: 'expert_onboarding_agreement' });
+  const published = versionSetting?.value;
+
+  if (published && published !== LEGACY_VERSION && published !== CURRENT_VERSION && textSetting?.value?.trim().length > 30) {
+    return { version: published, text: textSetting.value };
   }
-  return newExpertId;
+  return { version: CURRENT_VERSION, text: CURRENT_TEXT };
 };
+
+// Latest acceptance by this expert, with the text they agreed to
+const getAcceptedRecord = async (vendorId) => {
+  const log = await ExpertAgreementLog.findOne({ vendor: vendorId }).sort({ createdAt: -1 });
+  if (!log) return null;
+  return {
+    log,
+    version: log.agreementVersion,
+    text: log.agreementText || LEGACY_TEXT,
+    acceptedAt: log.acceptedAt
+  };
+};
+
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
  * Get Expert Agreement status for logged-in Vendor / Expert
  */
 const getExpertAgreementStatus = async (req, res) => {
   try {
-    const agreementSetting = await Settings.findOne({ key: 'expert_onboarding_agreement' });
-    const versionSetting = await Settings.findOne({ key: 'expert_onboarding_agreement_version' });
-
-    const activeVersion = versionSetting ? versionSetting.value : 'v1.0';
-    const agreementText = (agreementSetting && agreementSetting.value && agreementSetting.value.trim().length > 30)
-      ? agreementSetting.value
-      : DEFAULT_EXPERT_AGREEMENT;
+    const { version: activeVersion, text: agreementText } = await getActiveAgreement();
 
     let requiresAcceptance = false;
     let vendorStatus = 'APPLICATION_SUBMITTED';
     let expertId = null;
+    let acceptedAgreement = null;
 
     if (req.user) {
       const vendor = await Vendor.findById(req.user._id);
       if (vendor) {
         vendorStatus = vendor.verificationStatus || (vendor.isApproved ? 'ACTIVATED' : 'PENDING');
         expertId = vendor.expertId || null;
+        const record = await getAcceptedRecord(vendor._id);
+        if (record) {
+          const { log, ...accepted } = record;
+          acceptedAgreement = accepted;
+        }
 
         // Requires acceptance ONLY after Admin KYC approval (VERIFIED_PENDING_AGREEMENT / APPROVED) or if version changed for an active expert
         if (vendorStatus === 'VERIFIED_PENDING_AGREEMENT' || vendorStatus === 'ACTIVATED' || vendorStatus === 'APPROVED' || vendor.isApproved) {
@@ -74,7 +69,8 @@ const getExpertAgreementStatus = async (req, res) => {
         requiresAcceptance,
         verificationStatus: vendorStatus,
         expertId,
-        agreementText
+        agreementText,
+        acceptedAgreement
       }
     });
   } catch (error) {
@@ -117,8 +113,7 @@ const acceptExpertAgreement = async (req, res) => {
       });
     }
 
-    const versionSetting = await Settings.findOne({ key: 'expert_onboarding_agreement_version' });
-    const activeVersion = versionSetting ? versionSetting.value : 'v1.0';
+    const { version: activeVersion, text: agreementText } = await getActiveAgreement();
 
     // Extract client metadata
     const ipAddress = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip || 'Unknown';
@@ -132,6 +127,7 @@ const acceptExpertAgreement = async (req, res) => {
       expertId: vendor.expertId,
       mobileNumber: vendor.phone,
       agreementVersion: activeVersion,
+      agreementText,
       acceptedAt: new Date(),
       ipAddress: Array.isArray(ipAddress) ? ipAddress[0] : ipAddress.split(',')[0].trim(),
       deviceId,
@@ -192,7 +188,9 @@ const downloadExpertAgreementPdf = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Vendor/Expert account not found' });
     }
 
-    const logRecord = await ExpertAgreementLog.findOne({ vendor: vendor._id }).sort({ createdAt: -1 });
+    const record = await getAcceptedRecord(vendor._id);
+    const logRecord = record?.log;
+    const signed = record || await getActiveAgreement();
 
     const htmlContent = `
     <!DOCTYPE html>
@@ -216,19 +214,17 @@ const downloadExpertAgreementPdf = async (req, res) => {
         .detail-card { font-size: 12px; word-break: break-word; }
         .detail-card strong { display: block; color: #64748b; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px; }
         .detail-card span { color: #0f172a; font-weight: 700; }
-        .section-title { font-size: 14px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
-        ol { padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
-        li { background: #f8fafc; border: 1px solid #f1f5f9; border-radius: 12px; padding: 12px 14px; font-size: 12px; color: #334155; }
-        li strong { color: #0f172a; }
-        .declaration-box { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 14px; padding: 16px; margin-top: 20px; font-size: 12px; color: #065f46; }
-        .declaration-box strong { color: #047857; display: block; margin-bottom: 4px; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; }
+        .agreement-body { font-size: 12px; color: #334155; }
+        .agreement-body p { margin-bottom: 8px; }
+        .agreement-body h3 { font-size: 13px; color: #0f172a; margin: 18px 0 8px; }
+        .agreement-body ol { padding-left: 18px; margin-bottom: 8px; }
         .footer { margin-top: 32px; border-top: 1px solid #e2e8f0; padding-top: 16px; text-align: center; font-size: 10px; color: #94a3b8; font-weight: 600; }
 
         @media print {
           body { background: #fff; padding: 0; }
           .container { border: none; box-shadow: none; padding: 0; max-width: 100%; }
           .top-bar { display: none; }
-          li { background: #fff; border: 1px solid #e2e8f0; page-break-inside: avoid; }
+          .agreement-body h3 { page-break-after: avoid; }
         }
       </style>
     </head>
@@ -245,31 +241,16 @@ const downloadExpertAgreementPdf = async (req, res) => {
         </div>
 
         <div class="details-grid">
-          <div class="detail-card"><strong>Expert Name</strong><span>${vendor.name}</span></div>
-          <div class="detail-card"><strong>Registered Mobile</strong><span>${vendor.phone}</span></div>
-          <div class="detail-card"><strong>Email Address</strong><span>${vendor.email}</span></div>
-          <div class="detail-card"><strong>Agreement Version</strong><span>${logRecord ? logRecord.agreementVersion : 'v1.0'}</span></div>
-          <div class="detail-card"><strong>Acceptance Date & Time</strong><span>${new Date(vendor.expertAgreementAcceptedAt || Date.now()).toLocaleString('en-IN')}</span></div>
-          <div class="detail-card"><strong>IP Address</strong><span>${logRecord ? logRecord.ipAddress : 'Recorded'}</span></div>
+          <div class="detail-card"><strong>Expert Name</strong><span>${escapeHtml(vendor.name)}</span></div>
+          <div class="detail-card"><strong>Registered Mobile</strong><span>${escapeHtml(vendor.phone)}</span></div>
+          <div class="detail-card"><strong>Email Address</strong><span>${escapeHtml(vendor.email)}</span></div>
+          <div class="detail-card"><strong>Agreement Version</strong><span>${escapeHtml(signed.version)}</span></div>
+          <div class="detail-card"><strong>Acceptance Date & Time</strong><span>${record ? new Date(record.acceptedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'Not yet accepted'}</span></div>
+          <div class="detail-card"><strong>IP Address</strong><span>${escapeHtml(logRecord ? logRecord.ipAddress : 'Not yet accepted')}</span></div>
         </div>
 
-        <div class="section-title">📜 Agreement Clauses (10 Points)</div>
-        <ol>
-          <li><strong>1. Agreement Review:</strong> I have read and understood this Agreement.</li>
-          <li><strong>2. Professional Standards:</strong> I will provide groundwater survey services professionally, ethically, and in compliance with applicable laws.</li>
-          <li><strong>3. Sole Professional Responsibility:</strong> I am solely responsible for my surveys, technical opinions, recommendations, reports, and professional conduct.</li>
-          <li><strong>4. Technology Platform Disclaimer:</strong> I understand that Jaladhaara is only a technology platform connecting Customers with independent Experts and is not responsible for my professional services or survey outcomes.</li>
-          <li><strong>5. Privacy & Confidentiality:</strong> I will maintain the confidentiality of customer information and use it only for the booked service.</li>
-          <li><strong>6. No Off-Platform Solicitation:</strong> I will not solicit customers outside the platform or accept unauthorized off-platform payments.</li>
-          <li><strong>7. Groundwater Availability Disclaimer:</strong> I understand that groundwater occurrence depends on natural geological conditions, and I will not guarantee groundwater availability, borewell success, water yield, or water quality.</li>
-          <li><strong>8. Platform Policies Compliance:</strong> I agree to comply with Jaladhaara's Terms & Conditions, Privacy Policy, Booking & Cancellation Policy, Refund Policy, and all other applicable platform policies.</li>
-          <li><strong>9. Account Suspension & Termination:</strong> I understand that Jaladhaara may suspend or terminate my account if I violate this Agreement or any platform policy.</li>
-          <li><strong>10. Governing Law & Jurisdiction:</strong> This Agreement shall be governed by the laws of India, and any dispute shall be subject to the exclusive jurisdiction of the competent courts at Hyderabad, Telangana.</li>
-        </ol>
-
-        <div class="declaration-box">
-          <strong>Digital Consent Declaration:</strong>
-          I declare that all information and documents submitted by me are true and correct. I voluntarily accept this Agreement and agree to be bound by its terms. (Digitally Accepted via Click-wrap Consent)
+        <div class="agreement-body">
+          ${signed.text}
         </div>
 
         <div class="footer">
@@ -316,6 +297,7 @@ const getAdminExpertAgreementLogs = async (req, res) => {
 
     const total = await ExpertAgreementLog.countDocuments(query);
     const logs = await ExpertAgreementLog.find(query)
+      .select('-agreementText')
       .populate('vendor', 'email verificationStatus isApproved')
       .sort({ acceptedAt: -1 })
       .skip((page - 1) * limit)
@@ -347,6 +329,19 @@ const getAdminExpertAgreementLogs = async (req, res) => {
 };
 
 /**
+ * Admin: Get the agreement currently in force, for editing
+ */
+const getAdminCurrentExpertAgreement = async (req, res) => {
+  try {
+    const { version, text } = await getActiveAgreement();
+    return res.status(200).json({ success: true, data: { activeVersion: version, agreementText: text } });
+  } catch (error) {
+    console.error('Error fetching current expert agreement:', error);
+    return res.status(500).json({ success: false, message: 'Failed to fetch expert agreement' });
+  }
+};
+
+/**
  * Admin: Update Expert Onboarding Agreement text & bump version
  */
 const updateAdminExpertAgreement = async (req, res) => {
@@ -360,9 +355,19 @@ const updateAdminExpertAgreement = async (req, res) => {
       });
     }
 
+    // A reused version would be ignored or would not prompt experts to accept again
+    const { version: activeVersion } = await getActiveAgreement();
+    const usedVersions = [LEGACY_VERSION, CURRENT_VERSION, activeVersion, ...await ExpertAgreementLog.distinct('agreementVersion')];
+    if (usedVersions.includes(newVersion)) {
+      return res.status(400).json({
+        success: false,
+        message: `Version ${newVersion} has already been used. Enter a new version number.`
+      });
+    }
+
     await Settings.findOneAndUpdate(
       { key: 'expert_onboarding_agreement' },
-      { value: agreementText, label: 'Jaladhaara Expert Onboarding Agreement (10 Clauses)', category: 'policy' },
+      { value: agreementText, label: 'Jaladhaara Expert Onboarding Agreement', category: 'policy' },
       { upsert: true, new: true }
     );
 
@@ -396,5 +401,6 @@ module.exports = {
   acceptExpertAgreement,
   downloadExpertAgreementPdf,
   getAdminExpertAgreementLogs,
+  getAdminCurrentExpertAgreement,
   updateAdminExpertAgreement
 };

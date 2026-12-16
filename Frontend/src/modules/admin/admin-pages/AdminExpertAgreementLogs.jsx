@@ -11,27 +11,38 @@ import {
     IoRibbonOutline,
     IoCheckmarkCircleOutline,
     IoCreateOutline,
-    IoCloseOutline,
-    IoAddCircleOutline,
-    IoTrashOutline
+    IoCloseOutline
 } from 'react-icons/io5';
 import api from '../../../services/api';
 import { useToast } from '../../../hooks/useToast';
 import LoadingSpinner from '../../shared/components/LoadingSpinner';
 import CustomDropdown from '../../shared/components/CustomDropdown';
 
-const DEFAULT_10_CLAUSES = [
-    { title: 'Agreement Review', text: 'I have read and understood this Agreement.' },
-    { title: 'Professional Standards', text: 'I will provide groundwater survey services professionally, ethically, and in compliance with applicable laws.' },
-    { title: 'Sole Professional Responsibility', text: 'I am solely responsible for my surveys, technical opinions, recommendations, reports, and professional conduct.' },
-    { title: 'Technology Platform Disclaimer', text: 'I understand that Jaladhaara is only a technology platform connecting Customers with independent Experts and is not responsible for my professional services or survey outcomes.' },
-    { title: 'Privacy & Confidentiality', text: 'I will maintain the confidentiality of customer information and use it only for the booked service.' },
-    { title: 'No Off-Platform Solicitation', text: 'I will not solicit customers outside the platform or accept unauthorized off-platform payments.' },
-    { title: 'Groundwater Availability Disclaimer', text: 'I understand that groundwater occurrence depends on natural geological conditions, and I will not guarantee groundwater availability, borewell success, water yield, or water quality.' },
-    { title: 'Platform Policies Compliance', text: 'I agree to comply with Jaladhaara\'s Terms & Conditions, Privacy Policy, Booking & Cancellation Policy, Refund Policy, and all other applicable platform policies.' },
-    { title: 'Account Suspension & Termination', text: 'I understand that Jaladhaara may suspend or terminate my account if I violate this Agreement or any platform policy.' },
-    { title: 'Governing Law & Jurisdiction', text: 'This Agreement shall be governed by the laws of India, and any dispute shall be subject to the exclusive jurisdiction of the competent courts at Hyderabad, Telangana.' }
-];
+const htmlToText = (html) => {
+    const doc = new window.DOMParser().parseFromString(html, 'text/html');
+    const lines = [];
+    doc.body.querySelectorAll('h3, p, li').forEach((node) => {
+        const line = node.textContent.replace(/\s+/g, ' ').trim();
+        if (!line) return;
+        if (node.tagName === 'H3') lines.push('', `## ${line}`);
+        else if (node.tagName === 'LI') lines.push(`- ${line}`);
+        else lines.push(line.replace(/^• /, '- '));
+    });
+    return lines.join('\n').trim();
+};
+
+const escapeHtml = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const textToHtml = (text) => text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+        if (line.startsWith('## ')) return `<h3>${escapeHtml(line.slice(3))}</h3>`;
+        if (line.startsWith('- ')) return `<p>• ${escapeHtml(line.slice(2))}</p>`;
+        return `<p>${escapeHtml(line)}</p>`;
+    })
+    .join('\n');
 
 export default function AdminExpertAgreementLogs() {
     const toast = useToast();
@@ -54,44 +65,7 @@ export default function AdminExpertAgreementLogs() {
     const [savingAgreement, setSavingAgreement] = useState(false);
     const [currentVersion, setCurrentVersion] = useState('v1.0');
     const [newVersionInput, setNewVersionInput] = useState('v1.1');
-    const [clausesList, setClausesList] = useState(DEFAULT_10_CLAUSES);
-    const [headerTitle, setHeaderTitle] = useState('Jaladhaara Expert Onboarding Agreement');
-    const [introText, setIntroText] = useState('By selecting "I Agree & Activate Account", I confirm that:');
-
-    const parseHtmlToClauses = (html) => {
-        if (!html) return DEFAULT_10_CLAUSES;
-        try {
-            const parser = new window.DOMParser();
-            const doc = parser.parseFromString(html, 'text/html');
-            const items = doc.querySelectorAll('ol li');
-            
-            if (items && items.length > 0) {
-                const parsed = [];
-                items.forEach((item, idx) => {
-                    const strong = item.querySelector('strong');
-                    let title = `Clause ${idx + 1}`;
-                    let text = item.textContent || '';
-                    if (strong) {
-                        title = strong.textContent.replace(/:$/, '').trim();
-                        text = text.replace(strong.textContent, '').trim();
-                    }
-                    parsed.push({ id: idx + 1, title, text });
-                });
-                return parsed.length > 0 ? parsed : DEFAULT_10_CLAUSES;
-            }
-        } catch (err) {
-            console.error('Error parsing agreement HTML:', err);
-        }
-        return DEFAULT_10_CLAUSES;
-    };
-
-    const buildHtmlFromClauses = (title, intro, clauses) => {
-        const itemsHtml = clauses
-            .map(c => `      <li><strong>${c.title}:</strong> ${c.text}</li>`)
-            .join('\n');
-
-        return `<p><strong>${title}</strong></p>\n<p>${intro}</p>\n<ol>\n${itemsHtml}\n</ol>\n<p><strong>Declaration:</strong> I declare that all information and documents submitted by me are true and correct. I voluntarily accept this Agreement and agree to be bound by its terms.</p>`;
-    };
+    const [draftText, setDraftText] = useState('');
 
     const bumpVersionString = (ver) => {
         if (!ver) return 'v1.1';
@@ -106,7 +80,7 @@ export default function AdminExpertAgreementLogs() {
 
     const fetchCurrentAgreement = async () => {
         try {
-            const response = await api.get('/vendors/agreement/status');
+            const response = await api.get('/vendors/agreement/admin/current');
             if (response.data?.success && response.data?.data) {
                 const { activeVersion, agreementText } = response.data.data;
                 if (activeVersion) {
@@ -114,11 +88,12 @@ export default function AdminExpertAgreementLogs() {
                     setNewVersionInput(bumpVersionString(activeVersion));
                 }
                 if (agreementText) {
-                    setClausesList(parseHtmlToClauses(agreementText));
+                    setDraftText(htmlToText(agreementText));
                 }
             }
         } catch (err) {
             console.error('Error fetching current agreement:', err);
+            toast.showError('Failed to load the current agreement text');
         }
     };
 
@@ -162,30 +137,6 @@ export default function AdminExpertAgreementLogs() {
         setShowEditModal(true);
     };
 
-    const handleClauseChange = (index, field, value) => {
-        const updated = [...clausesList];
-        updated[index] = { ...updated[index], [field]: value };
-        setClausesList(updated);
-    };
-
-    const handleAddClause = () => {
-        const newId = clausesList.length + 1;
-        const updated = [...clausesList, { id: newId, title: `Clause ${newId}`, text: '' }];
-        setClausesList(updated);
-        toast.showSuccess(`New clause added (Clause ${newId})`);
-    };
-
-    const handleRemoveClause = (index) => {
-        if (clausesList.length <= 1) {
-            toast.showError('Agreement must contain at least one clause.');
-            return;
-        }
-        const removedTitle = clausesList[index]?.title || `Clause ${index + 1}`;
-        const updated = clausesList.filter((_, idx) => idx !== index);
-        setClausesList(updated);
-        toast.showInfo(`Removed "${removedTitle}"`);
-    };
-
     const handleSearchSubmit = (e) => {
         e.preventDefault();
         fetchLogs(1);
@@ -194,10 +145,12 @@ export default function AdminExpertAgreementLogs() {
     const handleUpdateAgreementSubmit = async (e) => {
         e.preventDefault();
 
-        const finalHtml = buildHtmlFromClauses(headerTitle, introText, clausesList);
+        const version = newVersionInput.trim();
+        // Keep the version line inside the document in step with the version being published
+        const finalHtml = textToHtml(draftText.replace(/^Agreement Version:.*$/m, `Agreement Version: ${version.replace(/^v/i, '')}`));
 
-        if (!newVersionInput.trim() || !finalHtml.trim()) {
-            toast.showError('Please provide both a version identifier and valid agreement clauses.');
+        if (!version || !finalHtml) {
+            toast.showError('Please provide both a version identifier and the agreement text.');
             return;
         }
 
@@ -436,7 +389,7 @@ export default function AdminExpertAgreementLogs() {
                                     </span>
                                 </h3>
                                 <p className="text-xs text-slate-400 mt-0.5">
-                                    Edit the expert clauses in plain English below. Publishing a new version will prompt experts to re-accept.
+                                    Edit the agreement below. Publishing a new version will prompt experts to re-accept.
                                 </p>
                             </div>
                             <button
@@ -470,56 +423,21 @@ export default function AdminExpertAgreementLogs() {
                                 />
                             </div>
 
-                            {/* Clauses Form Section */}
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
-                                        Expert Agreement Clauses ({clausesList.length} Items)
-                                    </h4>
-                                    <button
-                                        type="button"
-                                        onClick={handleAddClause}
-                                        className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1 cursor-pointer"
-                                    >
-                                        <IoAddCircleOutline className="text-base" />
-                                        <span>Add New Clause</span>
-                                    </button>
-                                </div>
-
-                                <div className="space-y-3">
-                                    {clausesList.map((clause, idx) => (
-                                        <div key={idx} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2 hover:border-slate-300 transition-colors">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span className="w-6 h-6 rounded-full bg-blue-600 text-white font-black text-xs flex items-center justify-center shrink-0">
-                                                    {idx + 1}
-                                                </span>
-                                                <input
-                                                    type="text"
-                                                    value={clause.title}
-                                                    onChange={(e) => handleClauseChange(idx, 'title', e.target.value)}
-                                                    placeholder={`Clause ${idx + 1} Title`}
-                                                    className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-black text-slate-900 focus:outline-none focus:border-blue-500"
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleRemoveClause(idx)}
-                                                    className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors cursor-pointer shrink-0"
-                                                    title="Delete Clause"
-                                                >
-                                                    <IoTrashOutline className="text-lg" />
-                                                </button>
-                                            </div>
-
-                                            <textarea
-                                                value={clause.text}
-                                                onChange={(e) => handleClauseChange(idx, 'text', e.target.value)}
-                                                rows={2}
-                                                placeholder="Enter clause description text in plain English..."
-                                                className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 leading-relaxed focus:outline-none focus:border-blue-500 font-medium"
-                                            />
-                                        </div>
-                                    ))}
-                                </div>
+                            {/* Agreement Text */}
+                            <div className="space-y-2">
+                                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                                    Agreement Text
+                                </label>
+                                <p className="text-[11px] text-slate-500">
+                                    Start a line with "## " for a section heading or "- " for a bullet. Every other line is a paragraph.
+                                </p>
+                                <textarea
+                                    value={draftText}
+                                    onChange={(e) => setDraftText(e.target.value)}
+                                    rows={20}
+                                    required
+                                    className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 leading-relaxed focus:outline-none focus:border-blue-500 font-medium"
+                                />
                             </div>
 
                             <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900 text-xs">

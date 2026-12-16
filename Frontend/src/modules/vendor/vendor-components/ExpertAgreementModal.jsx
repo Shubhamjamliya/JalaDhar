@@ -184,62 +184,11 @@ export default function ExpertAgreementModal({
                     {/* Formatted Agreement Text */}
                     {agreementText ? (
                         <div
-                            className="prose prose-xs max-w-none text-slate-700 space-y-3"
+                            className="prose prose-xs max-w-none text-slate-700 space-y-3 [&_p]:mb-2 [&_h3]:font-black [&_h3]:text-slate-900 [&_h3]:mt-4 [&_h3]:mb-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:mb-1"
                             dangerouslySetInnerHTML={{ __html: agreementText }}
                         />
                     ) : (
-                        <div className="space-y-4">
-                            <p className="font-bold text-slate-900">
-                                By selecting "I Agree & Activate Account", I confirm that:
-                            </p>
-                            
-                            <div className="space-y-3 font-normal">
-                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                    <strong className="text-slate-900 block mb-1">1. Agreement Review</strong>
-                                    I have read and understood this Agreement.
-                                </div>
-                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                    <strong className="text-slate-900 block mb-1">2. Professional Standards</strong>
-                                    I will provide groundwater survey services professionally, ethically, and in compliance with applicable laws.
-                                </div>
-                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                    <strong className="text-slate-900 block mb-1">3. Sole Professional Responsibility</strong>
-                                    I am solely responsible for my surveys, technical opinions, recommendations, reports, and professional conduct.
-                                </div>
-                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                    <strong className="text-slate-900 block mb-1">4. Technology Platform Disclaimer</strong>
-                                    I understand that Jaladhaara is only a technology platform connecting Customers with independent Experts and is not responsible for my professional services or survey outcomes.
-                                </div>
-                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                    <strong className="text-slate-900 block mb-1">5. Privacy & Confidentiality</strong>
-                                    I will maintain the confidentiality of customer information and use it only for the booked service.
-                                </div>
-                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                    <strong className="text-slate-900 block mb-1">6. No Off-Platform Solicitation</strong>
-                                    I will not solicit customers outside the platform or accept unauthorized off-platform payments.
-                                </div>
-                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                    <strong className="text-slate-900 block mb-1">7. Groundwater Availability Disclaimer</strong>
-                                    I understand that groundwater occurrence depends on natural geological conditions, and I will not guarantee groundwater availability, borewell success, water yield, or water quality.
-                                </div>
-                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                    <strong className="text-slate-900 block mb-1">8. Platform Policies Compliance</strong>
-                                    I agree to comply with Jaladhaara's Terms & Conditions, Privacy Policy, Booking & Cancellation Policy, Refund Policy, and all other applicable platform policies.
-                                </div>
-                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                    <strong className="text-slate-900 block mb-1">9. Account Suspension & Termination</strong>
-                                    I understand that Jaladhaara may suspend or terminate my account if I violate this Agreement or any platform policy.
-                                </div>
-                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                    <strong className="text-slate-900 block mb-1">10. Governing Law & Jurisdiction</strong>
-                                    This Agreement shall be governed by the laws of India, and any dispute shall be subject to the exclusive jurisdiction of the competent courts at Hyderabad, Telangana.
-                                </div>
-                            </div>
-
-                            <div className="p-3.5 bg-emerald-50 rounded-xl border border-emerald-200 text-emerald-950 font-medium">
-                                <strong>Declaration:</strong> I declare that all information and documents submitted by me are true and correct. I voluntarily accept this Agreement and agree to be bound by its terms.
-                            </div>
-                        </div>
+                        <p>Agreement text could not be loaded. Please reopen this screen.</p>
                     )}
                 </div>
 
@@ -261,7 +210,7 @@ export default function ExpertAgreementModal({
                         <button
                             type="button"
                             onClick={handleAcceptAndActivate}
-                            disabled={!isChecked || submitting}
+                            disabled={!isChecked || submitting || !agreementText}
                             className={`w-full py-3.5 px-6 rounded-2xl font-black text-sm transition-all flex items-center justify-center gap-2 shadow-md ${
                                 isChecked && !submitting
                                     ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-blue-500/25 active:scale-98 cursor-pointer'
@@ -276,7 +225,7 @@ export default function ExpertAgreementModal({
                             ) : (
                                 <>
                                     <IoShieldCheckmarkOutline className="text-lg" />
-                                    <span>I Agree & Activate Account</span>
+                                    <span>Accept & Continue</span>
                                 </>
                             )}
                         </button>

@@ -6,6 +6,7 @@ const {
   acceptExpertAgreement,
   downloadExpertAgreementPdf,
   getAdminExpertAgreementLogs,
+  getAdminCurrentExpertAgreement,
   updateAdminExpertAgreement
 } = require('../../controllers/vendorControllers/expertAgreementController');
 const { authenticate } = require('../../middleware/authMiddleware');
@@ -18,6 +19,7 @@ router.get('/download-pdf', authenticate, isVendorOrAdmin, downloadExpertAgreeme
 
 // Admin audit & edit endpoints
 router.get('/admin/logs', authenticate, authorize('ADMIN', 'SUPER_ADMIN', 'SUPPORT_ADMIN', 'OPERATIONS_ADMIN', 'QC_ADMIN'), getAdminExpertAgreementLogs);
+router.get('/admin/current', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), getAdminCurrentExpertAgreement);
 router.put('/admin/update', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), updateAdminExpertAgreement);
 
 module.exports = router;
