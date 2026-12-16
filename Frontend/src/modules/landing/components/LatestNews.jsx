@@ -1,4 +1,4 @@
-const LABELS = { PRESS: "In the news", PHOTO: "Latest photograph", WELCOME: "Expert welcome" };
+export const LABELS = { PRESS: "In the news", PHOTO: "Latest photograph", WELCOME: "Expert welcome" };
 
 /** News the admin adds from time to time. Hidden until there is at least one post. */
 export default function LatestNews({ posts }) {

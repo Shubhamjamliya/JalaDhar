@@ -1,6 +1,8 @@
 const LandingPost = require('../models/LandingPost');
 const SiteReview = require('../models/SiteReview');
 const SiteStat = require('../models/SiteStat');
+const Vendor = require('../models/Vendor');
+const { uploadToCloudinary } = require('../services/cloudinaryService');
 
 const VISITORS = 'landing_visitors';
 const POST_FIELDS = ['category', 'title', 'body', 'imageUrl', 'linkUrl', 'isActive'];
@@ -90,6 +92,27 @@ const setReviewApproval = async (req, res) => {
   }
 };
 
+// Fills the "Expert welcome" dropdown: only what a public profile already shows
+const listExperts = async (req, res) => {
+  try {
+    const experts = await Vendor.find({ verificationStatus: { $in: ['ACTIVATED', 'APPROVED'] }, isActive: true })
+      .sort({ createdAt: -1 }).limit(200).select('name designation address.city profilePicture').lean();
+    res.json({ success: true, data: { experts } });
+  } catch (error) {
+    fail(res, error, 'Failed to load experts');
+  }
+};
+
+const uploadImage = async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ success: false, message: 'Choose a JPG, PNG or WebP image up to 5 MB' });
+    const result = await uploadToCloudinary(req.file.buffer, 'landing-news');
+    res.json({ success: true, data: { url: result.secure_url } });
+  } catch (error) {
+    fail(res, error, 'Failed to upload image');
+  }
+};
+
 const deleteReview = async (req, res) => {
   try {
     await SiteReview.findByIdAndDelete(req.params.id);
@@ -99,4 +122,4 @@ const deleteReview = async (req, res) => {
   }
 };
 
-module.exports = { getSiteContent, countVisit, submitReview, listAll, savePost, deletePost, setReviewApproval, deleteReview };
+module.exports = { getSiteContent, countVisit, submitReview, listAll, listExperts, uploadImage, savePost, deletePost, setReviewApproval, deleteReview };

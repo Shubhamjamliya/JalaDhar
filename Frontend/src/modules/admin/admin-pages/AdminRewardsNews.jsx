@@ -1,69 +1,59 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import * as api from "../../../services/extrasApi";
 import { useToast } from "../../../hooks/useToast";
 import { handleApiError } from "../../../utils/toastHelper";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
-import { useAdminAuth } from "../../../contexts/AdminAuthContext";
+import OffersManager from "../admin-component/OffersManager";
+import NewsManager from "../admin-component/NewsManager";
 
-const TABS = [
-    ["offers", "Coupons & Rewards"],
-    ["requests", "Kit & Insurance Requests"],
-    ["posts", "Latest News"],
-    ["reviews", "Website Reviews"],
-    ["bank", "Company Bank Account"]
+const GROUPS = [
+    ["For experts", [["offers", "Offers"], ["requests", "Claims & Requests"]]],
+    ["For the website", [["posts", "Latest News"], ["reviews", "Visitor Reviews"]]]
 ];
-const EMPTY_OFFER = { type: "WELCOME_COUPON", title: "", description: "", code: "", amount: 0, milestoneSurveys: 0, validFrom: "", validTill: "", isActive: true };
-const EMPTY_POST = { category: "PRESS", title: "", body: "", imageUrl: "", linkUrl: "", isActive: true };
-const BANK_FIELDS = [
-    ["accountHolderName", "Account holder name", true],
-    ["bankName", "Bank name", true],
-    ["accountNumber", "Account number", true],
-    ["ifscCode", "IFSC code", true],
-    ["upiId", "UPI ID (optional)", false]
+const STATUS = {
+    REQUESTED: ["Waiting for you", "bg-amber-50 text-amber-700"],
+    APPROVED: ["Approved", "bg-blue-50 text-blue-700"],
+    COMPLETED: ["Done", "bg-emerald-50 text-emerald-700"],
+    REJECTED: ["Rejected", "bg-red-50 text-red-600"]
+};
+const STEPS = [
+    ["1", "Expert sends it", "Claim button on an offer, or a kit / insurance request from their Rewards screen."],
+    ["2", "You approve or reject", "Check the expert and the offer. They see your decision."],
+    ["3", "Give it and close", "Pay the reward or send the kit yourself, then mark it done."]
 ];
-const inputClass = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500";
-const buttonClass = "px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer";
-const primaryClass = "px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold cursor-pointer";
-const cardClass = "bg-white rounded-2xl border border-slate-200 p-4";
+const KINDS = [["all", "All types"], ["offer", "Offer claims"], ["KIT", "Welcome kits"], ["INSURANCE", "Insurance"]];
+const EMPTY_TEXT = {
+    REQUESTED: "Nothing is waiting for you.", APPROVED: "Nothing is approved and pending.",
+    COMPLETED: "Nothing has been completed yet.", REJECTED: "Nothing has been rejected."
+};
+const small = "px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer";
+const primary = "px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold cursor-pointer";
+const card = "bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3";
+const badge = "text-[10px] px-2 py-0.5 rounded-full font-bold";
 
-const toDateInput = (value) => (value ? String(value).slice(0, 10) : "");
-const showDate = (value) => new Date(value).toLocaleDateString("en-IN");
-
-function Field({ label, children }) {
-    return (
-        <label className="block text-xs font-bold text-slate-600 space-y-1">
-            <span>{label}</span>
-            {children}
-        </label>
-    );
-}
+const isClaim = (r) => r.type.startsWith("OFFER_");
+const what = (r) => isClaim(r) ? `Offer claim: ${r.details.title} · ₹${r.details.amount}`
+    : r.type === "KIT" ? `Welcome kit · size ${r.details.size}` : "Insurance enrolment";
 
 export default function AdminRewardsNews() {
     const toast = useToast();
-    const { admin } = useAdminAuth();
-    const isSuper = admin?.role === "SUPER_ADMIN" || admin?.role === "ADMIN";
     const [tab, setTab] = useState("offers");
-    const [items, setItems] = useState(null);
-    const [offer, setOffer] = useState(EMPTY_OFFER);
-    const [post, setPost] = useState(EMPTY_POST);
-    const [bank, setBank] = useState({});
+    const [requests, setRequests] = useState(null);
+    const [reviews, setReviews] = useState(null);
+    const [status, setStatus] = useState("REQUESTED");
+    const [kind, setKind] = useState("all");
+    const [showLive, setShowLive] = useState(false);
 
-    const load = useCallback(async () => {
-        setItems(null);
-        try {
-            if (tab === "bank") {
-                setBank((await api.getCompanyBankAccount()).data.account || {});
-                setItems([]);
-            } else if (tab === "offers") setItems((await api.getBenefitOffers()).data.offers);
-            else if (tab === "requests") setItems((await api.getBenefitRequests()).data.requests);
-            else setItems((await api.getAdminSiteContent()).data[tab]);
-        } catch (err) {
-            setItems([]);
-            handleApiError(err, "Failed to load");
-        }
-    }, [tab]);
+    // Loaded up front so the tabs can show how many are waiting
+    const load = async () => {
+        const [r, s] = await Promise.allSettled([api.getBenefitRequests(), api.getAdminSiteContent()]);
+        setRequests(r.status === "fulfilled" ? r.value.data.requests : []);
+        setReviews(s.status === "fulfilled" ? s.value.data.reviews : []);
+        const failed = [r, s].find((x) => x.status === "rejected");
+        if (failed) handleApiError(failed.reason, "Failed to load");
+    };
 
-    useEffect(() => { load(); }, [load]);
+    useEffect(() => { load(); }, []);
 
     const run = async (action, message) => {
         try {
@@ -75,178 +65,173 @@ export default function AdminRewardsNews() {
         }
     };
 
-    const remove = (action) => {
-        if (window.confirm("Delete this permanently?")) run(action, "Deleted");
+    const waiting = {
+        requests: (requests || []).filter((r) => r.status === "REQUESTED").length,
+        reviews: (reviews || []).filter((r) => !r.isApproved).length
     };
-
-    const saveOffer = (e) => {
-        e.preventDefault();
-        run(async () => {
-            await api.saveBenefitOffer({
-                ...offer,
-                validFrom: offer.validFrom || new Date().toISOString().slice(0, 10),
-                // Valid through the whole of the end date
-                validTill: `${toDateInput(offer.validTill)}T23:59:59`
-            });
-            setOffer(EMPTY_OFFER);
-        }, "Offer saved");
-    };
-
-    const savePost = (e) => {
-        e.preventDefault();
-        run(async () => {
-            await api.saveLandingPost(post);
-            setPost(EMPTY_POST);
-        }, "Post saved");
-    };
-
-    const set = (setter) => (key) => (e) => setter((prev) => ({ ...prev, [key]: e.target.value }));
-    const setO = set(setOffer);
-    const setP = set(setPost);
+    const shown = (requests || []).filter((r) => r.status === status && (kind === "all" || (kind === "offer" ? isClaim(r) : r.type === kind)));
 
     return (
         <div className="space-y-4">
             <h1 className="text-xl font-black text-slate-900">Rewards &amp; Website News</h1>
-            <div className="flex flex-wrap gap-2">
-                {TABS.filter(([id]) => isSuper || id !== "bank").map(([key, label]) => (
-                    <button key={key} type="button" onClick={() => { setItems(null); setTab(key); }} className={tab === key ? primaryClass : buttonClass}>
-                        {label}
-                    </button>
+
+            <div className="flex flex-wrap gap-4">
+                {GROUPS.map(([group, tabs]) => (
+                    <div key={group}>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">{group}</p>
+                        <div className="flex gap-1 p-1 rounded-xl bg-slate-200/60">
+                            {tabs.map(([id, label]) => (
+                                <button key={id} type="button" onClick={() => setTab(id)}
+                                    className={`px-4 py-2 rounded-lg text-sm font-bold cursor-pointer flex items-center gap-2 ${tab === id ? "bg-white text-blue-600 shadow-xs" : "text-slate-600"}`}>
+                                    {label}
+                                    {waiting[id] > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-amber-500 text-white text-[11px] flex items-center justify-center">{waiting[id]}</span>}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
                 ))}
             </div>
 
-            {tab === "offers" && (
-                <form onSubmit={saveOffer} className={`${cardClass} grid gap-3 sm:grid-cols-2`}>
-                    <Field label="Type">
-                        <select className={inputClass} value={offer.type} onChange={setO("type")}>
-                            <option value="WELCOME_COUPON">Expert welcome coupon</option>
-                            <option value="REFERRAL">Referral reward</option>
-                            <option value="MILESTONE">Survey milestone reward</option>
-                        </select>
-                    </Field>
-                    <Field label="Title"><input required className={inputClass} value={offer.title} onChange={setO("title")} /></Field>
-                    <Field label="Amount (₹)"><input type="number" min="0" className={inputClass} value={offer.amount} onChange={setO("amount")} /></Field>
-                    <Field label="Coupon code (optional)"><input className={inputClass} value={offer.code} onChange={setO("code")} /></Field>
-                    <Field label="Surveys needed (milestone only)"><input type="number" min="0" className={inputClass} value={offer.milestoneSurveys} onChange={setO("milestoneSurveys")} /></Field>
-                    <Field label="Description"><input className={inputClass} value={offer.description} onChange={setO("description")} /></Field>
-                    <Field label="Valid from"><input type="date" className={inputClass} value={toDateInput(offer.validFrom)} onChange={setO("validFrom")} /></Field>
-                    <Field label="Valid till"><input required type="date" className={inputClass} value={toDateInput(offer.validTill)} onChange={setO("validTill")} /></Field>
-                    <div className="flex gap-2 sm:col-span-2">
-                        <button type="submit" className={primaryClass}>{offer._id ? "Update offer" : "Publish offer"}</button>
-                        {offer._id && <button type="button" className={buttonClass} onClick={() => setOffer(EMPTY_OFFER)}>Cancel</button>}
-                    </div>
-                </form>
-            )}
+            {tab === "offers" && <OffersManager />}
+            {tab === "posts" && <NewsManager />}
 
-            {tab === "posts" && (
-                <form onSubmit={savePost} className={`${cardClass} grid gap-3 sm:grid-cols-2`}>
-                    <Field label="Category">
-                        <select className={inputClass} value={post.category} onChange={setP("category")}>
-                            <option value="PRESS">PR article</option>
-                            <option value="PHOTO">Latest photograph</option>
-                            <option value="WELCOME">Expert welcome message</option>
-                        </select>
-                    </Field>
-                    <Field label="Title"><input required className={inputClass} value={post.title} onChange={setP("title")} /></Field>
-                    <Field label="Image link (https://…)"><input type="url" className={inputClass} value={post.imageUrl} onChange={setP("imageUrl")} /></Field>
-                    <Field label="Article link (https://…)"><input type="url" className={inputClass} value={post.linkUrl} onChange={setP("linkUrl")} /></Field>
-                    <div className="sm:col-span-2">
-                        <Field label="Text"><textarea rows={3} className={inputClass} value={post.body} onChange={setP("body")} /></Field>
-                    </div>
-                    <div className="flex gap-2 sm:col-span-2">
-                        <button type="submit" className={primaryClass}>{post._id ? "Update post" : "Publish post"}</button>
-                        {post._id && <button type="button" className={buttonClass} onClick={() => setPost(EMPTY_POST)}>Cancel</button>}
-                    </div>
-                </form>
-            )}
-
-            {tab === "bank" && items && (
-                <form
-                    onSubmit={(e) => { e.preventDefault(); run(() => api.saveCompanyBankAccount(bank), "Bank details saved"); }}
-                    className={`${cardClass} grid gap-3 sm:grid-cols-2`}
-                >
-                    {BANK_FIELDS.map(([key, label, required]) => (
-                        <Field key={key} label={label}>
-                            <input required={required} className={inputClass} value={bank[key] || ""} onChange={set(setBank)(key)} />
-                        </Field>
-                    ))}
-                    <div className="sm:col-span-2">
-                        <button type="submit" className={primaryClass}>Save bank details</button>
-                        <p className="mt-2 text-xs text-slate-500">
-                            This keeps the details on record. The account that receives Razorpay settlements is changed in the Razorpay dashboard.
-                        </p>
-                    </div>
-                </form>
-            )}
-
-            {tab === "bank" ? null : !items ? <LoadingSpinner /> : items.length === 0 ? (
-                <p className="text-sm text-slate-500">Nothing here yet.</p>
-            ) : (
-                <div className="space-y-2">
-                    {items.map((item) => (
-                        <div key={item._id} className={`${cardClass} flex flex-wrap items-start justify-between gap-3`}>
-                            <div className="min-w-0 text-sm text-slate-700">
-                                {tab === "offers" && (
-                                    <>
-                                        <p className="font-bold">{item.title} · ₹{item.amount}</p>
-                                        <p className="text-xs text-slate-500">{item.type.replace(/_/g, " ")} · {showDate(item.validFrom)} to {showDate(item.validTill)}{new Date(item.validTill) < new Date() && " · Expired"}</p>
-                                    </>
-                                )}
-                                {tab === "requests" && (
-                                    <>
-                                        <p className="font-bold">{item.type === "KIT" ? `Welcome kit · size ${item.details.size}` : "Insurance"} · {item.status}</p>
-                                        <p className="text-xs text-slate-500">{item.vendor?.name} · {item.vendor?.expertId} · {item.vendor?.phone}</p>
-                                        {item.type === "INSURANCE" && (
-                                            <p className="text-xs text-slate-500">Nominee: {item.details.nomineeName} ({item.details.nomineeRelation}) · {item.details.nomineePhone}</p>
-                                        )}
-                                    </>
-                                )}
-                                {tab === "posts" && (
-                                    <>
-                                        <p className="font-bold">{item.title}</p>
-                                        <p className="text-xs text-slate-500">{item.category} · {showDate(item.createdAt)}</p>
-                                    </>
-                                )}
-                                {tab === "reviews" && (
-                                    <>
-                                        <p className="font-bold">{item.name} · {"★".repeat(item.rating)} · {item.role}</p>
-                                        <p className="text-xs text-slate-600">{item.text}</p>
-                                    </>
-                                )}
+            {tab === "requests" && (!requests ? <LoadingSpinner /> : (
+                <div className="space-y-4">
+                    <div className="grid gap-3 sm:grid-cols-3">
+                        {STEPS.map(([n, title, text]) => (
+                            <div key={n} className="flex gap-3 rounded-2xl bg-blue-50/60 border border-blue-100 p-3">
+                                <span className="w-6 h-6 shrink-0 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">{n}</span>
+                                <div>
+                                    <p className="text-sm font-bold text-slate-900">{title}</p>
+                                    <p className="text-xs text-slate-500">{text}</p>
+                                </div>
                             </div>
-                            <div className="flex gap-2">
-                                {tab === "offers" && (
-                                    <>
-                                        <button type="button" className={buttonClass} onClick={() => setOffer(item)}>Edit</button>
-                                        <button type="button" className={buttonClass} onClick={() => remove(() => api.deleteBenefitOffer(item._id))}>Delete</button>
-                                    </>
-                                )}
-                                {tab === "requests" && ["APPROVED", "COMPLETED", "REJECTED"].map((status) => (
-                                    <button key={status} type="button" className={buttonClass} disabled={item.status === status}
-                                        onClick={() => run(() => api.updateBenefitRequest(item._id, { status }), "Updated")}>
-                                        {status === "APPROVED" ? "Approve" : status === "COMPLETED" ? "Mark sent" : "Reject"}
-                                    </button>
-                                ))}
-                                {tab === "posts" && (
-                                    <>
-                                        <button type="button" className={buttonClass} onClick={() => setPost(item)}>Edit</button>
-                                        <button type="button" className={buttonClass} onClick={() => remove(() => api.deleteLandingPost(item._id))}>Delete</button>
-                                    </>
-                                )}
-                                {tab === "reviews" && (
-                                    <>
-                                        <button type="button" className={buttonClass}
-                                            onClick={() => run(() => api.setSiteReviewApproval(item._id, !item.isApproved), "Updated")}>
-                                            {item.isApproved ? "Hide" : "Approve"}
-                                        </button>
-                                        <button type="button" className={buttonClass} onClick={() => remove(() => api.deleteSiteReview(item._id))}>Delete</button>
-                                    </>
-                                )}
+                        ))}
+                    </div>
+
+                    <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+                        {Object.entries(STATUS).map(([id, [label]]) => (
+                            <button key={id} type="button" onClick={() => setStatus(id)} aria-pressed={status === id}
+                                className={`text-left rounded-2xl border p-4 cursor-pointer ${status === id ? "border-blue-500 bg-white ring-2 ring-blue-100" : "border-slate-200 bg-white"}`}>
+                                <span className="block text-2xl font-black text-slate-900">{requests.filter((r) => r.status === id).length}</span>
+                                <span className="block text-xs font-bold text-slate-500">{label}</span>
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                        <div className="flex flex-wrap gap-2 p-3 border-b border-slate-100">
+                            {KINDS.map(([id, label]) => (
+                                <button key={id} type="button" onClick={() => setKind(id)} className={kind === id ? primary : small}>{label}</button>
+                            ))}
+                        </div>
+                        {shown.length === 0 && (
+                            <div className="py-12 text-center">
+                                <p className="text-sm font-bold text-slate-700">{EMPTY_TEXT[status]}</p>
+                                <p className="text-xs text-slate-500 mt-1">
+                                    {status === "REQUESTED" ? "New requests from experts appear here with a number on the tab." : "Pick another status above."}
+                                </p>
+                            </div>
+                        )}
+                        {shown.map((item) => {
+                            const update = (next, message) => run(() => api.updateBenefitRequest(item._id, { status: next }), message);
+                            return (
+                                <div key={item._id} className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-slate-100 last:border-0">
+                                    <span className="w-9 h-9 shrink-0 rounded-full bg-slate-100 text-slate-600 text-sm font-bold flex items-center justify-center">
+                                        {item.vendor?.name?.[0]?.toUpperCase() || "?"}
+                                    </span>
+                                    <div className="min-w-[180px] flex-1">
+                                        <p className="text-sm font-bold text-slate-900">{item.vendor?.name || "Deleted expert"}</p>
+                                        <p className="text-xs text-slate-500">{[item.vendor?.expertId, item.vendor?.phone].filter(Boolean).join(" · ")}</p>
+                                    </div>
+                                    <div className="min-w-[220px] flex-[2] text-sm text-slate-700">
+                                        <p className="font-bold">{what(item)}</p>
+                                        <p className="text-xs text-slate-500">
+                                            {item.type === "INSURANCE" && `Nominee: ${item.details.nomineeName} (${item.details.nomineeRelation}) · ${item.details.nomineePhone} · `}
+                                            {new Date(item.updatedAt).toLocaleDateString("en-IN")}
+                                        </p>
+                                    </div>
+                                    <span className={`${badge} ${STATUS[item.status][1]}`}>{STATUS[item.status][0]}</span>
+                                    <div className="flex gap-2">
+                                        {item.status === "REQUESTED" && <button type="button" className={primary} onClick={() => update("APPROVED", "Approved")}>Approve</button>}
+                                        {item.status === "APPROVED" && (
+                                            <button type="button" className={primary} onClick={() => update("COMPLETED", "Marked done")}>
+                                                {isClaim(item) ? "Mark paid" : item.type === "KIT" ? "Mark sent" : "Mark enrolled"}
+                                            </button>
+                                        )}
+                                        {(item.status === "REQUESTED" || item.status === "APPROVED") && (
+                                            <button type="button" className={small}
+                                                onClick={() => window.confirm("Reject this request?") && update("REJECTED", "Rejected")}>Reject</button>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            ))}
+
+            {tab === "reviews" && (!reviews ? <LoadingSpinner /> : (() => {
+                const live = reviews.filter((r) => r.isApproved).length;
+                const average = reviews.length ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1) : "-";
+                const list = reviews.filter((r) => Boolean(r.isApproved) === showLive);
+                return (
+                    <div className="space-y-4">
+                        <div className={`rounded-2xl border p-3 text-sm ${live ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-amber-50 border-amber-200 text-amber-900"}`}>
+                            {live
+                                ? <>The home page shows your approved reviews, newest first. Only the latest <b>3</b> are visible there.</>
+                                : <>No review is approved yet, so the home page shows <b>3 sample testimonials</b>. They are replaced as soon as you approve one.</>}
+                        </div>
+
+                        <div className="grid gap-3 grid-cols-3">
+                            {[[false, reviews.length - live, "Waiting for you"], [true, live, "On website"]].map(([value, count, label]) => (
+                                <button key={label} type="button" onClick={() => setShowLive(value)} aria-pressed={showLive === value}
+                                    className={`text-left rounded-2xl border p-4 bg-white cursor-pointer ${showLive === value ? "border-blue-500 ring-2 ring-blue-100" : "border-slate-200"}`}>
+                                    <span className="block text-2xl font-black text-slate-900">{count}</span>
+                                    <span className="block text-xs font-bold text-slate-500">{label}</span>
+                                </button>
+                            ))}
+                            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                                <span className="block text-2xl font-black text-slate-900">{average} <span className="text-amber-400">★</span></span>
+                                <span className="block text-xs font-bold text-slate-500">Average of {reviews.length} review{reviews.length === 1 ? "" : "s"}</span>
                             </div>
                         </div>
-                    ))}
-                </div>
-            )}
+
+                        {list.length === 0 ? (
+                            <div className="rounded-2xl border border-slate-200 bg-white py-12 px-4 text-center">
+                                <p className="text-sm font-bold text-slate-700">{showLive ? "No review is on the website yet." : "No review is waiting for you."}</p>
+                                <p className="text-xs text-slate-500 mt-1">
+                                    Visitors use <b>Write a review</b> on the home page, under Reviews &amp; Testimonials.
+                                </p>
+                                <a href="/landing#reviews" target="_blank" rel="noopener noreferrer" className={`${small} inline-block mt-3`}>Open the home page</a>
+                            </div>
+                        ) : (
+                            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                                {list.map((item) => (
+                                    <div key={item._id} className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col gap-2">
+                                        <span className="text-amber-400">{"★".repeat(item.rating)}<span className="text-slate-200">{"★".repeat(5 - item.rating)}</span></span>
+                                        <p className="text-sm text-slate-700 break-words flex-1">"{item.text}"</p>
+                                        <p className="text-xs text-slate-500">
+                                            <b className="text-slate-900">{item.name}</b> · {item.role === "EXPERT" ? "Expert" : "User"}{item.place ? ` · ${item.place}` : ""}
+                                            {item.createdAt && ` · ${new Date(item.createdAt).toLocaleDateString("en-IN")}`}
+                                        </p>
+                                        <div className="flex gap-2 pt-1">
+                                            <button type="button" className={item.isApproved ? small : primary}
+                                                onClick={() => run(() => api.setSiteReviewApproval(item._id, !item.isApproved), item.isApproved ? "Removed from website" : "Now on the website")}>
+                                                {item.isApproved ? "Hide" : "Show on website"}
+                                            </button>
+                                            <button type="button" className={small}
+                                                onClick={() => window.confirm("Delete this review permanently?") && run(() => api.deleteSiteReview(item._id), "Deleted")}>
+                                                Delete
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                );
+            })())}
         </div>
     );
 }

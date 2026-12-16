@@ -22,7 +22,9 @@ export const saveLandingPost = (post) =>
 export const deleteLandingPost = (id) => data(api.delete(`/admin/site/posts/${id}`));
 export const setSiteReviewApproval = (id, isApproved) => data(api.patch(`/admin/site/reviews/${id}`, { isApproved }));
 export const deleteSiteReview = (id) => data(api.delete(`/admin/site/reviews/${id}`));
-
-// Company bank account (Super Admin)
-export const getCompanyBankAccount = () => data(api.get('/admin/bank-account'));
-export const saveCompanyBankAccount = (account) => data(api.put('/admin/bank-account', account));
+export const getNewsExperts = () => data(api.get('/admin/site/experts'));
+export const uploadNewsImage = (file) => {
+  const form = new FormData();
+  form.append('image', file);
+  return data(api.post('/admin/site/upload', form, { headers: { 'Content-Type': 'multipart/form-data' } }));
+};

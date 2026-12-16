@@ -227,7 +227,6 @@ app.use('/api/admin/benefits', benefitRoutes.adminRouter);
 const siteRoutes = require('./routes/site.routes');
 app.use('/api/site', siteRoutes.publicRouter);
 app.use('/api/admin/site', siteRoutes.adminRouter);
-app.use('/api/admin/bank-account', require('./routes/bankAccount.routes'));
 app.use('/api/admin/disputes', require('./routes/admin-routes/dispute.routes'));
 app.use('/api/admin/audit-logs', require('./routes/admin-routes/adminAudit.routes'));
 app.use('/api/admin/notifications', require('./routes/admin-routes/adminNotification.routes'));
