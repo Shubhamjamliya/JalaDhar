@@ -839,18 +839,28 @@ const verifyLoginOTP = async (req, res) => {
       });
     }
 
-    const tokenDoc = await Token.findOne({
+    const tokenFilter = {
       token,
       userModel: 'User',
       type: TOKEN_TYPES.PHONE_VERIFICATION,
       isUsed: false,
       expiresAt: { $gt: new Date() }
-    });
+    };
+
+    // Count the attempt before comparing, so parallel requests cannot exceed the limit
+    const tokenDoc = await Token.findOneAndUpdate(
+      { ...tokenFilter, attempts: { $lt: 5 } },
+      { $inc: { attempts: 1 } },
+      { new: true }
+    );
 
     if (!tokenDoc) {
+      const exhausted = await Token.findOneAndDelete(tokenFilter);
       return res.status(400).json({
         success: false,
-        message: 'Invalid or expired OTP token'
+        message: exhausted
+          ? 'Max OTP attempts exceeded. Please request a new OTP.'
+          : 'Invalid or expired OTP token'
       });
     }
 
@@ -859,13 +869,14 @@ const verifyLoginOTP = async (req, res) => {
       process.env.ALLOW_DEMO_OTP === 'true' &&
       (otp === '123456' || otp === '666666');
     if (tokenDoc.otp !== otp && !isFallbackOtpAllowed) {
-      tokenDoc.attempts = (tokenDoc.attempts || 0) + 1;
-      await tokenDoc.save();
       return res.status(400).json({
         success: false,
         message: 'Invalid OTP. Please try again.'
       });
     }
+
+    // A correct code does not count: new users submit it again with their name
+    await Token.updateOne({ _id: tokenDoc._id }, { $inc: { attempts: -1 } });
 
     // Locate user either by userId in tokenDoc or by phone
     let user = null;
