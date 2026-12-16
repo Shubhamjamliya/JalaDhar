@@ -21,6 +21,7 @@ export const isAndroidBrowser = (ua = navigator.userAgent) =>
 
 export const playStoreUrl = (app) => `https://play.google.com/store/apps/details?id=${app.id}`;
 
-// Android opens the app at this page if it is installed, otherwise the fallback (Play Store)
+// Android opens the app at this page if it is installed. With a package and no
+// browser fallback, it otherwise opens the Play Store app, not a web page.
 export const buildAppIntentUrl = (path, app) =>
-    `intent://${APP_HOST}${path}#Intent;scheme=https;package=${app.id};S.browser_fallback_url=${encodeURIComponent(playStoreUrl(app))};end`;
+    `intent://${APP_HOST}${path}#Intent;scheme=https;package=${app.id};end`;

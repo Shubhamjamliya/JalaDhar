@@ -18,7 +18,6 @@ import { Link } from 'react-router-dom';
 import useSiteContent from './hooks/useSiteContent';
 import LatestNews from './components/LatestNews';
 import ReviewForm from './components/ReviewForm';
-import { ArrowUpRight } from 'lucide-react';
 
 import {
   MapPin,
@@ -328,6 +327,7 @@ export default function LandingPage() {
                     className="flex-1 sm:flex-initial h-10.5 sm:h-13 px-3 sm:px-8 rounded-xl bg-white border border-[var(--color-border)] text-[var(--color-text-primary)] font-bold text-xs sm:text-base hover:bg-[var(--color-surface)] transition-all flex items-center justify-center gap-1.5 sm:gap-2 group shadow-xs text-center"
                   >
                     <span>{cms('hero.cta2Label', 'Join as Expert')}</span>
+                    <ArrowRight className="w-3.5 h-3.5 sm:w-5 sm:h-5 group-hover:translate-x-1 transition-transform shrink-0" />
                   </a>
                 </div>
               </div>
@@ -506,10 +506,7 @@ export default function LandingPage() {
                   </div>
                 </div>
                 <h3 className="text-xl sm:text-3xl lg:text-4xl font-bold mb-2 sm:mb-2.5 text-white leading-tight">
-                  <a href="/vendor/login" className="inline-flex items-center gap-1.5">
-                    <span>Jaladhaara <span className="text-[#90E0EF]">Expert</span></span>
-                    <ArrowUpRight className="w-6 h-6 sm:w-8 sm:h-8 text-[#90E0EF]" aria-hidden="true" />
-                  </a>
+                  <a href="/vendor/login">Jaladhaara <span className="text-[#90E0EF]">Expert</span></a>
                 </h3>
                 <p className="text-white/80 text-xs sm:text-base leading-relaxed mb-3.5 sm:mb-5 max-w-md">
                   A dedicated workspace for verified groundwater experts to manage bookings, conduct field surveys, submit geoscientific digital reports, and build a trusted professional profile.

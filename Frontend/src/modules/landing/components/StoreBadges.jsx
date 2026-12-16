@@ -1,4 +1,5 @@
 import React from 'react';
+import { APPS, isAndroidBrowser, buildAppIntentUrl } from '../../../utils/appLinks';
 
 /**
  * Official 4-color Google Play Store SVG Logo
@@ -80,10 +81,15 @@ export function GooglePlayBadge({
   const baseClasses = `inline-flex items-center ${padClasses} rounded-xl transition-all duration-200 cursor-pointer group select-none ${variantStyles} ${className}`;
 
   if (url) {
+    // On an Android browser the badge opens the installed app, else the Play Store app
+    const isExpert = appName.includes('Expert');
+    const intent = isAndroidBrowser()
+      ? buildAppIntentUrl(isExpert ? '/vendor/login' : '/user/login', isExpert ? APPS.expert : APPS.user)
+      : null;
     return (
       <a
-        href={url}
-        target="_blank"
+        href={intent || url}
+        target={intent ? undefined : '_blank'}
         rel="noopener noreferrer"
         className={baseClasses}
         aria-label={`Download ${appName} on Google Play`}
