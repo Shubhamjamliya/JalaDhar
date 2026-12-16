@@ -165,3 +165,18 @@ export const updateUserNotificationPreferences = async (preferences) => {
   const response = await api.put('/users/profile/notification-preferences', preferences);
   return response.data;
 };
+
+// Saved addresses
+export const getSavedAddresses = async () => (await api.get('/users/addresses')).data;
+export const saveSavedAddresses = async (addresses) => (await api.put('/users/addresses', { addresses })).data;
+
+// First booking with no saved address: keep its location as the default one
+export const rememberFirstAddress = async (details, location) => {
+  try {
+    if ((await getSavedAddresses()).data.addresses.length) return;
+    const { village, mandal, district, state } = details;
+    await saveSavedAddresses([{ label: 'Home', village, mandal, district, state, lat: location?.lat, lng: location?.lng, isDefault: true }]);
+  } catch {
+    // Saving the address is a convenience; the booking must go on without it
+  }
+};

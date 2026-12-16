@@ -9,6 +9,7 @@ const {
   changePassword,
   updateNotificationPreferences
 } = require('../../controllers/userControllers/userProfileController');
+const { getAddresses, saveAddresses } = require('../../controllers/userControllers/userAddressController');
 const { authenticate } = require('../../middleware/authMiddleware');
 const { isUser } = require('../../middleware/roleMiddleware');
 
@@ -55,6 +56,10 @@ router.put('/profile/change-password', authenticate, isUser, changePassword);
 
 // Update notification preferences
 router.put('/profile/notification-preferences', authenticate, isUser, updateNotificationPreferences);
+
+// Saved addresses
+router.get('/addresses', authenticate, isUser, getAddresses);
+router.put('/addresses', authenticate, isUser, saveAddresses);
 
 module.exports = router;
 

@@ -1,3 +1,6 @@
+import SavedLocations from "../components/SavedLocations";
+import { rememberFirstAddress } from "../../../services/userApi";
+import SavedAddressPicker from "../components/SavedAddressPicker";
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
@@ -500,6 +503,7 @@ const DetailsForm = ({ data, category, pinnedLocation, onSubmit, onBack }) => {
       {/* Location Info */}
       <div className="space-y-4 bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
         <h3 className="font-semibold text-gray-700 mb-2">Location &amp; Address</h3>
+                <SavedAddressPicker autoFill={!data} pinned={pinnedLocation} onPick={(a) => setFormData((prev) => ({ ...prev, ...a }))} />
         
         {/* Residential Colony / Road & Landmark */}
         {isResi && (
@@ -1056,6 +1060,7 @@ const LocationPicker = ({ initialLocation, onLocationSelect, onBack }) => {
       {/* Current Location Section */}
       <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
         <p className="text-sm text-blue-800 mb-3">Get your current GPS location seamlessly.</p>
+        <SavedLocations onPick={handlePlaceSelect} onNone={getCurrentLocation} hasLocation={Boolean(initialLocation)} />
         <button
           onClick={getCurrentLocation}
           disabled={searching}
@@ -1907,6 +1912,7 @@ export default function UserSurveyFlow() {
 
   // Step 3: Details Submitted -> move to Step 4 (ExpertSelection) or Step 5 if vendor pre-selected
   const handleDetailsSubmit = (details) => {
+    rememberFirstAddress(details, surveyData.location);
     setSurveyData((prev) => ({ ...prev, details }));
     if (isVendorPreSelected) {
       setStep(5);

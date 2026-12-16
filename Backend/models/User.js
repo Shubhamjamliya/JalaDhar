@@ -58,6 +58,11 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  accountStatus: {
+    type: String,
+    enum: ['ACTIVE', 'ON_HOLD', 'SUSPENDED', 'REMOVED'],
+    default: undefined
+  },
   profilePicture: {
     type: String,
     default: null
@@ -76,6 +81,19 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  // Addresses the user saves to fill the booking form quickly
+  savedAddresses: [{
+    label: { type: String, trim: true, maxlength: 30, default: 'Home' },
+    village: { type: String, trim: true, required: true },
+    mandal: { type: String, trim: true },
+    district: { type: String, trim: true, required: true },
+    state: { type: String, trim: true, required: true },
+    pincode: { type: String, trim: true, match: /^(\d{6})?$/ },
+    // Map pin, present only when saved from a booking; lets the address be picked on the location step
+    lat: Number,
+    lng: Number,
+    isDefault: { type: Boolean, default: false }
+  }],
   address: {
     street: String,
     city: String,

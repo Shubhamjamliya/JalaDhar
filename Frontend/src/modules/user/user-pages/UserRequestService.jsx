@@ -1,3 +1,6 @@
+import SavedLocations from "../components/SavedLocations";
+import { rememberFirstAddress } from "../../../services/userApi";
+import SavedAddressPicker from "../components/SavedAddressPicker";
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
@@ -253,6 +256,7 @@ const ProjectDetailsForm = ({ data, pinnedLocation, onSubmit, onBack, category }
             {/* Location Details */}
             <div className="space-y-4 bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
                 <h3 className="font-semibold text-gray-700 mb-2">Location Info</h3>
+                <SavedAddressPicker autoFill={!data} pinned={pinnedLocation} onPick={(a) => setFormData((prev) => ({ ...prev, ...a }))} />
                 <div className="grid grid-cols-2 gap-4">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Village</label>
@@ -669,6 +673,7 @@ const LocationPicker = ({ onLocationSelect, onBack, initialLocation }) => {
 
             <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
                 <p className="text-sm text-blue-800 mb-3">Get accurate pricing by pinning location.</p>
+                <SavedLocations onPick={handlePlaceSelect} onNone={getCurrentLocation} hasLocation={Boolean(initialLocation)} />
                 <button
                     onClick={getCurrentLocation}
                     disabled={searching}
@@ -1017,6 +1022,7 @@ export default function UserRequestService() {
 
     // Step 3: Details Submitted -> advance to Step 4 ReviewAndBook
     const handleDetailsSubmit = (details) => {
+        rememberFirstAddress(details, formState.location);
         setFormState(prev => ({ ...prev, details }));
         setStep(4);
     };
