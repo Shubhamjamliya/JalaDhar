@@ -175,6 +175,14 @@ const navSections = [
         section: "SYSTEM CONFIG",
         items: [
             {
+                id: "rewards-news",
+                label: "Rewards & News",
+                to: "/admin/rewards-news",
+                Icon: IoStarOutline,
+                permission: "rewards-news",
+                roles: ["SUPER_ADMIN"]
+            },
+            {
                 id: "team",
                 label: "Admin Management",
                 to: "/admin/team",

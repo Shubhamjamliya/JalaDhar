@@ -114,7 +114,7 @@ router.post(
   authenticate,
   isVendor,
   upload.fields([
-    { name: 'images', maxCount: 10 },
+    { name: 'images', maxCount: 30 },
     { name: 'reportFile', maxCount: 1 }
   ]),
   uploadReportValidation,

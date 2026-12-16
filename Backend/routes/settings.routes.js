@@ -2,9 +2,9 @@ const express = require('express');
 const router = express.Router();
 const { getPublicSettings, updateSetting } = require('../controllers/settingsController');
 const { authenticate } = require('../middleware/authMiddleware');
-const { isAdmin } = require('../middleware/roleMiddleware');
+const { requirePermission } = require('../middleware/roleMiddleware');
 
 router.get('/', getPublicSettings);
-router.put('/', authenticate, isAdmin, updateSetting);
+router.put('/', authenticate, requirePermission('settings'), updateSetting);
 
 module.exports = router;

@@ -8,10 +8,9 @@ const {
 } = require('../../controllers/adminControllers/ratingController');
 const { authenticate } = require('../../middleware/authMiddleware');
 const { requirePermission } = require('../../middleware/roleMiddleware');
-const { ROLES } = require('../../utils/constants');
 
 // Routes (Requires ratings permission or Support role)
-const isRatingAdmin = requirePermission('ratings', ROLES.SUPPORT_ADMIN);
+const isRatingAdmin = requirePermission('ratings');
 
 router.use(authenticate, isRatingAdmin);
 

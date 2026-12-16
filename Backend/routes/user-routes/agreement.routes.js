@@ -7,7 +7,7 @@ const {
   updateAdminAgreement
 } = require('../../controllers/userControllers/agreementController');
 const { authenticate, optionalAuth } = require('../../middleware/authMiddleware');
-const { authorize } = require('../../middleware/roleMiddleware');
+const { requirePermission } = require('../../middleware/roleMiddleware');
 
 // Public / optional auth endpoint to check agreement status & current text
 router.get('/status', optionalAuth, getAgreementStatus);
@@ -16,7 +16,7 @@ router.get('/status', optionalAuth, getAgreementStatus);
 router.post('/accept', authenticate, acceptAgreement);
 
 // Admin endpoints for viewing acceptance logs & updating agreement text
-router.get('/admin/logs', authenticate, authorize('ADMIN', 'SUPER_ADMIN', 'SUPPORT_ADMIN', 'OPERATIONS_ADMIN', 'QC_ADMIN'), getAdminAcceptanceLogs);
-router.put('/admin/update', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), updateAdminAgreement);
+router.get('/admin/logs', authenticate, requirePermission('agreement-logs'), getAdminAcceptanceLogs);
+router.put('/admin/update', authenticate, requirePermission('policies'), updateAdminAgreement);
 
 module.exports = router;

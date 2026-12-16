@@ -16,7 +16,10 @@ const {
   deleteAdmin,
   getAssignmentToggles,
   updateAssignmentToggle,
-  getTeamPerformanceStats
+  getTeamPerformanceStats,
+  sendLoginOtp,
+  verifyLoginOtp,
+  sendDeleteOtp
 } = require('../../controllers/adminControllers/adminAuthController');
 const { authenticate } = require('../../middleware/authMiddleware');
 const { isAdmin, isSuperAdmin } = require('../../middleware/roleMiddleware');
@@ -64,6 +67,8 @@ const registerAdminWithOTPValidation = [
 // Routes
 router.post('/register', authRateLimiter, registerValidation, register);
 router.post('/login', authRateLimiter, loginValidation, login);
+router.post('/login/send-otp', otpRateLimiter, sendLoginOtp);
+router.post('/login/verify-otp', authRateLimiter, verifyLoginOtp);
 router.post('/refresh-token', authRateLimiter, refreshToken);
 router.post('/logout', authenticate, isAdmin, logout);
 router.get('/profile', authenticate, isAdmin, getProfile);
@@ -77,6 +82,7 @@ router.post('/register/verify-otp', authenticate, isSuperAdmin, authRateLimiter,
 // Admin Management (Super Admin only)
 router.get('/manage/all', authenticate, isSuperAdmin, getAllAdmins);
 router.patch('/manage/update/:adminId', authenticate, isSuperAdmin, updateAdmin);
+router.post('/manage/delete-otp/:adminId', authenticate, isSuperAdmin, otpRateLimiter, sendDeleteOtp);
 router.delete('/manage/delete/:adminId', authenticate, isSuperAdmin, deleteAdmin);
 
 // Workload Distribution & Performance (Super Admin only)

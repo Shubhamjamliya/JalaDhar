@@ -2,7 +2,6 @@ const express = require('express');
 const router = express.Router();
 const { authenticate } = require('../../middleware/authMiddleware');
 const { isAdmin, isFinanceAdmin, requirePermission } = require('../../middleware/roleMiddleware');
-const { ROLES } = require('../../utils/constants');
 
 const {
   getDashboardStats,
@@ -14,9 +13,9 @@ const {
   getSidebarCounts
 } = require('../../controllers/adminControllers/adminDashboardController');
 
-const isOperationsAdmin = requirePermission('bookings', ROLES.OPERATIONS_ADMIN);
-const isUserAdmin = requirePermission('users', ROLES.OPERATIONS_ADMIN, ROLES.SUPPORT_ADMIN);
-const isReportAdmin = requirePermission('reports', ROLES.OPERATIONS_ADMIN, ROLES.FINANCE_ADMIN, ROLES.QC_ADMIN);
+const isOperationsAdmin = requirePermission('bookings');
+const isUserAdmin = requirePermission('users');
+const isReportAdmin = requirePermission('reports');
 
 // All routes require admin authentication
 router.use(authenticate, isAdmin);

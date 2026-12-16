@@ -10,7 +10,7 @@ const {
   updateAdminExpertAgreement
 } = require('../../controllers/vendorControllers/expertAgreementController');
 const { authenticate } = require('../../middleware/authMiddleware');
-const { authorize, isVendor, isVendorOrAdmin } = require('../../middleware/roleMiddleware');
+const { isVendor, isVendorOrAdmin, requirePermission } = require('../../middleware/roleMiddleware');
 
 // Expert endpoints
 router.get('/status', authenticate, isVendor, getExpertAgreementStatus);
@@ -18,8 +18,8 @@ router.post('/accept', authenticate, isVendor, afterSuccess(onActivated), accept
 router.get('/download-pdf', authenticate, isVendorOrAdmin, downloadExpertAgreementPdf);
 
 // Admin audit & edit endpoints
-router.get('/admin/logs', authenticate, authorize('ADMIN', 'SUPER_ADMIN', 'SUPPORT_ADMIN', 'OPERATIONS_ADMIN', 'QC_ADMIN'), getAdminExpertAgreementLogs);
-router.get('/admin/current', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), getAdminCurrentExpertAgreement);
-router.put('/admin/update', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), updateAdminExpertAgreement);
+router.get('/admin/logs', authenticate, requirePermission('agreement-logs'), getAdminExpertAgreementLogs);
+router.get('/admin/current', authenticate, requirePermission('policies'), getAdminCurrentExpertAgreement);
+router.put('/admin/update', authenticate, requirePermission('policies'), updateAdminExpertAgreement);
 
 module.exports = router;

@@ -159,6 +159,7 @@ const navSections = [
             },
             {
                 id: "custom-notifications",
+                permission: "notifications",
                 label: "Custom Notifications",
                 to: "/admin/notifications/broadcast",
                 Icon: IoNotificationsOutline,
@@ -188,6 +189,14 @@ const navSections = [
                 to: "/admin/landing",
                 Icon: IoHomeOutline,
                 permission: "settings",
+                roles: ["SUPER_ADMIN"]
+            },
+            {
+                id: "rewards-news",
+                label: "Rewards & News",
+                to: "/admin/rewards-news",
+                Icon: IoStarOutline,
+                permission: "rewards-news",
                 roles: ["SUPER_ADMIN"]
             },
             {

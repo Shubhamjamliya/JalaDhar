@@ -9,13 +9,15 @@ const {
   deleteNotificationTemplate
 } = require('../../controllers/adminControllers/adminNotificationController');
 const { authenticate } = require('../../middleware/authMiddleware');
-const { isAdmin } = require('../../middleware/roleMiddleware');
+const { requirePermission } = require('../../middleware/roleMiddleware');
 
-router.post('/preview', authenticate, isAdmin, previewNotificationAudience);
-router.post('/send', authenticate, isAdmin, sendCustomNotification);
-router.get('/campaigns', authenticate, isAdmin, getNotificationCampaigns);
-router.get('/templates', authenticate, isAdmin, getNotificationTemplates);
-router.post('/templates', authenticate, isAdmin, createNotificationTemplate);
-router.delete('/templates/:templateId', authenticate, isAdmin, deleteNotificationTemplate);
+const canNotify = requirePermission('notifications');
+
+router.post('/preview', authenticate, canNotify, previewNotificationAudience);
+router.post('/send', authenticate, canNotify, sendCustomNotification);
+router.get('/campaigns', authenticate, canNotify, getNotificationCampaigns);
+router.get('/templates', authenticate, canNotify, getNotificationTemplates);
+router.post('/templates', authenticate, canNotify, createNotificationTemplate);
+router.delete('/templates/:templateId', authenticate, canNotify, deleteNotificationTemplate);
 
 module.exports = router;

@@ -8,10 +8,9 @@ const {
 } = require('../../controllers/adminControllers/userManagementController');
 const { authenticate } = require('../../middleware/authMiddleware');
 const { requirePermission } = require('../../middleware/roleMiddleware');
-const { ROLES } = require('../../utils/constants');
 
 // Routes (Requires users permission or Operations / Support role)
-const isUserAdmin = requirePermission('users', ROLES.OPERATIONS_ADMIN, ROLES.SUPPORT_ADMIN);
+const isUserAdmin = requirePermission('users');
 
 // Get all users
 router.get('/users', authenticate, isUserAdmin, getAllUsers);

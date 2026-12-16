@@ -34,7 +34,10 @@ const {
   assignBookingOperations
 } = require('../../controllers/bookingControllers/adminBookingController');
 const { authenticate } = require('../../middleware/authMiddleware');
-const { isAdmin, isSuperAdmin, isFinanceAdmin, canApproveReports, canApproveDisbursals } = require('../../middleware/roleMiddleware');
+const { isAdmin, isSuperAdmin, isFinanceAdmin, canApproveReports, canApproveDisbursals, requireAnyPermission } = require('../../middleware/roleMiddleware');
+
+const canViewBookings = requireAnyPermission('bookings', 'users', 'payments', 'approvals', 'reports', 'disputes');
+const canViewApprovals = requireAnyPermission('approvals');
 
 // Validation rules
 const approveBorewellResultValidation = [
@@ -53,12 +56,12 @@ const rejectTravelChargesValidation = [
 ];
 
 // Routes
-router.get('/bookings', authenticate, isAdmin, getAllBookings);
+router.get('/bookings', authenticate, canViewBookings, getAllBookings);
 router.patch('/bookings/:bookingId/resolve-infeasible', authenticate, isSuperAdmin, resolveInfeasibleBooking);
 router.patch('/bookings/:bookingId/assign-operations', authenticate, isSuperAdmin, assignBookingOperations);
 // Moved generic /bookings/:bookingId to end to avoid masking other routes
-router.get('/statistics', authenticate, isAdmin, getBookingStatistics);
-router.get('/travel-charges', authenticate, isAdmin, getTravelChargesRequests);
+router.get('/statistics', authenticate, canViewBookings, getBookingStatistics);
+router.get('/travel-charges', authenticate, canViewBookings, getTravelChargesRequests);
 router.patch('/bookings/:bookingId/approve-result', authenticate, canApproveReports, approveBorewellResultValidation, approveBorewellResult);
 router.patch('/bookings/:bookingId/settlement', authenticate, canApproveDisbursals, processVendorSettlement);
 router.patch('/bookings/:bookingId/travel-charges/approve', authenticate, canApproveDisbursals, approveTravelCharges);
@@ -66,11 +69,11 @@ router.patch('/bookings/:bookingId/travel-charges/reject', authenticate, canAppr
 router.patch('/bookings/:bookingId/travel-charges/pay', authenticate, canApproveDisbursals, payTravelCharges);
 router.patch('/bookings/:bookingId/first-installment/pay', authenticate, canApproveDisbursals, payFirstInstallment);
 router.patch('/bookings/:bookingId/second-installment/pay', authenticate, canApproveDisbursals, paySecondInstallment);
-router.get('/bookings/report-pending', authenticate, isAdmin, getReportPendingApprovals);
+router.get('/bookings/report-pending', authenticate, canViewApprovals, getReportPendingApprovals);
 router.patch('/bookings/:bookingId/assign-report-qa', authenticate, isSuperAdmin, assignReportQA);
 router.patch('/bookings/:bookingId/approve-report', authenticate, canApproveReports, approveReport);
 router.patch('/bookings/:bookingId/reject-report', authenticate, canApproveReports, rejectTravelChargesValidation, rejectReport);
-router.get('/bookings/borewell-pending', authenticate, isAdmin, getBorewellPendingApprovals);
+router.get('/bookings/borewell-pending', authenticate, canViewApprovals, getBorewellPendingApprovals);
 router.patch('/bookings/:bookingId/assign-borewell-qa', authenticate, isSuperAdmin, assignBorewellQA);
 router.get('/bookings/pending-user-refunds', authenticate, isFinanceAdmin, getPendingUserRefunds);
 router.patch('/bookings/:bookingId/user-refund', authenticate, canApproveDisbursals, processUserRefund);
@@ -90,7 +93,7 @@ router.patch('/bookings/:bookingId/final-settlement/user/process', authenticate,
 router.patch('/bookings/:bookingId/resolve-infeasible', authenticate, isSuperAdmin, resolveInfeasibleBooking);
 
 // Generic ID route must be last
-router.get('/bookings/:bookingId', authenticate, isAdmin, getBookingDetails);
+router.get('/bookings/:bookingId', authenticate, canViewBookings, getBookingDetails);
 
 module.exports = router;
 

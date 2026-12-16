@@ -81,6 +81,13 @@ export const SIDEBAR_MODULE_PERMISSIONS = [
     icon: "IoMailOutline",
   },
   {
+    key: "notifications",
+    label: "Custom Notifications",
+    section: "FINANCE & INTELLIGENCE",
+    description: "Allows sending custom notifications to users and experts.",
+    icon: "IoMailOutline",
+  },
+  {
     key: "agreement-logs",
     label: "Audit Logs & OTP Verifications",
     section: "FINANCE & INTELLIGENCE",
@@ -100,6 +107,13 @@ export const SIDEBAR_MODULE_PERMISSIONS = [
     section: "SYSTEM CONFIG",
     description: "Allows configuring platform parameters, pricing matrix, and security integrations.",
     icon: "IoSettingsOutline",
+  },
+  {
+    key: "rewards-news",
+    label: "Rewards & News",
+    section: "SYSTEM CONFIG",
+    description: "Allows managing coupons, rewards, kit requests, latest news and website reviews.",
+    icon: "IoStarOutline",
   },
 ];
 
@@ -140,11 +154,11 @@ export const ADMIN_MODULES = SIDEBAR_MODULE_PERMISSIONS;
 export const ROLE_DEFAULT_PERMISSIONS = {
   SUPER_ADMIN: ["all"],
   ADMIN: ["all"],
-  OPERATIONS_ADMIN: ["dashboard", "users", "bookings", "reports", "inquiries"],
+  OPERATIONS_ADMIN: ["dashboard", "users", "bookings", "zones", "reports", "inquiries", "notifications"],
   EXPERT_VERIFICATION_ADMIN: ["dashboard", "vendors", "can_approve_vendors"],
   VERIFIER_ADMIN: ["dashboard", "vendors", "can_approve_vendors"],
   FINANCE_ADMIN: ["dashboard", "payments", "reports", "can_approve_disbursals", "can_adjust_wallets"],
-  SUPPORT_ADMIN: ["dashboard", "disputes", "ratings", "users", "inquiries"],
+  SUPPORT_ADMIN: ["dashboard", "disputes", "ratings", "users", "inquiries", "notifications"],
   QC_ADMIN: ["dashboard", "approvals", "reports", "can_approve_reports"],
 };
 
@@ -162,6 +176,7 @@ export const normalizePermissions = (perms) => {
     qc: "approvals",
     finance: "payments",
     support: "disputes",
+    operations: "bookings",
   };
 
   const normalized = new Set();
@@ -249,6 +264,7 @@ export const hasAdminPermission = (admin, requiredPermission) => {
     qc: "approvals",
     finance: "payments",
     support: "disputes",
+    operations: "bookings",
   };
 
   const modernTarget = legacyToModernMap[requiredPermission];

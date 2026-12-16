@@ -2,7 +2,6 @@ const express = require('express');
 const router = express.Router();
 const { authenticate } = require('../../middleware/authMiddleware');
 const { requirePermission } = require('../../middleware/roleMiddleware');
-const { ROLES } = require('../../utils/constants');
 const {
   getAllZones,
   getZoneById,
@@ -14,7 +13,7 @@ const {
   getCityBoundary
 } = require('../../controllers/adminControllers/zoneManagementController');
 
-const canManageZones = requirePermission('zones', ROLES.OPERATIONS_ADMIN);
+const canManageZones = requirePermission('zones');
 
 router.use(authenticate, canManageZones);
 
