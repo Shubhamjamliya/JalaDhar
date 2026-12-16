@@ -65,8 +65,8 @@ const computeDynamicStats = async () => {
           ]
         }
       }),
-      Vendor.distinct('state', { state: { $exists: true, $ne: null, $ne: '' } }),
-      Booking.distinct('address.state', { 'address.state': { $exists: true, $ne: null, $ne: '' } })
+      Vendor.distinct('state', { state: { $exists: true, $nin: [null, ''] } }),
+      Booking.distinct('address.state', { 'address.state': { $exists: true, $nin: [null, ''] } })
     ]);
 
     const statesSet = new Set(

@@ -1529,7 +1529,7 @@ const getNearbyVendors = async (req, res) => {
 
     // First, get candidate vendors with services populated
     let vendors = await Vendor.find(query)
-      .select('name email phone experience experienceDetails designation education institution graduationYear specialization surveysCompleted rating bookingStats serviceAreas designation address location services servicePrice machineType workingDays workingHours aboutExpert languages availableServices instruments district state serviceRadius willingToTravel modeOfTravel travelChargesPerKm multipleStates cityId stateId coverAllCityZones coverageStatus zoneId additionalZoneIds isApproved verificationStatus expertId isOnline pausedUntil pauseReason lastOnlineAt lastOfflineAt')
+      .select('name email phone experience experienceDetails designation education institution graduationYear specialization surveysCompleted rating bookingStats serviceAreas designation address location services servicePrice serviceCharges machineType workingDays workingHours aboutExpert languages availableServices instruments district state serviceRadius willingToTravel modeOfTravel travelChargesPerKm multipleStates cityId stateId coverAllCityZones coverageStatus zoneId additionalZoneIds isApproved verificationStatus expertId isOnline pausedUntil pauseReason lastOnlineAt lastOfflineAt')
       .populate('zoneId', 'name displayName state district')
       .populate({
         path: 'services',
@@ -1653,6 +1653,7 @@ const getNearbyVendors = async (req, res) => {
         serviceAreas,
         category: serviceCategory,
         servicePrice: vendor.servicePrice || minPrice,
+        serviceCharges: vendor.serviceCharges,
         minPrice,
         serviceTags: (vendor.services && vendor.services.length > 0)
           ? vendor.services.map(s => s.category || s.name).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3)
@@ -1770,7 +1771,7 @@ const getVendorProfile = async (req, res) => {
     }
 
     const vendor = await Vendor.findById(vendorId)
-      .select('name email phone experience experienceDetails designation education institution graduationYear specialization surveysCompleted machineType rating bookingStats serviceAreas address location services servicePrice isActive isApproved gender educationalQualifications workingDays workingHours aboutExpert languages availableServices instruments district state serviceRadius willingToTravel modeOfTravel travelChargesPerKm multipleStates panNo isGstRegistered gstNumber isOnline pausedUntil pauseReason lastOnlineAt lastOfflineAt')
+      .select('name email phone experience experienceDetails designation education institution graduationYear specialization surveysCompleted machineType rating bookingStats serviceAreas address location services servicePrice serviceCharges isActive isApproved gender educationalQualifications workingDays workingHours aboutExpert languages availableServices instruments district state serviceRadius willingToTravel modeOfTravel travelChargesPerKm multipleStates panNo isGstRegistered gstNumber isOnline pausedUntil pauseReason lastOnlineAt lastOfflineAt')
       .populate({
         path: 'services',
         select: 'name category price description images status isActive machineType'
@@ -1794,12 +1795,12 @@ const getVendorProfile = async (req, res) => {
     // specific documents fetch (Profile Picture and Certificates)
     const documents = await VendorDocument.find({
       vendor: vendorId,
-      documentType: { $in: ['CERTIFICATE', 'TRAINING_CERTIFICATE', 'PROFILE_PICTURE'] },
+      documentType: { $in: ['CERTIFICATE', 'PG_CERTIFICATE', 'TRAINING_CERTIFICATE', 'PROFILE_PICTURE'] },
       isActive: true
     }).select('documentType url name certificateName');
 
     const profilePicDoc = documents.find(doc => doc.documentType === 'PROFILE_PICTURE');
-    const degreeCertificates = documents.filter(doc => doc.documentType === 'CERTIFICATE');
+    const degreeCertificates = documents.filter(doc => ['CERTIFICATE', 'PG_CERTIFICATE'].includes(doc.documentType));
     const trainingCertificates = documents.filter(doc => doc.documentType === 'TRAINING_CERTIFICATE');
 
     // Calculate distance if user location provided
@@ -1859,6 +1860,7 @@ const getVendorProfile = async (req, res) => {
       machineType: vendor.machineType || vendor.services?.[0]?.machineType || null,
       surveysCompleted: vendor.surveysCompleted || successfulSurveys,
       servicePrice: expertPrice,
+      serviceCharges: vendor.serviceCharges,
       averageRating: vendor.rating?.averageRating || 0,
       totalRatings: vendor.rating?.totalRatings || 0,
       successCount: successfulSurveys,

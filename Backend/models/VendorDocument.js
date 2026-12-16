@@ -13,6 +13,7 @@ const vendorDocumentSchema = new mongoose.Schema({
       'AADHAR',
       'PAN',
       'CERTIFICATE',
+      'PG_CERTIFICATE',
       'CHEQUE',
       'PROFILE_PICTURE',
       'GROUNDWATER_REG',

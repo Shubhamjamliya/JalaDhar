@@ -1,4 +1,5 @@
 const Vendor = require('../../models/Vendor');
+const { disableVendorServices, restoreVendorServices } = require('../../services/vendorServiceStatus');
 const VendorBankDetails = require('../../models/VendorBankDetails');
 const VendorDocument = require('../../models/VendorDocument');
 const Service = require('../../models/Service');
@@ -175,7 +176,7 @@ const getPendingVendors = async (req, res) => {
 
     const query = {
       isApproved: false,
-      verificationStatus: { $in: ['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED'] }
+      verificationStatus: { $in: ['APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'AWAITING_ACTIVATION'] }
     };
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
@@ -310,6 +311,13 @@ const approveVendor = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Cannot approve an expert whose registration profile is incomplete.'
+      });
+    }
+
+    if (vendor.verificationStatus === 'AWAITING_ACTIVATION') {
+      return res.status(400).json({
+        success: false,
+        message: 'This expert has signed the agreement. Use Grant Activation.'
       });
     }
 
@@ -568,13 +576,11 @@ const deactivateVendor = async (req, res) => {
 
     // Deactivate vendor
     vendor.isActive = false;
+    vendor.accountStatus = 'SUSPENDED';
     await vendor.save();
 
     // Deactivate all vendor services
-    await Service.updateMany(
-      { vendor: vendorId },
-      { isActive: false }
-    );
+    await disableVendorServices(vendorId);
 
     // Record Audit Log
     logAdminActivity({
@@ -634,8 +640,11 @@ const activateVendor = async (req, res) => {
     }
 
     // Activate vendor
+    const legacy = !vendor.accountStatus;
     vendor.isActive = true;
+    vendor.accountStatus = 'ACTIVE';
     await vendor.save();
+    await restoreVendorServices(vendor._id, legacy);
 
     // Record Audit Log
     logAdminActivity({

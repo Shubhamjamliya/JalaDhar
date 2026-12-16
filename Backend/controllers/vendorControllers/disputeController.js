@@ -11,6 +11,7 @@ const { uploadToCloudinary } = require('../../services/cloudinaryService');
 const createDispute = async (req, res) => {
   try {
     const vendorId = req.userId;
+    const { subject, type, description, bookingId } = req.body;
     const finalSubject = (subject && subject.trim()) || type || 'Dispute';
 
     // Validation

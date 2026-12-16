@@ -68,6 +68,11 @@ const adminSchema = new mongoose.Schema({
     trim: true,
     default: null
   },
+  // When login codes were sent, to limit how many guesses anyone can get
+  loginOtpSentAt: {
+    type: [Date],
+    select: false
+  },
   lastLogin: {
     type: Date,
     default: null

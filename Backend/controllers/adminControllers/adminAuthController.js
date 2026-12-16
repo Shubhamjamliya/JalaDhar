@@ -7,6 +7,7 @@ const { createOTPToken, verifyOTPToken, markTokenAsUsed } = require('../../servi
 const { sendOTPEmail } = require('../../services/emailService');
 const { TOKEN_TYPES } = require('../../utils/constants');
 const { generateOTP, generateToken } = require('../../utils/generateOTP');
+const { deliverAdminOtp, issueAdminOtp, consumeAdminOtp } = require('../../services/adminOtpService');
 const { logAdminActivity } = require('../../services/auditLogger');
 
 /**
@@ -83,6 +84,122 @@ const register = async (req, res) => {
   }
 };
 
+// Signs the admin in: records the login, sets cookies and returns tokens
+const startAdminSession = async (res, admin) => {
+  // Update last login
+  admin.lastLogin = new Date();
+  await admin.save();
+
+  // Generate tokens
+  const { accessToken, refreshToken } = generateTokenPair({
+    userId: admin._id,
+    role: admin.role,
+    email: admin.email
+  });
+
+  // Set cookies
+  res.cookie('accessToken', accessToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict',
+    maxAge: 7 * 24 * 60 * 60 * 1000
+  });
+
+  res.cookie('refreshToken', refreshToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict',
+    maxAge: 30 * 24 * 60 * 60 * 1000
+  });
+
+  res.json({
+    success: true,
+    message: 'Login successful',
+    data: {
+      admin: {
+        id: admin._id,
+        name: admin.name,
+        email: admin.email,
+        role: admin.role,
+        permissions: admin.permissions,
+        lastLogin: admin.lastLogin
+      },
+      tokens: {
+        accessToken,
+        refreshToken
+      }
+    }
+  });
+};
+
+const findAdminByIdentifier = (identifier) => {
+  if (identifier.includes('@')) return Admin.findOne({ email: identifier.toLowerCase() });
+  const last10 = identifier.replace(/\D/g, '').slice(-10);
+  if (last10.length !== 10) return null;
+  return Admin.findOne({ phone: { $in: [last10, `+91${last10}`, `91${last10}`] } });
+};
+
+const sendLoginOtp = async (req, res) => {
+  // Same reply whether or not the account exists, so admin emails and numbers cannot be probed
+  const reply = (token) => res.json({
+    success: true,
+    message: 'If this is an active admin account, an OTP has been sent to it',
+    data: { token }
+  });
+  try {
+    const identifier = String(req.body.identifier || '').trim();
+    const admin = identifier ? await findAdminByIdentifier(identifier) : null;
+    if (!admin || admin.isActive === false) return reply(require('../../utils/generateOTP').generateToken(32));
+
+    // At most 5 codes an hour and 20 a day; each code allows 5 tries
+    const hourAgo = Date.now() - 60 * 60 * 1000;
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const { loginOtpSentAt = [] } = await Admin.findById(admin._id).select('+loginOtpSentAt').lean();
+    const today = loginOtpSentAt.filter((at) => at.getTime() > dayAgo);
+    if (today.length >= 20 || today.filter((at) => at.getTime() > hourAgo).length >= 5) {
+      return reply(require('../../utils/generateOTP').generateToken(32));
+    }
+    await Admin.updateOne({ _id: admin._id }, { loginOtpSentAt: [...today, new Date()] });
+
+    const sent = await issueAdminOtp(admin, TOKEN_TYPES.ADMIN_LOGIN);
+    if (!sent) {
+      return res.status(502).json({ success: false, message: 'The code could not be sent. Please log in with your password.' });
+    }
+    reply(sent.token);
+  } catch (error) {
+    console.error('Admin login OTP error:', error);
+    res.status(500).json({ success: false, message: 'Failed to send OTP' });
+  }
+};
+
+const verifyLoginOtp = async (req, res) => {
+  try {
+    const doc = await consumeAdminOtp({ token: req.body.token, otp: req.body.otp, type: TOKEN_TYPES.ADMIN_LOGIN });
+    const admin = doc && await Admin.findById(doc.userId);
+    if (!admin || admin.isActive === false) {
+      return res.status(401).json({ success: false, message: 'Invalid or expired OTP' });
+    }
+    await startAdminSession(res, admin);
+  } catch (error) {
+    console.error('Admin OTP login error:', error);
+    res.status(500).json({ success: false, message: 'Login failed' });
+  }
+};
+
+// OTP the Super Admin needs before deleting an admin
+const sendDeleteOtp = async (req, res) => {
+  try {
+    const target = await Admin.findById(req.params.adminId);
+    if (!target) return res.status(404).json({ success: false, message: 'Admin not found' });
+    const sent = await issueAdminOtp(req.user, TOKEN_TYPES.ADMIN_DELETE, String(target._id), `${target.name} (${target.email})`);
+    if (!sent) return res.status(502).json({ success: false, message: 'The code could not be sent' });
+    res.json({ success: true, message: `OTP sent to ${sent.destination}`, data: { token: sent.token } });
+  } catch (error) {
+    console.error('Admin delete OTP error:', error);
+    res.status(500).json({ success: false, message: 'Failed to send OTP' });
+  }
+};
+
 /**
  * Login admin (supports Email OR Mobile Number)
  */
@@ -95,6 +212,10 @@ const login = async (req, res) => {
         message: 'Validation failed',
         errors: errors.array()
       });
+    }
+
+    if (process.env.ADMIN_PASSWORD_LOGIN === 'false') {
+      return res.status(403).json({ success: false, message: 'Password login is turned off. Please log in with OTP.' });
     }
 
     const { email, password } = req.body;
@@ -152,50 +273,7 @@ const login = async (req, res) => {
       });
     }
 
-    // Update last login
-    admin.lastLogin = new Date();
-    await admin.save();
-
-    // Generate tokens
-    const { accessToken, refreshToken } = generateTokenPair({
-      userId: admin._id,
-      role: admin.role,
-      email: admin.email
-    });
-
-    // Set cookies
-    res.cookie('accessToken', accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000
-    });
-
-    res.cookie('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 30 * 24 * 60 * 60 * 1000
-    });
-
-    res.json({
-      success: true,
-      message: 'Login successful',
-      data: {
-        admin: {
-          id: admin._id,
-          name: admin.name,
-          email: admin.email,
-          role: admin.role,
-          permissions: admin.permissions,
-          lastLogin: admin.lastLogin
-        },
-        tokens: {
-          accessToken,
-          refreshToken
-        }
-      }
-    });
+    await startAdminSession(res, admin);
   } catch (error) {
     console.error('Admin login error:', error);
     res.status(500).json({
@@ -432,38 +510,12 @@ const sendAdminRegistrationOTP = async (req, res) => {
       expiresAt
     });
 
-    let sentSuccessfully = false;
-    let channelMessage = '';
-
-    if (verifyMethod === 'PHONE') {
-      try {
-        const smsService = require('../../services/smsService');
-        const smsResult = await smsService.sendSMSOTP({
-          phone: phone.trim(),
-          otp,
-          type: 'admin_registration'
-        });
-        sentSuccessfully = smsResult?.success === true;
-      } catch (e) {
-        console.warn('⚠️ SMS warning during admin registration OTP:', e.message);
-      }
-      console.log(`🔑 [ADMIN_REGISTRATION_PHONE_OTP] -> Phone: ${phone} | Code: ${otp} | Name: ${name}`);
-      channelMessage = `OTP sent to mobile number ${phone} successfully`;
-    } else {
-      try {
-        const emailResult = await sendOTPEmail({
-          email: email.toLowerCase().trim(),
-          name,
-          otp,
-          type: 'admin_registration'
-        });
-        sentSuccessfully = emailResult?.success === true;
-      } catch (e) {
-        console.warn('⚠️ SMTP warning during admin registration OTP:', e.message);
-      }
-      console.log(`🔑 [ADMIN_REGISTRATION_EMAIL_OTP] -> Email: ${email} | Code: ${otp} | Name: ${name}`);
-      channelMessage = `OTP sent to email ${email} successfully`;
+    // The code goes to the Super Admin who is adding this admin, as approval
+    const destination = await deliverAdminOtp(req.user, otp);
+    if (!destination) {
+      return res.status(502).json({ success: false, message: 'The OTP could not be sent to your mobile or email' });
     }
+    const channelMessage = `Approval OTP sent to your ${destination}`;
 
     res.json({
       success: true,
@@ -575,25 +627,23 @@ const registerAdminWithOTP = async (req, res) => {
     else if (role === 'SUPPORT_ADMIN') department = 'SUPPORT';
     else if (role === 'QC_ADMIN') department = 'QUALITY_CONTROL';
 
-    // Helper for default role permissions
+    // Same defaults as ROLE_DEFAULT_PERMISSIONS in the admin app
     const getDefaultPermissions = (r) => {
       switch (r) {
         case 'SUPER_ADMIN':
         case 'ADMIN':
-          return ['all', 'operations', 'verification', 'finance', 'support', 'qc', 'reports', 'settings'];
-        case 'OPERATIONS_ADMIN':
-          return ['operations', 'reports'];
+          return ['all'];
         case 'EXPERT_VERIFICATION_ADMIN':
         case 'VERIFIER_ADMIN':
-          return ['verification'];
+          return ['dashboard', 'vendors', 'can_approve_vendors'];
         case 'FINANCE_ADMIN':
-          return ['finance', 'reports'];
+          return ['dashboard', 'payments', 'reports', 'can_approve_disbursals', 'can_adjust_wallets'];
         case 'SUPPORT_ADMIN':
-          return ['support'];
+          return ['dashboard', 'disputes', 'ratings', 'users', 'inquiries', 'notifications'];
         case 'QC_ADMIN':
-          return ['qc'];
+          return ['dashboard', 'approvals', 'reports', 'can_approve_reports'];
         default:
-          return ['operations'];
+          return ['dashboard', 'users', 'bookings', 'zones', 'reports', 'inquiries', 'notifications'];
       }
     };
 
@@ -781,6 +831,17 @@ const deleteAdmin = async (req, res) => {
           message: 'Cannot delete the last Super Admin'
         });
       }
+    }
+
+    const approved = await consumeAdminOtp({
+      token: req.body?.token,
+      otp: req.body?.otp,
+      type: TOKEN_TYPES.ADMIN_DELETE,
+      userId: req.user._id,
+      subject: String(admin._id)
+    });
+    if (!approved) {
+      return res.status(400).json({ success: false, message: 'Invalid or expired OTP' });
     }
 
     await Admin.findByIdAndDelete(adminId);
@@ -1049,6 +1110,9 @@ const refreshToken = async (req, res) => {
 };
 
 module.exports = {
+  sendLoginOtp,
+  verifyLoginOtp,
+  sendDeleteOtp,
   register,
   login,
   refreshToken,

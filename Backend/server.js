@@ -217,6 +217,17 @@ const landingRoutes = require('./routes/admin-routes/landingContent.routes');
 app.use('/api/landing', landingRoutes);                          // Public: GET landing content
 app.use('/api/admin/landing', landingRoutes.adminRouter);        // Admin: PATCH + upload image
 app.use('/api/admin/ratings', require('./routes/admin-routes/rating.routes'));
+
+// Expert rewards and benefits
+const benefitRoutes = require('./routes/benefit.routes');
+app.use('/api/vendors/benefits', benefitRoutes.vendorRouter);
+app.use('/api/admin/benefits', benefitRoutes.adminRouter);
+
+// Landing page news, website reviews and visitor count
+const siteRoutes = require('./routes/site.routes');
+app.use('/api/site', siteRoutes.publicRouter);
+app.use('/api/admin/site', siteRoutes.adminRouter);
+app.use('/api/admin/bank-account', require('./routes/bankAccount.routes'));
 app.use('/api/admin/disputes', require('./routes/admin-routes/dispute.routes'));
 app.use('/api/admin/audit-logs', require('./routes/admin-routes/adminAudit.routes'));
 app.use('/api/admin/notifications', require('./routes/admin-routes/adminNotification.routes'));

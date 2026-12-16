@@ -102,7 +102,7 @@ const acceptExpertAgreement = async (req, res) => {
       });
     }
 
-    const allowedStatuses = ['VERIFIED_PENDING_AGREEMENT', 'ACTIVATED', 'APPROVED'];
+    const allowedStatuses = ['VERIFIED_PENDING_AGREEMENT', 'AWAITING_ACTIVATION', 'ACTIVATED', 'APPROVED'];
     const canAcceptAgreement =
       allowedStatuses.includes(vendor.verificationStatus) || vendor.isApproved === true;
 
@@ -135,22 +135,46 @@ const acceptExpertAgreement = async (req, res) => {
       status: 'ACCEPTED'
     });
 
-    // Update vendor profile to ACTIVATED
-    vendor.isApproved = true;
-    vendor.isActive = true;
-    vendor.verificationStatus = 'ACTIVATED';
+    // Signing does not activate a new expert: an admin grants that separately.
+    // Experts who are already active stay active when they accept a new version.
+    if (!vendor.isApproved) vendor.verificationStatus = 'AWAITING_ACTIVATION';
+    else vendor.verificationStatus = 'ACTIVATED';
     vendor.expertAgreementAcceptedVersion = activeVersion;
     vendor.expertAgreementAcceptedAt = new Date();
     await vendor.save();
 
-    console.log(`✅ Expert Agreement ${activeVersion} accepted by ${vendor.name} (${vendor.expertId}) - Status: ACTIVATED`);
+    console.log(`✅ Expert Agreement ${activeVersion} accepted by ${vendor.name} (${vendor.expertId}) - Status: ${vendor.verificationStatus}`);
+
+    if (vendor.verificationStatus === 'AWAITING_ACTIVATION') {
+      try {
+        const Admin = require('../../models/Admin');
+        const { sendNotification } = require('../../services/notificationService');
+        const admins = await Admin.find({
+          isActive: true,
+          $or: [{ role: { $in: ['SUPER_ADMIN', 'ADMIN'] } }, { permissions: { $in: ['all', 'can_approve_vendors'] } }]
+        }).select('_id').lean();
+        await Promise.all(admins.map((admin) => sendNotification({
+          recipient: admin._id,
+          recipientModel: 'Admin',
+          type: 'NEW_VENDOR_REGISTRATION',
+          title: 'Expert waiting for activation',
+          message: `${vendor.name} has signed the agreement and needs Grant Activation.`,
+          relatedEntity: { entityType: 'Vendor', entityId: vendor._id },
+          actionUrl: `/admin/vendors/${vendor._id}`
+        })));
+      } catch (notifyError) {
+        console.warn('Activation request notification error:', notifyError.message);
+      }
+    }
 
     return res.status(200).json({
       success: true,
-      message: 'Expert Onboarding Agreement accepted & account activated successfully!',
+      message: vendor.isApproved
+        ? 'Expert Onboarding Agreement accepted'
+        : 'Agreement accepted. Your account will be activated after admin permission.',
       data: {
         expertId: vendor.expertId,
-        verificationStatus: 'ACTIVATED',
+        verificationStatus: vendor.verificationStatus,
         acceptedAt: vendor.expertAgreementAcceptedAt,
         logId: logRecord._id
       }

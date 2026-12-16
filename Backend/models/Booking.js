@@ -503,7 +503,17 @@ const bookingSchema = new mongoose.Schema({
       recommendedBoreDepth: Number,
       recommendedCasingDepth: Number,
       expectedFractureDepths: String,
-      expectedYield: Number
+      expectedYield: Number, // no longer collected; kept for older reports
+      // Further recommended points beyond the primary one above
+      additionalPoints: [{
+        _id: false,
+        pointNumber: String,
+        latitude: String,
+        longitude: String,
+        boreDepth: Number,
+        casingDepth: Number,
+        fractureDepths: String
+      }]
     },
 
     // Drilling Instructions

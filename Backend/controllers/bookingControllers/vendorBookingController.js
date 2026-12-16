@@ -1338,7 +1338,11 @@ const markVisitedAndUploadReport = async (req, res) => {
     if (req.files) {
       // Upload images safely
       if (req.files.images && req.files.images.length > 0) {
-        for (const file of req.files.images) {
+        // GPS position and point label of each photo, in upload order
+        let imageMeta = [];
+        try { imageMeta = JSON.parse(req.body.imageMeta || '[]'); } catch { imageMeta = []; }
+
+        for (const [index, file] of req.files.images.entries()) {
           if (!file || !file.buffer) continue;
           try {
             const result = await uploadToCloudinary(file.buffer, 'booking-reports/images');
@@ -1346,9 +1350,10 @@ const markVisitedAndUploadReport = async (req, res) => {
               url: result.secure_url,
               publicId: result.public_id,
               geoTag: {
-                lat: parseNum(req.body[`image_${file.fieldname}_lat`]) || null,
-                lng: parseNum(req.body[`image_${file.fieldname}_lng`]) || null
+                lat: parseNum(imageMeta[index]?.lat) || null,
+                lng: parseNum(imageMeta[index]?.lng) || null
               },
+              category: imageMeta[index]?.category || undefined,
               uploadedAt: new Date()
             });
           } catch (cloudErr) {
@@ -1430,6 +1435,8 @@ const markVisitedAndUploadReport = async (req, res) => {
       reportData.surveyRecommendations.recommendedBoreDepth = parseNum(reportData.surveyRecommendations.recommendedBoreDepth);
       reportData.surveyRecommendations.recommendedCasingDepth = parseNum(reportData.surveyRecommendations.recommendedCasingDepth);
       reportData.surveyRecommendations.expectedYield = parseNum(reportData.surveyRecommendations.expectedYield);
+      reportData.surveyRecommendations.additionalPoints = (reportData.surveyRecommendations.additionalPoints || [])
+        .map((point) => ({ ...point, boreDepth: parseNum(point.boreDepth), casingDepth: parseNum(point.casingDepth) }));
     }
     if (reportData.drillingInstructions) {
       reportData.drillingInstructions.stopDrillingDepth = parseNum(reportData.drillingInstructions.stopDrillingDepth);

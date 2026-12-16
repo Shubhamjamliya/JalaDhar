@@ -168,6 +168,7 @@ const deactivateUser = async (req, res) => {
 
     // Deactivate user
     user.isActive = false;
+    user.accountStatus = 'SUSPENDED';
     await user.save();
 
     res.json({
@@ -217,6 +218,7 @@ const activateUser = async (req, res) => {
 
     // Activate user
     user.isActive = true;
+    user.accountStatus = 'ACTIVE';
     await user.save();
 
     res.json({

@@ -292,7 +292,7 @@ const getQuickActions = async (req, res) => {
         ],
         helpline: {
           phone: "+91 800-000-0000",
-          email: "info@jaladhaaraapp.com",
+          email: "info@jaladhaaraapp.in",
           disputeUrl: "/user/disputes/create"
         }
       }

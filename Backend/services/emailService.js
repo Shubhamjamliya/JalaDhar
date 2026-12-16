@@ -125,7 +125,7 @@ const sendEmail = async ({ to, subject, html, text, attachments = [], replyTo = 
       message: error.message,
       code: error.code,
       command: error.command,
-      emailFrom: process.env.EMAIL_FROM || fromEmail || 'NOT SET',
+      emailFrom: process.env.EMAIL_FROM || 'NOT SET',
       emailHost: process.env.EMAIL_HOST || 'smtp.gmail.com'
     });
     return { success: false, error: error.message };
@@ -230,7 +230,7 @@ const renderEmailShell = ({ title, badgeText, badgeBg = '#EFF6FF', badgeColor = 
  * Send OTP email
  * @param {Object} params - { email, name, otp, type }
  */
-const sendOTPEmail = async ({ email, name, otp, type = 'verification' }) => {
+const sendOTPEmail = async ({ email, name, otp, type = 'verification', target }) => {
   let subject = 'Email Verification Code – Jaladhaara';
   let badgeText = 'Email Verification';
   let badgeBg = '#EFF6FF';
@@ -239,7 +239,16 @@ const sendOTPEmail = async ({ email, name, otp, type = 'verification' }) => {
   let heroSubtitle = 'Use the 6-digit authentication code below to verify your account.';
   let purposeDescription = 'We received a request to verify your email address on the Jaladhaara platform.';
 
-  if (type === 'password_reset') {
+  if (type === 'admin_delete') {
+    subject = 'Approve Admin Deletion – Jaladhaara';
+    badgeText = 'Admin Deletion';
+    badgeBg = '#FEE2E2';
+    badgeColor = '#B91C1C';
+    heroTitle = 'Approve Admin Deletion';
+    heroSubtitle = 'This code deletes an administrator account.';
+    const safeTarget = String(target || 'an admin').replace(/[<>&"]/g, '');
+    purposeDescription = `Use this code only if you are deleting <strong>${safeTarget}</strong>. If you did not start this, do not share the code and change your password.`;
+  } else if (type === 'password_reset') {
     subject = 'Password Reset Code – Jaladhaara';
     badgeText = 'Password Reset';
     badgeBg = '#FEF3C7';
@@ -641,7 +650,7 @@ const sendBookingConfirmationEmail = async ({
               <td align="left" vertical-align="top" width="30%" style="padding-left: 15px;">
                 <div style="font-size: 12px; font-weight: 700; color: #0F172A; margin-bottom: 6px;">Need Help?</div>
                 <div style="font-size: 12px; color: #475569; margin-bottom: 4px;">📞 +91 6300 123 456</div>
-                <div style="font-size: 12px; color: #475569;">✉️ info@jaladhaaraapp.com</div>
+                <div style="font-size: 12px; color: #475569;">✉️ info@jaladhaaraapp.in</div>
               </td>
 
               <td align="right" vertical-align="top" width="25%">

@@ -145,8 +145,8 @@ async function sendPushNotification(tokens, payload) {
           link: stringData.link || '/'
         },
         notification: {
-          icon: '/favicon.png',
-          badge: '/favicon.png',
+          icon: '/icon-192x192.png',
+          badge: '/badge-96x96.png',
           tag: stringData.notificationId || undefined
         }
       }

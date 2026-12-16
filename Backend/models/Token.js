@@ -18,7 +18,7 @@ const tokenSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['PASSWORD_RESET', 'EMAIL_VERIFICATION', 'PHONE_VERIFICATION', 'ADMIN_REGISTRATION'],
+    enum: ['PASSWORD_RESET', 'EMAIL_VERIFICATION', 'PHONE_VERIFICATION', 'ADMIN_REGISTRATION', 'ADMIN_LOGIN', 'ADMIN_DELETE'],
     required: true
   },
   email: {

@@ -170,7 +170,7 @@ const vendorSchema = new mongoose.Schema({
   },
   verificationStatus: {
     type: String,
-    enum: ['INCOMPLETE', 'APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'ACTIVATED', 'APPROVED', 'REJECTED'],
+    enum: ['INCOMPLETE', 'APPLICATION_SUBMITTED', 'PENDING', 'MORE_DOCS_NEEDED', 'VERIFIED_PENDING_AGREEMENT', 'AWAITING_ACTIVATION', 'ACTIVATED', 'APPROVED', 'REJECTED'],
     default: 'APPLICATION_SUBMITTED'
   },
   onboardingCompletedAt: {
@@ -227,6 +227,11 @@ const vendorSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: true
+  },
+  accountStatus: {
+    type: String,
+    enum: ['ACTIVE', 'ON_HOLD', 'SUSPENDED', 'REMOVED'],
+    default: undefined
   },
   // Real-time online availability & smart pause
   isOnline: {
@@ -379,8 +384,8 @@ const vendorSchema = new mongoose.Schema({
   workingHours: {
     type: mongoose.Schema.Types.Mixed,
     default: {
-      start: '08:00',
-      end: '19:00',
+      start: '06:30',
+      end: '18:30',
       preset: 'MORNING_TO_EVENING',
       label: '08:00 AM - 07:00 PM'
     }
@@ -426,6 +431,11 @@ const vendorSchema = new mongoose.Schema({
       default: Date.now
     }
   }],
+  // Additional quoted rates. servicePrice below is the per-visit charge used for booking.
+  serviceCharges: {
+    perAcre: { type: Number, min: 0, default: null },
+    perPoint: { type: Number, min: 0, default: null }
+  },
   // Global service price (expertise fee) - set by vendor
   servicePrice: {
     type: Number,

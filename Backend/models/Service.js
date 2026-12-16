@@ -67,6 +67,11 @@ const serviceSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  // Set when a hold/suspension switched this service off, so reactivation restores only those
+  disabledByAccountStatus: {
+    type: Boolean,
+    default: false
+  },
   rejectionReason: {
     type: String,
     default: null

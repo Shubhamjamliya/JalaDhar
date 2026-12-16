@@ -130,7 +130,7 @@ function computeVendorProfileCompletion(vendor, bankDetails = null, documents = 
   const hasMachine = hasText(vendor.machineType) || (Array.isArray(vendor.instruments) && vendor.instruments.length > 0);
   if (!hasMachine) trainingMissing.push('Survey Equipment Used');
   if (vendor.servicePrice === undefined || vendor.servicePrice === null || Number(vendor.servicePrice) <= 0) {
-    trainingMissing.push('Survey Base Fee');
+    trainingMissing.push('Per Visit Charge');
   }
   if (isRequired('equipmentPhoto') && !docTypes.has('EQUIPMENT_PHOTO')) trainingMissing.push('Equipment Photo');
   const galleryCount = Array.isArray(vendor.gallery) ? vendor.gallery.length : 0;
@@ -246,6 +246,7 @@ function formatVendorDocuments(documents = [], vendor = {}) {
     CHEQUE: { listKey: null, singleKey: 'cancelledCheque' },
     GROUNDWATER_REG: { listKey: 'groundwaterRegDocs', singleKey: 'groundwaterRegDetails', fallbackName: 'Groundwater Reg.' },
     CERTIFICATE: { listKey: 'certificates', singleKey: null },
+    PG_CERTIFICATE: { listKey: 'pgCertificates', singleKey: null, fallbackName: 'Post-Graduation Certificate' },
     TRAINING_CERTIFICATE: { listKey: 'trainingCertificates', singleKey: null },
     EQUIPMENT_PHOTO: { listKey: 'equipmentPhotos', singleKey: 'equipmentPhoto' },
     SAMPLE_REPORT: { listKey: 'sampleReports', singleKey: 'sampleReport' },
@@ -285,7 +286,7 @@ function formatVendorDocuments(documents = [], vendor = {}) {
   });
 
   if (vendor?.documents && typeof vendor.documents === 'object') {
-    ['profilePicture', 'aadharCard', 'aadharCards', 'panCard', 'panCards', 'cancelledCheque', 'groundwaterRegDetails', 'groundwaterRegDocs', 'certificates', 'trainingCertificates', 'equipmentPhoto', 'equipmentPhotos', 'sampleReport', 'sampleReports', 'professionalMembership', 'professionalMemberships', 'registrationCertificate', 'registrationCertificates'].forEach((k) => {
+    ['profilePicture', 'aadharCard', 'aadharCards', 'panCard', 'panCards', 'cancelledCheque', 'groundwaterRegDetails', 'groundwaterRegDocs', 'certificates', 'trainingCertificates', 'equipmentPhoto', 'equipmentPhotos', 'sampleReport', 'sampleReports', 'professionalMembership', 'professionalMemberships', 'registrationCertificate', 'registrationCertificates', 'pgCertificates'].forEach((k) => {
       if (!formatted[k] && vendor.documents[k]) {
         formatted[k] = vendor.documents[k];
       }

@@ -40,7 +40,7 @@ CORE KNOWLEDGE BASE:
    - Payments & Invoices: /user/payments-invoices
    - Download Survey Reports (PDF): /user/survey-reports
    - Submit Dispute / Raise Ticket: /user/disputes/create
-   - Helpline: +91 800-000-0000 | Email: info@jaladhaaraapp.com
+   - Helpline: +91 800-000-0000 | Email: info@jaladhaaraapp.in
 
 RESPONSE RULES:
 - Always format internal app links as Markdown links like [Book Survey](/user/survey), [View Bookings](/user/status), [Payments](/user/payments-invoices), or [Survey Reports](/user/survey-reports).

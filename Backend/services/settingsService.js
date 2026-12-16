@@ -313,7 +313,7 @@ const initializeDefaultSettings = async () => {
     },
     {
       key: 'BILLING_EMAIL',
-      value: 'info@jaladhaaraapp.com',
+      value: 'info@jaladhaaraapp.in',
       label: 'Billing Email',
       description: 'Email address shown on invoices',
       type: 'string',
