@@ -171,11 +171,11 @@ export default function ContactPage() {
                       Direct inquiries, partnership proposals & support:
                     </p>
                     <a
-                      href="mailto:info@jaladhaaraapp.com"
+                      href="mailto:info@jaladhaaraapp.in"
                       className="text-sm sm:text-base font-bold text-[var(--color-primary)] hover:underline inline-flex items-center gap-1.5"
                     >
                       <MessageCircle className="w-4 h-4" />
-                      info@jaladhaaraapp.com
+                      info@jaladhaaraapp.in
                     </a>
                   </div>
                 </div>

@@ -272,7 +272,7 @@ const PolicyModal = ({ type, onClose, onAgree, loadingAction = false }) => {
         {
           heading: "1. How to Request Account & Data Deletion",
           points: [
-            "Send an email from your registered email or mention your registered mobile number to info@jaladhaaraapp.com with subject: Data Deletion Request.",
+            "Send an email from your registered email or mention your registered mobile number to info@jaladhaaraapp.in with subject: Data Deletion Request.",
             "Upon verification, profile details, GPS pins, uploaded media, and notification tokens are permanently deleted, subject to mandatory statutory financial audit retention."
           ]
         }

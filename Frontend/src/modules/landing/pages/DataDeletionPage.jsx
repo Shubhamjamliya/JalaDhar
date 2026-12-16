@@ -21,7 +21,7 @@ export default function DataDeletionPage() {
     platform: 'Jaladhaara (Web, Android & iOS)',
     companyName: 'Jaladhaara Groundwater Survey Pvt. Ltd.',
     address: '2-41/13/PMR/5F, 5th Floor, Melkiors Pride, Khanamet, Hitex Road, Hyderabad, Telangana, India',
-    email: 'info@jaladhaaraapp.com',
+    email: 'info@jaladhaaraapp.in',
     effectiveDate: '01/09/2026',
     lastUpdated: '2026',
     preamble: "In accordance with Meta Platform Terms, Google Play Policies, and India's Digital Personal Data Protection (DPDP) Act, you have full control over your personal data.",
@@ -51,7 +51,7 @@ export default function DataDeletionPage() {
 
         const companyName = getP('data_deletion_company_name') || getP('privacy_company_name') || getB('BILLING_COMPANY_NAME') || 'Jaladhaara Groundwater Survey Pvt. Ltd.';
         const address = getP('data_deletion_company_address') || getP('privacy_company_address') || getB('BILLING_ADDRESS') || '2-41/13/PMR/5F, 5th Floor, Melkiors Pride, Khanamet, Hitex Road, Hyderabad, Telangana, India';
-        const email = getP('data_deletion_contact_email') || getP('privacy_contact_email') || getB('BILLING_EMAIL') || 'info@jaladhaaraapp.com';
+        const email = getP('data_deletion_contact_email') || getP('privacy_contact_email') || getB('BILLING_EMAIL') || 'info@jaladhaaraapp.in';
         const platform = getP('data_deletion_platform_scope') || getP('privacy_platform_scope') || 'Jaladhaara (Web, Android & iOS)';
         const effectiveDate = getP('data_deletion_effective_date') || getP('privacy_effective_date') || '01/09/2026';
         const lastUpdated = getP('data_deletion_last_updated') || getP('privacy_last_updated') || new Date().getFullYear().toString();

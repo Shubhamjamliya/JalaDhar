@@ -478,11 +478,11 @@ export default function Navbar() {
 
               <div className="flex items-center justify-center pt-0.5 text-[11px] text-slate-500">
                 <a 
-                  href="mailto:info@jaladhaaraapp.com" 
+                  href="mailto:info@jaladhaaraapp.in" 
                   className="flex items-center gap-1.5 hover:text-[var(--color-primary)] transition-colors"
                 >
                   <Mail className="w-3.5 h-3.5 text-[var(--color-primary)]" />
-                  <span>info@jaladhaaraapp.com</span>
+                  <span>info@jaladhaaraapp.in</span>
                 </a>
               </div>
             </div>

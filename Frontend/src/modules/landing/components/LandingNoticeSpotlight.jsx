@@ -158,12 +158,14 @@ export default function LandingNoticeSpotlight({ variant = 'subnav', portal = 'l
       aria-label="Platform Announcement"
       className={`w-full py-1.5 sm:py-2 px-3 sm:px-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-colors duration-300 ${currentTheme.bar}`}
     >
-      <div className="max-w-7xl mx-auto flex items-center justify-center gap-1.5 sm:gap-2 text-center text-xs sm:text-sm font-medium">
+      <div className="max-w-7xl mx-auto flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-medium">
         <IconComponent className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 inline-block -mt-0.5 ${currentTheme.iconClass}`} />
-        <p className="leading-snug">
+        <div className="notice-scroll flex-1 min-w-0 overflow-hidden">
+        <p className="notice-scroll-text leading-snug whitespace-nowrap">
           <strong className={`font-bold mr-1 ${currentTheme.badgeClass}`}>Notice:</strong>
           <span className={`font-semibold ${currentTheme.textClass}`}>{bannerText}</span>
         </p>
+        </div>
       </div>
     </aside>
   );

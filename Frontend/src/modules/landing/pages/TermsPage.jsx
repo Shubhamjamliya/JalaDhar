@@ -61,7 +61,7 @@ const DEFAULT_TERMS_HTML = `
 <p>These Terms & Conditions shall be governed by and construed in accordance with the laws of India. Any legal disputes or claims arising hereunder shall be subject to the exclusive jurisdiction of the competent courts at Hyderabad, Telangana.</p>
 
 <h3>10. GRIEVANCE REDRESSAL & CONTACT</h3>
-<p>For questions regarding these Terms, booking terms, or grievance redressal, please contact our Legal & Compliance Desk at: <a href="mailto:info@jaladhaaraapp.com" class="text-blue-600 font-semibold underline">info@jaladhaaraapp.com</a>.</p>
+<p>For questions regarding these Terms, booking terms, or grievance redressal, please contact our Legal & Compliance Desk at: <a href="mailto:info@jaladhaaraapp.in" class="text-blue-600 font-semibold underline">info@jaladhaaraapp.in</a>.</p>
 `;
 
 export default function TermsPage() {
@@ -72,7 +72,7 @@ export default function TermsPage() {
     platform: 'Jaladhaara (Web, Android & iOS)',
     companyName: 'Jaladhaara Groundwater Survey Pvt. Ltd.',
     address: 'Hyderabad, Telangana, India',
-    email: 'info@jaladhaaraapp.com',
+    email: 'info@jaladhaaraapp.in',
     effectiveDate: '01/09/2026',
     lastUpdated: '2026',
     preamble: 'These Terms & Conditions ("Terms") govern the rules and standards for using the Jaladhaara platform, applications, and groundwater survey booking services. By accessing or using the platform, registering an account, or requesting a survey, you confirm that you have read, understood, and agreed to these Terms.',
@@ -100,7 +100,7 @@ export default function TermsPage() {
 
         const companyName = getP('terms_company_name') || getB('BILLING_COMPANY_NAME') || 'Jaladhaara Groundwater Survey Pvt. Ltd.';
         const address = getP('terms_company_address') || getB('BILLING_ADDRESS') || 'Hyderabad, Telangana, India';
-        const email = getP('terms_contact_email') || getB('BILLING_EMAIL') || 'info@jaladhaaraapp.com';
+        const email = getP('terms_contact_email') || getB('BILLING_EMAIL') || 'info@jaladhaaraapp.in';
         const platform = getP('terms_platform_scope') || 'Jaladhaara (Web, Android & iOS)';
         const effectiveDate = getP('terms_effective_date') || '01/09/2026';
         const lastUpdated = getP('terms_last_updated') || new Date().getFullYear().toString();

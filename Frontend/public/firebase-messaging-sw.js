@@ -62,8 +62,8 @@ function attachBackgroundHandler() {
     const title = payload.notification?.title || payload.data?.title || 'JalaDhar Notification';
     const notificationOptions = {
       body: payload.notification?.body || payload.data?.body || '',
-      icon: payload.notification?.icon || '/favicon.png',
-      badge: '/favicon.png',
+      icon: payload.notification?.icon || '/icon-192x192.png',
+      badge: '/badge-96x96.png',
       data: {
         ...(payload.data || {}),
         link: payload.data?.link || '/',
@@ -114,8 +114,8 @@ self.addEventListener('push', (event) => {
     const title = payload.notification?.title || payload.data?.title || 'JalaDhar Notification';
     const options = {
       body: payload.notification?.body || payload.data?.body || '',
-      icon: payload.notification?.icon || '/favicon.png',
-      badge: '/favicon.png',
+      icon: payload.notification?.icon || '/icon-192x192.png',
+      badge: '/badge-96x96.png',
       data: {
         ...(payload.data || {}),
         link: payload.data?.link || '/',

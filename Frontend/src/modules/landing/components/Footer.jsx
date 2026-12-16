@@ -71,6 +71,22 @@ export default function Footer({ cms = (path, fallback) => fallback }) {
                   </li>
                   <li>
                     <Link 
+                      to="/walta-act" 
+                      className="text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors"
+                    >
+                      WALTA Act Guidelines
+                    </Link>
+                  </li>
+                  <li>
+                    <Link 
+                      to="/reschedule-policy" 
+                      className="text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors"
+                    >
+                      Reschedule Policy
+                    </Link>
+                  </li>
+                  <li>
+                    <Link 
                       to="/data-deletion" 
                       className="text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors"
                     >
@@ -103,11 +119,11 @@ export default function Footer({ cms = (path, fallback) => fallback }) {
 
                   <div className="pt-2 border-t border-[var(--color-border)]">
                     <a 
-                      href="mailto:info@jaladhaaraapp.com" 
+                      href="mailto:info@jaladhaaraapp.in" 
                       className="inline-flex items-center gap-1.5 text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] font-semibold transition-colors group text-[11px] sm:text-xs"
                     >
                       <MessageCircle className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0 group-hover:scale-110 transition-transform" />
-                      <span className="whitespace-nowrap">info@jaladhaaraapp.com</span>
+                      <span className="whitespace-nowrap">info@jaladhaaraapp.in</span>
                     </a>
                   </div>
                 </div>

@@ -15,6 +15,10 @@ import Footer from './components/Footer';
 import Logo from './components/Logo';
 import { GooglePlayBadge, AppStoreBadge } from './components/StoreBadges';
 import { Link } from 'react-router-dom';
+import useSiteContent from './hooks/useSiteContent';
+import LatestNews from './components/LatestNews';
+import ReviewForm from './components/ReviewForm';
+import { ArrowUpRight } from 'lucide-react';
 
 import {
   MapPin,
@@ -122,6 +126,11 @@ function getEmbedUrl(rawUrl) {
 }
 
 export default function LandingPage() {
+  const { posts, reviews, visitors } = useSiteContent();
+  // Approved website reviews replace the sample testimonials once there are any
+  const testimonials = reviews.length
+    ? reviews.map((r) => ({ ...r, role: [r.role === 'EXPERT' ? 'Expert' : 'User', r.place].filter(Boolean).join(', ') }))
+    : reviewsData;
   const appsScrollRef = useRef(null);
   const [activeVideo, setActiveVideo] = useState(null);
   // 'landscape' | 'portrait' | 'detecting' — drives modal shape
@@ -496,7 +505,12 @@ export default function LandingPage() {
                     For Surveyors
                   </div>
                 </div>
-                <h3 className="text-xl sm:text-3xl lg:text-4xl font-bold mb-2 sm:mb-2.5 text-white leading-tight">Jaladhaara <span className="text-[#90E0EF]">Expert</span></h3>
+                <h3 className="text-xl sm:text-3xl lg:text-4xl font-bold mb-2 sm:mb-2.5 text-white leading-tight">
+                  <a href="/vendor/login" className="inline-flex items-center gap-1.5">
+                    <span>Jaladhaara <span className="text-[#90E0EF]">Expert</span></span>
+                    <ArrowUpRight className="w-6 h-6 sm:w-8 sm:h-8 text-[#90E0EF]" aria-hidden="true" />
+                  </a>
+                </h3>
                 <p className="text-white/80 text-xs sm:text-base leading-relaxed mb-3.5 sm:mb-5 max-w-md">
                   A dedicated workspace for verified groundwater experts to manage bookings, conduct field surveys, submit geoscientific digital reports, and build a trusted professional profile.
                 </p>
@@ -547,6 +561,8 @@ export default function LandingPage() {
         </div>
       </section>
 
+      <LatestNews posts={posts} />
+
       {/* Reviews & Social Proof Section */}
       <section id="reviews" className="scroll-mt-20 sm:scroll-mt-24 pt-10 sm:pt-14 lg:pt-16 pb-12 sm:pb-16 lg:pb-20 px-4 sm:px-6 lg:px-8 xl:px-12 w-full relative overflow-hidden bg-[var(--color-surface)]">
         <div className="max-w-6xl mx-auto mb-6 sm:mb-8 lg:mb-10 text-center reveal">
@@ -563,7 +579,7 @@ export default function LandingPage() {
 
         {/* Testimonials 3-Card Showcase */}
         <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 reveal">
-          {reviewsData.slice(0, 3).map((review, idx) => (
+          {testimonials.slice(0, 3).map((review, idx) => (
             <div 
               key={idx} 
               className="bg-white rounded-2xl sm:rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-lg shadow-blue-900/5 flex flex-col justify-between hover:-translate-y-1.5 hover:shadow-xl hover:border-[var(--color-primary)]/40 transition-all duration-300 group"
@@ -572,7 +588,7 @@ export default function LandingPage() {
                 {/* 5-Star Rating */}
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex gap-1 text-amber-400">
-                    {[...Array(5)].map((_, i) => (
+                    {[...Array(review.rating || 5)].map((_, i) => (
                       <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
                     ))}
                   </div>
@@ -600,6 +616,13 @@ export default function LandingPage() {
             </div>
           ))}
         </div>
+
+        <ReviewForm />
+        {visitors > 0 && (
+          <p className="mt-5 text-center text-sm font-semibold text-[var(--color-text-secondary)]">
+            {visitors.toLocaleString('en-IN')} visitors so far
+          </p>
+        )}
 
         {/* Trust Metrics Strip */}
         <div className="mt-10 sm:mt-14 max-w-5xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5 text-center reveal">

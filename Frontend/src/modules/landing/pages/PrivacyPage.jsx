@@ -17,7 +17,7 @@ const DEFAULT_PRIVACY_HTML = `
 <p>The Jaladhaara platform, applications, and groundwater survey coordination services are owned and operated by:</p>
 <p><strong>Legal Entity:</strong> Jaladhaara Groundwater Survey Pvt. Ltd.<br />
 <strong>Registered Office:</strong> Hyderabad, Telangana, India<br />
-<strong>Support &amp; Grievance Email:</strong> <a href="mailto:info@jaladhaaraapp.com" class="text-blue-600 font-semibold underline">info@jaladhaaraapp.com</a><br />
+<strong>Support &amp; Grievance Email:</strong> <a href="mailto:info@jaladhaaraapp.in" class="text-blue-600 font-semibold underline">info@jaladhaaraapp.in</a><br />
 <strong>Website:</strong> jaladhaaraapp.com</p>
 
 <h3>2. INFORMATION WE MAY COLLECT</h3>
@@ -65,7 +65,7 @@ const DEFAULT_PRIVACY_HTML = `
 <h3>7. GRIEVANCE REDRESSAL OFFICER</h3>
 <p>In accordance with the Information Technology Act and DPDP rules, our designated Grievance Officer can be contacted for any privacy concerns, complaints, or account data requests:</p>
 <p><strong>Grievance Officer:</strong> Jaladhaara Compliance Desk<br />
-<strong>Email:</strong> <a href="mailto:info@jaladhaaraapp.com" class="text-blue-600 font-semibold underline">info@jaladhaaraapp.com</a><br />
+<strong>Email:</strong> <a href="mailto:info@jaladhaaraapp.in" class="text-blue-600 font-semibold underline">info@jaladhaaraapp.in</a><br />
 <strong>Company:</strong> Jaladhaara Groundwater Survey Pvt. Ltd.<br />
 <strong>Jurisdiction:</strong> Hyderabad, Telangana, India.</p>
 `;
@@ -77,7 +77,7 @@ export default function PrivacyPage() {
     platform: 'Jaladhaara (Web, Android & iOS)',
     companyName: 'Jaladhaara Groundwater Survey Pvt. Ltd.',
     address: 'Hyderabad, Telangana, India',
-    email: 'info@jaladhaaraapp.com',
+    email: 'info@jaladhaaraapp.in',
     effectiveDate: '01/09/2026',
     lastUpdated: '2026',
     preamble: 'Jaladhaara Groundwater Survey Pvt. Ltd. ("Jaladhaara", "we", "our") respects your privacy and works to keep your personal information safe. This Privacy Policy explains what personal data Jaladhaara collects, how it uses and stores it, who it may share it with, and how it protects it when you use the Jaladhaara applications, website, and related services.',
@@ -104,7 +104,7 @@ export default function PrivacyPage() {
 
         const companyName = getP('privacy_company_name') || getB('BILLING_COMPANY_NAME') || 'Jaladhaara Groundwater Survey Pvt. Ltd.';
         const address = getP('privacy_company_address') || getB('BILLING_ADDRESS') || 'Hyderabad, Telangana, India';
-        const email = getP('privacy_contact_email') || getB('BILLING_EMAIL') || 'info@jaladhaaraapp.com';
+        const email = getP('privacy_contact_email') || getB('BILLING_EMAIL') || 'info@jaladhaaraapp.in';
         const platform = getP('privacy_platform_scope') || 'Jaladhaara (Web, Android & iOS)';
         const effectiveDate = getP('privacy_effective_date') || '01/09/2026';
         const lastUpdated = getP('privacy_last_updated') || new Date().getFullYear().toString();
