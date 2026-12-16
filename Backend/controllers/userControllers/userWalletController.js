@@ -191,7 +191,8 @@ const getWithdrawalRequests = async (req, res) => {
 const updatePayoutDetails = async (req, res) => {
   try {
     const userId = req.userId;
-    const { payoutType, upiId, accountDetails } = req.body;
+    const { payoutType, upiId } = req.body;
+    let { accountDetails } = req.body;
 
     if (payoutType === 'UPI') {
       const upiCheck = validateUPI(upiId);

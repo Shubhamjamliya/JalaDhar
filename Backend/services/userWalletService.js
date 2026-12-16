@@ -5,6 +5,20 @@ const UserWithdrawalRequest = require('../models/UserWithdrawalRequest');
 const { sendNotification } = require('./notificationService');
 const { validateAccountNumber, validateIFSC, validateUPI, validateBankDetails } = require('../utils/bankValidator');
 
+// Builds the saved payout record, keeping the other method's saved values.
+// Mongoose rejects null/undefined for the nested accountDetails object, so the
+// key is left out when there is no bank account.
+const buildSavedPayout = (user, payoutType, upiId, accountDetails) => {
+  const previous = user.toObject().wallet?.savedPayoutDetails || {};
+  const bank = payoutType === 'BANK_TRANSFER' ? accountDetails : previous.accountDetails;
+  return {
+    payoutType,
+    upiId: payoutType === 'UPI' ? upiId : (previous.upiId || null),
+    ...(bank ? { accountDetails: bank } : {}),
+    updatedAt: new Date()
+  };
+};
+
 /**
  * Credit refund amount to user wallet
  * @param {String} userId - User ID
@@ -312,12 +326,7 @@ const createWithdrawalRequest = async (userId, amount, payoutData = {}) => {
     // Update and persist saved payout details on user record
     try {
       if (!user.wallet) user.wallet = {};
-      user.wallet.savedPayoutDetails = {
-        payoutType,
-        upiId: payoutType === 'UPI' ? sanitizedUpiId : (user.wallet.savedPayoutDetails?.upiId || null),
-        accountDetails: payoutType === 'BANK_TRANSFER' ? sanitizedAccountDetails : (user.wallet.savedPayoutDetails?.accountDetails || null),
-        updatedAt: new Date()
-      };
+      user.wallet.savedPayoutDetails = buildSavedPayout(user, payoutType, sanitizedUpiId, sanitizedAccountDetails);
       await user.save();
     } catch (saveErr) {
       console.error('Error saving user payout details:', saveErr);
@@ -646,12 +655,7 @@ const saveUserPayoutDetails = async (userId, payoutData = {}) => {
   }
 
   if (!user.wallet) user.wallet = {};
-  user.wallet.savedPayoutDetails = {
-    payoutType,
-    upiId: payoutType === 'UPI' ? sanitizedUpiId : (user.wallet.savedPayoutDetails?.upiId || null),
-    accountDetails: payoutType === 'BANK_TRANSFER' ? sanitizedAccountDetails : (user.wallet.savedPayoutDetails?.accountDetails || null),
-    updatedAt: new Date()
-  };
+  user.wallet.savedPayoutDetails = buildSavedPayout(user, payoutType, sanitizedUpiId, sanitizedAccountDetails);
   await user.save();
   return user.wallet.savedPayoutDetails;
 };
