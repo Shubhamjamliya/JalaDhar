@@ -139,11 +139,11 @@ export default function VendorSidebar({ isOpen, onClose }) {
                     showChevron: true,
                     badge: "10 Surveys"
                 },
-                { label: "Expert Welcome Coupon", to: "/vendor/rewards", icon: IoGiftOutline },
-                { label: "Referral Reward", to: "/vendor/rewards", icon: IoGiftOutline },
-                { label: "Milestone Completion Bonus", to: "/vendor/rewards", icon: IoGiftOutline },
-                { label: "Welcome Kit", to: "/vendor/rewards", icon: IoGiftOutline },
-                { label: "Insurance Kit", to: "/vendor/rewards", icon: IoGiftOutline }
+                { label: "Expert Welcome Coupon", to: "/vendor/rewards?tab=offers", icon: IoGiftOutline },
+                { label: "Referral Reward", to: "/vendor/rewards?tab=offers", icon: IoGiftOutline },
+                { label: "Milestone Completion Bonus", to: "/vendor/rewards?tab=offers", icon: IoGiftOutline },
+                { label: "Welcome Kit", to: "/vendor/rewards?tab=kit", icon: IoGiftOutline },
+                { label: "Insurance Kit", to: "/vendor/rewards?tab=kit", icon: IoGiftOutline }
             ]
         },
         {

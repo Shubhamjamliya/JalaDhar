@@ -1,16 +1,13 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-    IoChevronBackOutline,
     IoShieldCheckmark,
     IoLockClosed,
-    IoCheckmark,
     IoCheckmarkCircle,
     IoCloseOutline,
     IoLocationOutline,
     IoCallOutline,
     IoPersonOutline,
-    IoSparklesOutline
 } from "react-icons/io5";
 import { useVendorAuth } from "../../../contexts/VendorAuthContext";
 import { useAuth } from "../../../contexts/AuthContext";
@@ -22,6 +19,8 @@ import { getMyBenefits, submitBenefitRequest } from "../../../services/extrasApi
 import { handleApiError } from "../../../utils/toastHelper";
 
 const OFFER_LABELS = { WELCOME_COUPON: "Expert Welcome Coupon", REFERRAL: "Referral Reward", MILESTONE: "Milestone Completion Bonus" };
+
+const CLAIM_STATUS = { REQUESTED: "Claim sent, under review", APPROVED: "Approved, payment pending", COMPLETED: "Paid ✓" };
 
 export default function VendorRewards() {
     const navigate = useNavigate();
@@ -53,6 +52,7 @@ export default function VendorRewards() {
     const [offers, setOffers] = useState([]);
     const [requests, setRequests] = useState([]);
     const [platformSurveys, setPlatformSurveys] = useState(0);
+    const tab = new URLSearchParams(location.search).get("tab") === "kit" ? "kit" : "offers";
 
     useEffect(() => {
         if (!vendor) return;
@@ -65,7 +65,7 @@ export default function VendorRewards() {
                     if (type === "KIT") {
                         setKitSubmitted(status !== "REJECTED");
                         setSelectedSize(details.size);
-                    } else {
+                    } else if (type === "INSURANCE") {
                         setInsuranceSubmitted(status !== "REJECTED");
                         setNomineeName(details.nomineeName);
                         setNomineeRelation(details.nomineeRelation);
@@ -104,13 +104,6 @@ export default function VendorRewards() {
         fetchStats();
     }, [vendor]);
 
-    const handleBack = () => {
-        if (location.pathname.startsWith("/user")) {
-            navigate("/user/dashboard");
-        } else {
-            navigate("/vendor/dashboard");
-        }
-    };
 
     // Experts: only surveys completed on the platform count, the same rule the server applies
     const completedSurveys = vendor ? platformSurveys : Number(stats?.completedBookings) || 0;
@@ -127,6 +120,16 @@ export default function VendorRewards() {
             onDone();
         } catch (err) {
             handleApiError(err, "Failed to submit request");
+        }
+    };
+
+    const claimOffer = async (offer) => {
+        try {
+            const res = await submitBenefitRequest({ type: "OFFER", offerId: offer._id });
+            setRequests((prev) => [...prev.filter((r) => r.type !== res.data.request.type), res.data.request]);
+            toast.showSuccess("Claim sent to admin");
+        } catch (err) {
+            handleApiError(err, "Failed to claim offer");
         }
     };
 
@@ -158,26 +161,89 @@ export default function VendorRewards() {
         <div className="min-h-[calc(100dvh-var(--page-chrome,0px))] pb-2 -mt-2 sm:-mt-4">
             <div className="max-w-md mx-auto space-y-4">
                 
-                {/* ----------------- SUB-HEADER ----------------- */}
-                <div className="flex items-center justify-between pt-1 pb-2">
-                    <button
-                        type="button"
-                        onClick={handleBack}
-                        className="w-10 h-10 flex items-center justify-center rounded-2xl bg-white border border-slate-200/80 hover:bg-slate-50 text-slate-700 shadow-2xs transition-all active:scale-95 cursor-pointer"
-                        aria-label="Back"
-                    >
-                        <IoChevronBackOutline className="text-xl text-slate-800" />
-                    </button>
-                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                        Rewards &amp; Benefits
-                    </h1>
-                    
-                    <div className="w-10" />
+                <h1 className="text-lg font-black text-slate-900 pt-2">Rewards &amp; Benefits</h1>
+
+                {/* Progress towards kit and insurance */}
+                <div className={`rounded-2xl p-4 border space-y-2 ${isEligible ? "bg-emerald-50 border-emerald-200" : "bg-white border-slate-100"}`}>
+                    <div className="flex items-center justify-between text-sm font-black text-slate-900">
+                        <span>{isEligible ? "Congratulations! You are eligible" : "Your progress"}</span>
+                        <span>{completedSurveys} {isEligible ? "surveys" : `/ ${TARGET_SURVEYS}`}</span>
+                    </div>
+                    <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-full rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#10B981] transition-all duration-700" style={{ width: `${progressPercent}%` }} />
+                    </div>
+                    <p className="text-xs text-slate-600">
+                        {isEligible
+                            ? "Your Expert Kit and Insurance are unlocked."
+                            : `${remainingSurveys} more successful surveys to unlock Expert Kit and Insurance.`}
+                    </p>
                 </div>
 
-                {requests.length > 0 && (
+                <div role="tablist" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/60">
+                    {[["offers", `Offers${offers.length ? ` (${offers.length})` : ""}`], ["kit", "Kit & Insurance"]].map(([id, label]) => (
+                        <button key={id} type="button" role="tab" aria-selected={tab === id}
+                            onClick={() => navigate(`${location.pathname}?tab=${id}`, { replace: true })}
+                            className={`py-2 rounded-lg text-sm font-bold cursor-pointer ${tab === id ? "bg-white text-[#0A84FF] shadow-xs" : "text-slate-600"}`}>
+                            {label}
+                        </button>
+                    ))}
+                </div>
+
+                {tab === "offers" && (offers.length === 0 ? (
+                    <div className="rounded-2xl bg-white border border-slate-100 p-6 text-center">
+                        <p className="text-sm font-bold text-slate-800">No offers right now</p>
+                        <p className="text-xs text-slate-500 mt-1">New coupons and rewards will appear here.</p>
+                    </div>
+                ) : offers.map((offer) => (
+                    <div key={offer._id} className="rounded-2xl bg-white p-4 border border-amber-200 space-y-2">
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-black uppercase tracking-wider text-amber-600">{OFFER_LABELS[offer.type]}</p>
+                                <h3 className="text-sm font-black text-slate-900 break-words">{offer.title}</h3>
+                            </div>
+                            {offer.amount > 0 && <span className="shrink-0 text-lg font-black text-emerald-600">₹{offer.amount}</span>}
+                        </div>
+                        {offer.description && <p className="text-xs text-slate-600 break-words">{offer.description}</p>}
+                        {offer.code && (
+                            <button type="button" className="w-full flex items-center justify-between rounded-lg border border-dashed border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold cursor-pointer"
+                                onClick={() => navigator.clipboard?.writeText(offer.code).then(() => toast.showSuccess("Code copied"))}>
+                                <span className="font-mono text-slate-800">{offer.code}</span>
+                                <span className="text-amber-700">Copy</span>
+                            </button>
+                        )}
+                        {offer.type === "MILESTONE" && offer.milestoneSurveys > 0 && (
+                            <div className="space-y-1">
+                                <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                                    <div className="h-full bg-amber-400" style={{ width: `${Math.min(100, (completedSurveys / offer.milestoneSurveys) * 100)}%` }} />
+                                </div>
+                                <p className="text-[11px] font-bold text-slate-600">{Math.min(completedSurveys, offer.milestoneSurveys)} / {offer.milestoneSurveys} surveys</p>
+                            </div>
+                        )}
+                        <div className="flex items-center justify-between pt-1">
+                            <p className="text-[11px] text-slate-400">Valid till {new Date(offer.validTill).toLocaleDateString("en-IN")}</p>
+                            {(() => {
+                                const claim = requests.find((r) => r.type === `OFFER_${offer._id}`);
+                                if (claim && claim.status !== "REJECTED") {
+                                    return <span className="text-xs font-bold text-emerald-700">{CLAIM_STATUS[claim.status]}</span>;
+                                }
+                                if (offer.type === "MILESTONE" && completedSurveys < offer.milestoneSurveys) {
+                                    return <span className="text-xs font-bold text-slate-400">Locked</span>;
+                                }
+                                return (
+                                    <button type="button" onClick={() => claimOffer(offer)}
+                                        className="px-4 py-1.5 rounded-lg bg-[#0A84FF] text-white text-xs font-bold cursor-pointer">
+                                        {claim ? "Claim again" : "Claim"}
+                                    </button>
+                                );
+                            })()}
+                        </div>
+                    </div>
+                )))}
+
+                {tab === "kit" && (<>
+                {requests.some((r) => !r.type.startsWith("OFFER_")) && (
                     <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-1">
-                        {requests.map(({ type, status, adminNote }) => (
+                        {requests.filter((r) => !r.type.startsWith("OFFER_")).map(({ type, status, adminNote }) => (
                             <p key={type} className="text-xs font-bold text-slate-700">
                                 {type === "KIT" ? "Welcome Kit" : "Insurance Kit"} request: {status}
                                 {adminNote ? ` (${adminNote})` : ""}
@@ -186,143 +252,6 @@ export default function VendorRewards() {
                         ))}
                     </div>
                 )}
-
-                {/* ----------------- STATE A: CELEBRATION HERO (If Completed >= 10) ----------------- */}
-                {isEligible ? (
-                    <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-b from-[#F0FDF4] via-white to-white p-7 border border-emerald-200/70 shadow-[0_4px_20px_rgba(16,185,129,0.08)] text-center">
-                        {/* Confetti & Glow accents */}
-                        <div className="absolute top-0 inset-x-0 h-24 bg-gradient-to-b from-emerald-100/40 to-transparent pointer-events-none" />
-                        <div className="absolute -top-10 -right-10 w-32 h-32 bg-emerald-200/40 rounded-full blur-2xl pointer-events-none" />
-                        <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-teal-200/30 rounded-full blur-2xl pointer-events-none" />
-
-                        <div className="relative z-10 flex flex-col items-center">
-                            {/* Checkmark Circle */}
-                            <div className="w-16 h-16 rounded-full bg-[#22C55E] text-white flex items-center justify-center shadow-lg shadow-emerald-500/30 mb-4 ring-8 ring-emerald-50">
-                                <IoCheckmark className="text-4xl stroke-[4]" />
-                            </div>
-
-                            <h2 className="text-2xl sm:text-[26px] font-black text-slate-900 tracking-tight">
-                                Congratulations!
-                            </h2>
-                            <p className="mt-1.5 text-xs sm:text-sm font-semibold text-slate-600 max-w-[270px] leading-relaxed">
-                                You have successfully completed {completedSurveys} Jaladhaara surveys.
-                            </p>
-
-                            <div className="mt-4 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#22C55E] text-white text-xs font-black shadow-md shadow-emerald-500/20">
-                                <IoSparklesOutline className="text-sm" />
-                                <span>You are now eligible!</span>
-                            </div>
-                        </div>
-                    </div>
-                ) : (
-                    /* ----------------- STATE B: IMPACT HERO BANNER (In-Progress < 10) ----------------- */
-                    <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-b from-[#DDF0FF] via-[#E4F8ED] to-[#DCF5E6] p-6 border border-blue-100/80 shadow-[0_4px_20px_rgba(10,132,255,0.06)]">
-                        {/* Soft landscape hill overlay at bottom */}
-                        <div className="absolute bottom-0 inset-x-0 h-16 pointer-events-none opacity-40">
-                            <svg viewBox="0 0 400 60" preserveAspectRatio="none" className="w-full h-full">
-                                <path d="M0,35 Q100,10 200,30 T400,20 L400,60 L0,60 Z" fill="#86EFAC" />
-                                <path d="M0,45 Q150,25 300,40 T400,35 L400,60 L0,60 Z" fill="#4ADE80" opacity="0.6" />
-                            </svg>
-                        </div>
-
-                        <div className="relative z-10 flex items-start justify-between gap-3">
-                            <div className="max-w-[210px] sm:max-w-[230px] pt-1">
-                                <h2 className="text-xl sm:text-2xl font-black text-slate-900 leading-[1.18] tracking-tight">
-                                    Your Experience<br />Creates Impact
-                                </h2>
-                                <p className="mt-2.5 text-xs font-medium text-slate-600 leading-relaxed">
-                                    Complete 10 successful surveys and unlock exclusive benefits.
-                                </p>
-                            </div>
-
-                            {/* Water drop graphic & Script Tagline */}
-                            <div className="flex flex-col items-center shrink-0 pr-1">
-                                <span className="font-serif italic font-bold text-[11px] sm:text-xs text-[#0F6B43] tracking-tight text-center leading-tight mb-2 drop-shadow-2xs">
-                                    Experts for a<br />Better Tomorrow
-                                </span>
-
-                                {/* Stylized 3D Jaladhaara emblem with glowing leaves & drop */}
-                                <div className="relative w-16 h-16 flex items-center justify-center">
-                                    <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-md">
-                                        <defs>
-                                            <linearGradient id="dropGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                                <stop offset="0%" stopColor="#38BDF8" />
-                                                <stop offset="60%" stopColor="#0A84FF" />
-                                                <stop offset="100%" stopColor="#0284C7" />
-                                            </linearGradient>
-                                            <linearGradient id="leafGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                                                <stop offset="0%" stopColor="#15803D" />
-                                                <stop offset="100%" stopColor="#4ADE80" />
-                                            </linearGradient>
-                                        </defs>
-                                        {/* Water Drop */}
-                                        <path
-                                            d="M50 10 C50 10, 22 46, 22 68 A28 28 0 0 0 78 68 C78 46, 50 10, 50 10 Z"
-                                            fill="url(#dropGrad)"
-                                        />
-                                        {/* Highlight on Drop */}
-                                        <path
-                                            d="M40 25 C45 35 44 48 34 56 C30 52 30 42 36 30 Z"
-                                            fill="#FFFFFF"
-                                            opacity="0.4"
-                                        />
-                                        {/* Sprouting green twin leaves */}
-                                        <path
-                                            d="M50 48 Q64 60 50 84 Q40 70 50 48 Z"
-                                            fill="url(#leafGrad)"
-                                        />
-                                        <path
-                                            d="M50 56 Q36 65 42 78 Q47 70 50 56 Z"
-                                            fill="#86EFAC"
-                                            opacity="0.8"
-                                        />
-                                    </svg>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* ----------------- YOUR PROGRESS CARD (If In-Progress) ----------------- */}
-                {!isEligible && (
-                    <div className="rounded-[24px] bg-white p-5 border border-slate-100 shadow-[0_2px_14px_rgba(0,0,0,0.03)] space-y-3.5">
-                        <div className="flex items-center justify-between">
-                            <span className="text-base font-black text-slate-900 tracking-tight">
-                                Your Progress
-                            </span>
-                            <span className="text-base font-black text-slate-900 tracking-tight">
-                                {completedSurveys} / {TARGET_SURVEYS}
-                            </span>
-                        </div>
-
-                        {/* Crisp Smooth Progress Bar */}
-                        <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden p-0.5">
-                            <div
-                                className="h-full rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#10B981] transition-all duration-700 ease-out shadow-xs"
-                                style={{ width: `${progressPercent}%` }}
-                            />
-                        </div>
-
-                        <p className="text-xs font-medium text-slate-600 leading-relaxed">
-                            <strong className="font-black text-slate-900">{remainingSurveys} more</strong> successful surveys to unlock your Expert Kit &amp; Insurance eligibility.
-                        </p>
-                    </div>
-                )}
-
-                {offers.map((offer) => (
-                    <div key={offer._id} className="rounded-[24px] bg-white p-5 border border-amber-200 shadow-[0_2px_14px_rgba(0,0,0,0.03)] space-y-1.5">
-                        <p className="text-[11px] font-black uppercase tracking-wider text-amber-600">{OFFER_LABELS[offer.type]}</p>
-                        <h3 className="text-base font-black text-slate-900">{offer.title}{offer.amount > 0 && ` · ₹${offer.amount}`}</h3>
-                        {offer.description && <p className="text-xs font-medium text-slate-600">{offer.description}</p>}
-                        {offer.code && <p className="text-xs font-bold text-slate-800">Code: <span className="font-mono">{offer.code}</span></p>}
-                        {offer.milestoneSurveys > 0 && (
-                            <p className="text-xs font-bold text-slate-800">
-                                Progress: {Math.min(completedSurveys, offer.milestoneSurveys)} / {offer.milestoneSurveys} surveys
-                            </p>
-                        )}
-                        <p className="text-[11px] text-slate-400">Valid till {new Date(offer.validTill).toLocaleDateString("en-IN")}</p>
-                    </div>
-                ))}
 
                 {/* ----------------- CARD 1: JALADHAARA EXPERT KIT ----------------- */}
                 <div className="rounded-[24px] bg-white p-5 border border-slate-100 shadow-[0_2px_14px_rgba(0,0,0,0.03)] space-y-3.5 transition-all">
@@ -446,22 +375,7 @@ export default function VendorRewards() {
                     )}
                 </div>
 
-                {/* ----------------- INSPIRATIONAL FOOTER ----------------- */}
-                <div className="pt-3 pb-8 text-center px-4">
-                    <p className="text-xs font-medium text-slate-500 leading-relaxed">
-                        {isEligible ? (
-                            <>
-                                Thank you for your contribution!<br />
-                                <span className="text-[#059669] font-bold">Together we bring water security to every community.</span>
-                            </>
-                        ) : (
-                            <>
-                                Keep delivering quality surveys<br />
-                                and be a part of our mission for a water secure India.
-                            </>
-                        )}
-                    </p>
-                </div>
+                </>)}
             </div>
 
             {/* ------------------------------------------------------------- */}

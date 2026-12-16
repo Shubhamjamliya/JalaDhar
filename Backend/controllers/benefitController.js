@@ -32,9 +32,31 @@ const getMyBenefits = async (req, res) => {
   }
 };
 
+// An expert claims a live offer. No money moves here: the admin approves and pays it.
+const claimOffer = async (req, res) => {
+  const now = new Date();
+  const offer = await BenefitOffer.findOne({ _id: req.body.offerId, isActive: true, validFrom: { $lte: now }, validTill: { $gte: now } });
+  if (!offer) return res.status(404).json({ success: false, message: 'This offer is no longer available' });
+  if (offer.type === 'MILESTONE' && await countCompletedSurveys(req.userId) < offer.milestoneSurveys) {
+    return res.status(403).json({ success: false, message: `Available after ${offer.milestoneSurveys} successful surveys` });
+  }
+  const type = `OFFER_${offer._id}`;
+  const existing = await BenefitRequest.findOne({ vendor: req.userId, type });
+  if (existing && existing.status !== 'REJECTED') {
+    return res.status(409).json({ success: false, message: 'You have already claimed this offer' });
+  }
+  const request = await BenefitRequest.findOneAndUpdate(
+    { vendor: req.userId, type },
+    { $set: { details: { title: offer.title, amount: offer.amount }, status: 'REQUESTED', adminNote: '' } },
+    { new: true, upsert: true, runValidators: true }
+  );
+  return res.json({ success: true, data: { request } });
+};
+
 const submitRequest = async (req, res) => {
   try {
     const type = String(req.body.type || '').toUpperCase();
+    if (type === 'OFFER') return await claimOffer(req, res);
     let details;
     if (type === 'KIT') {
       if (!KIT_SIZES.includes(req.body.size)) {
