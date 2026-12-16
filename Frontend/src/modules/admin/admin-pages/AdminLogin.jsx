@@ -7,6 +7,7 @@ import {
 import { useAdminAuth } from "../../../contexts/AdminAuthContext";
 import { useToast } from "../../../hooks/useToast";
 
+import { sendAdminLoginOtp } from "../../../services/adminApi";
 import logo from "@/assets/AppLogo.png";
 
 export default function AdminLogin() {
@@ -14,6 +15,9 @@ export default function AdminLogin() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
+    const [usePassword, setUsePassword] = useState(false);
+    const [otpToken, setOtpToken] = useState("");
+    const [otp, setOtp] = useState("");
     const navigate = useNavigate();
     const { login, isAuthenticated } = useAdminAuth();
     const toast = useToast();
@@ -30,16 +34,30 @@ export default function AdminLogin() {
         setLoading(true);
 
         // Basic validation
-        if (!email || !password) {
+        if (!email || (usePassword && !password) || (!usePassword && otpToken && otp.length !== 6)) {
             toast.showError("Please fill in all fields");
             setLoading(false);
+            return;
+        }
+
+        // OTP step 1: send the code
+        if (!usePassword && !otpToken) {
+            try {
+                const sent = await sendAdminLoginOtp(email.trim());
+                setOtpToken(sent.data.token);
+                toast.showSuccess(sent.message);
+            } catch (err) {
+                toast.showError(err.response?.data?.message || "Failed to send OTP");
+            } finally {
+                setLoading(false);
+            }
             return;
         }
 
         const loadingToast = toast.showLoading("Logging in...");
 
         try {
-            const result = await login({ email, password });
+            const result = await login(usePassword ? { email, password } : { token: otpToken, otp });
 
             if (result.success) {
                 toast.dismissToast(loadingToast);
@@ -95,21 +113,40 @@ export default function AdminLogin() {
                                     type="text"
                                     placeholder="Enter your email or mobile number"
                                     value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
+                                    onChange={(e) => { setEmail(e.target.value); setOtpToken(""); setOtp(""); }}
                                     className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-11 pr-4 text-slate-800 text-sm font-medium shadow-2xs focus:border-[#0A84FF] focus:ring-4 focus:ring-blue-100 transition-all outline-none"
                                     disabled={loading}
                                     autoComplete="username"
                                     required
                                     autoFocus
-                                    onKeyPress={(e) => {
-                                        if (e.key === 'Enter') {
-                                            handleAdminLogin(e);
-                                        }
-                                    }}
                                 />
                             </div>
                         </div>
 
+                        {!usePassword && otpToken && (
+                            <input
+                                type="text"
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                maxLength={6}
+                                placeholder="Enter 6-digit OTP"
+                                value={otp}
+                                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                                className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 px-4 text-center tracking-[0.4em] text-slate-800 text-sm font-bold outline-none focus:border-[#0A84FF] focus:ring-4 focus:ring-blue-100"
+                                autoFocus
+                            />
+                        )}
+
+                        <button
+                            type="button"
+                            onClick={() => { setUsePassword(!usePassword); setOtpToken(""); setOtp(""); }}
+                            className="block w-full text-center text-xs font-bold text-[#0A84FF] hover:underline cursor-pointer"
+                        >
+                            {usePassword ? "Log in with OTP instead" : "Log in with password instead"}
+                        </button>
+
+                        {usePassword && (
+                        <>
                         {/* Password Input */}
                         <div>
                             <div className="flex items-center justify-between mb-1.5 ml-1">
@@ -134,11 +171,6 @@ export default function AdminLogin() {
                                     disabled={loading}
                                     autoComplete="new-password"
                                     required
-                                    onKeyPress={(e) => {
-                                        if (e.key === 'Enter') {
-                                            handleAdminLogin(e);
-                                        }
-                                    }}
                                 />
                                 <button
                                     type="button"
@@ -161,14 +193,16 @@ export default function AdminLogin() {
                             </Link>
                         </div>
 
+                        </>
+                        )}
+
                         {/* Submit Button */}
                         <button
                             type="submit"
-                            onClick={handleAdminLogin}
-                            disabled={loading || !email || !password}
+                            disabled={loading || !email || (usePassword && !password)}
                             className="w-full rounded-2xl bg-gradient-to-r from-[#0A84FF] via-blue-600 to-[#00C2A8] py-3.5 text-sm sm:text-base font-extrabold text-white shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/35 hover:scale-[1.01] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2 mt-2"
                         >
-                            <span>{loading ? "Logging in..." : "Login"}</span>
+                            <span>{loading ? "Please wait..." : usePassword ? "Login" : otpToken ? "Verify & Login" : "Send OTP"}</span>
                         </button>
                     </form>
                 </div>

@@ -66,7 +66,7 @@ const BUILTIN_STARTERS = [
         type: "ONBOARDING_REMINDER",
         actionUrl: "/vendor/complete-profile",
         title: "Complete your Jaladhaara Expert profile",
-        body: "Hi {{name}}, finish your KYC and service area details to start receiving groundwater survey bookings in {{city}}."
+        body: "Hi {{name}}, please complete your profile."
     },
     {
         label: "Expert Agreement Reminder",
@@ -113,8 +113,8 @@ export default function AdminCustomNotifications() {
     const [body, setBody] = useState(
         preTargetVendorId
             ? preMissing
-                ? `Hi {{name}}, please add these to complete your profile: ${preMissing}.`
-                : "Hi {{name}}, please complete your remaining profile & KYC steps in the app so we can verify your account and start sending survey bookings."
+                ? `Hi {{name}}, please fill: ${preMissing}.`
+                : "Hi {{name}}, please complete your profile."
             : ""
     );
     const [actionUrl, setActionUrl] = useState("/vendor/complete-profile");

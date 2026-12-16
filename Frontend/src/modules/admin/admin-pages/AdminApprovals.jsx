@@ -945,10 +945,17 @@ export default function AdminApprovals() {
                                         <div><span className="text-slate-500">Recommended Depth:</span> <strong className="text-blue-700 block text-sm font-bold">{viewingReportBooking.report.surveyRecommendations.recommendedBoreDepth || "N/A"} ft</strong></div>
                                         <div><span className="text-slate-500">Casing Depth:</span> <strong className="text-slate-800 block text-sm font-bold">{viewingReportBooking.report.surveyRecommendations.recommendedCasingDepth || "N/A"} ft</strong></div>
                                         <div><span className="text-slate-500">Fractures:</span> <strong className="text-slate-800 block text-sm font-bold">{viewingReportBooking.report.surveyRecommendations.expectedFractureDepths || "N/A"}</strong></div>
-                                        <div><span className="text-slate-500">Expected Yield:</span> <strong className="text-slate-800 block text-sm font-bold">{viewingReportBooking.report.surveyRecommendations.expectedYield ? `${viewingReportBooking.report.surveyRecommendations.expectedYield} inches` : "N/A"}</strong></div>
                                     </div>
                                 </div>
                             )}
+
+                            {(viewingReportBooking.report?.surveyRecommendations?.additionalPoints || []).map((point, i) => (
+                                <div key={i} className="bg-blue-50/40 p-4 rounded-xl border border-blue-100 text-xs text-slate-700 space-y-1">
+                                    <h4 className="font-bold uppercase text-slate-400">Recommended Point {point.pointNumber || i + 2}</h4>
+                                    <p>Location: {point.latitude || "N/A"}, {point.longitude || "N/A"}</p>
+                                    <p>Depth: {point.boreDepth || "N/A"} ft · Casing: {point.casingDepth || "N/A"} ft · Fractures: {point.fractureDepths || "N/A"}</p>
+                                </div>
+                            ))}
 
                             {/* Images */}
                             <div>
@@ -959,13 +966,15 @@ export default function AdminApprovals() {
                                             const url = typeof img === 'string' ? img : (img?.url || img?.secure_url);
                                             if (!url) return null;
                                             return (
-                                                <img
-                                                    key={i}
-                                                    src={url}
-                                                    alt={`Proof ${i}`}
-                                                    className="w-full h-36 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 transition-opacity"
-                                                    onClick={() => setPreviewImage(url)}
-                                                />
+                                                <figure key={i}>
+                                                    <img
+                                                        src={url}
+                                                        alt={`Proof ${i}`}
+                                                        className="w-full h-36 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 transition-opacity"
+                                                        onClick={() => setPreviewImage(url)}
+                                                    />
+                                                    {img?.category && <figcaption className="text-[11px] font-bold text-slate-500 mt-1">{img.category}</figcaption>}
+                                                </figure>
                                             );
                                         })}
                                     </div>

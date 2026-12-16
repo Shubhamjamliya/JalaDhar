@@ -19,6 +19,7 @@ import { useToast } from "../../../hooks/useToast";
 import { handleApiError } from "../../../utils/toastHelper";
 import ConfirmModal from "../../shared/components/ConfirmModal";
 import LoadingSpinner from "../../shared/components/LoadingSpinner";
+import AccountStatusSelect from "../admin-component/AccountStatusSelect";
 
 export default function AdminUsers() {
     const navigate = useNavigate();
@@ -287,6 +288,7 @@ export default function AdminUsers() {
                                                 >
                                                     <IoEyeOutline className="text-xl" />
                                                 </button>
+                                                <AccountStatusSelect type="users" account={user} onChanged={loadUsers} />
                                                 {user.isActive ? (
                                                     <button
                                                         onClick={() => { setSelectedUserId(user._id); setShowDeactivateConfirm(true); }}

@@ -45,6 +45,7 @@ import {
   getAllAdmins,
   updateAdmin,
   deleteAdmin,
+  sendAdminDeleteOtp,
   getAssignmentTogglesApi,
   updateAssignmentToggleApi,
   getTeamPerformanceApi,
@@ -159,7 +160,7 @@ export default function AdminTeamManagement() {
     password: "",
     confirmPassword: "",
     role: "OPERATIONS_ADMIN",
-    permissions: ["operations", "reports"],
+    permissions: ["dashboard", "bookings", "reports"],
   });
 
   const [otpData, setOtpData] = useState({
@@ -347,7 +348,7 @@ export default function AdminTeamManagement() {
       password: "",
       confirmPassword: "",
       role: "OPERATIONS_ADMIN",
-      permissions: ROLE_DEFAULT_PERMISSIONS["OPERATIONS_ADMIN"] || ["operations", "reports"],
+      permissions: ROLE_DEFAULT_PERMISSIONS["OPERATIONS_ADMIN"] || ["dashboard", "bookings", "reports"],
     });
     setOtpData({
       otp: "",
@@ -701,7 +702,10 @@ export default function AdminTeamManagement() {
 
   const confirmDelete = async () => {
     try {
-      const response = await deleteAdmin(adminToDelete._id);
+      const sent = await sendAdminDeleteOtp(adminToDelete._id);
+      const otp = window.prompt(`${sent.message}. Enter it to delete ${adminToDelete.name}:`);
+      if (!otp) return;
+      const response = await deleteAdmin(adminToDelete._id, { token: sent.data.token, otp: otp.trim() });
       if (response.success) {
         toast.showSuccess("Admin deleted successfully");
         setAdmins(admins.filter(a => a._id !== adminToDelete._id));
@@ -1749,14 +1753,10 @@ export default function AdminTeamManagement() {
                       ) : (
                         <IoMailOutline className="text-base text-blue-600" />
                       )}
-                      Verification Code Sent via {verifyMethod === "PHONE" ? "SMS" : "Email"}
+                      Super Admin Approval Code Sent
                     </div>
                     <p className="text-[11px] text-blue-700 leading-relaxed">
-                      We have sent a 6-digit OTP to{" "}
-                      <strong className="font-bold text-blue-900">
-                        {verifyMethod === "PHONE" ? registerForm.phone : registerForm.email}
-                      </strong>
-                      . Please enter it below to complete registration.
+                      We have sent a 6-digit OTP to your own (Super Admin) mobile or email. Enter it below to add this admin.
                     </p>
                   </div>
 

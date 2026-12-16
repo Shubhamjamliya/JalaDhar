@@ -1,3 +1,4 @@
+import { pendingSections } from "../../../utils/profileSections";
 import { useState, useEffect } from "react";
 import { GoogleMap, Marker, Polygon } from '@react-google-maps/api';
 import { useGoogleMaps } from '../../../hooks/useGoogleMaps';
@@ -26,6 +27,8 @@ import { getExpertLiveStatus, formatWorkingDays, formatWorkingHours } from "../.
 import ConfirmModal from "../../shared/components/ConfirmModal";
 import InputModal from "../../shared/components/InputModal";
 import CorrectionRequestModal from "../admin-component/CorrectionRequestModal";
+import AccountStatusSelect from "../admin-component/AccountStatusSelect";
+import { grantVendorActivation } from "../../../services/adminApi";
 import { getCorrectionSectionLabel } from "../../../utils/correctionSections";
 import CustomDropdown from "../../shared/components/CustomDropdown";
 import { CITY_ZONE_MATCHING_ENABLED } from "../../../utils/featureFlags";
@@ -342,6 +345,8 @@ export default function AdminVendorDetails() {
                                         ? "Approved"
                                         : vendor.verificationStatus === 'INCOMPLETE'
                                         ? "Profile Incomplete"
+                                        : vendor.verificationStatus === 'AWAITING_ACTIVATION'
+                                        ? "Signed, Awaiting Activation"
                                         : vendor.verificationStatus === 'VERIFIED_PENDING_AGREEMENT'
                                         ? "Awaiting Expert Agreement"
                                         : vendor.verificationStatus === 'MORE_DOCS_NEEDED'
@@ -411,14 +416,32 @@ export default function AdminVendorDetails() {
 
                     {/* Actions */}
                     <div className="flex flex-wrap gap-2 pt-4 border-t border-gray-100">
+                        <AccountStatusSelect type="vendors" account={vendor} onChanged={loadVendorDetails} />
+                        {vendor.verificationStatus === 'AWAITING_ACTIVATION' && canApproveVendors && (
+                            <button
+                                type="button"
+                                onClick={async () => {
+                                    try {
+                                        await grantVendorActivation(vendor._id);
+                                        toast.showSuccess("Expert activated");
+                                        await loadVendorDetails();
+                                    } catch (err) {
+                                        handleApiError(err, "Failed to activate expert");
+                                    }
+                                }}
+                                className="px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-[8px] hover:bg-green-700 cursor-pointer"
+                            >
+                                Grant Activation
+                            </button>
+                        )}
                         {vendor.verificationStatus === 'INCOMPLETE' ? (
                             <button
-                                onClick={() => navigate(`/admin/notifications/broadcast?vendorId=${vendor._id}&vendorName=${encodeURIComponent(vendor.name || '')}&missing=${encodeURIComponent((vendor.profileCompletion?.missingFields || []).join(', '))}`)}
+                                onClick={() => navigate(`/admin/notifications/broadcast?vendorId=${vendor._id}&vendorName=${encodeURIComponent(vendor.name || '')}&missing=${encodeURIComponent(pendingSections(vendor.profileCompletion))}`)}
                                 className="px-4 py-2 bg-amber-500 text-white text-sm font-semibold rounded-[8px] hover:bg-amber-600 transition-colors flex items-center gap-2 cursor-pointer"
                             >
                                 Send Completion Reminder
                             </button>
-                        ) : !vendor.isApproved && vendor.verificationStatus !== 'VERIFIED_PENDING_AGREEMENT' && (
+                        ) : !vendor.isApproved && !['VERIFIED_PENDING_AGREEMENT', 'AWAITING_ACTIVATION'].includes(vendor.verificationStatus) && (
                             canApproveVendors ? (
                                 <>
                                     <button
@@ -1138,6 +1161,19 @@ export default function AdminVendorDetails() {
                                     </div>
                                 ) : <p className="text-xs text-gray-500 italic">No certificates uploaded</p>}
                             </div>
+
+                            {vendor.documents?.pgCertificates?.length > 0 && (
+                                <div>
+                                    <p className="text-sm font-semibold mb-2">Post-Graduation Certificates</p>
+                                    <div className="flex flex-wrap gap-3">
+                                        {vendor.documents.pgCertificates.map((cert, index) => (
+                                            <a key={index} href={cert.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-blue-600 underline">
+                                                Certificate {index + 1}
+                                            </a>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
 
                             {/* Training Certificates */}
                             <div>

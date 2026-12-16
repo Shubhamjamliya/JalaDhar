@@ -20,7 +20,8 @@ export const adminRegister = async (data) => {
  * @returns {Promise}
  */
 export const adminLogin = async (credentials) => {
-  const response = await api.post('/admin/auth/login', credentials);
+  const url = credentials.otp ? '/admin/auth/login/verify-otp' : '/admin/auth/login';
+  const response = await api.post(url, credentials);
   return response.data;
 };
 
@@ -190,8 +191,8 @@ export const updateAdmin = async (adminId, data) => {
  * @param {string} adminId
  * @returns {Promise}
  */
-export const deleteAdmin = async (adminId) => {
-  const response = await api.delete(`/admin/auth/manage/delete/${adminId}`);
+export const deleteAdmin = async (adminId, approval) => {
+  const response = await api.delete(`/admin/auth/manage/delete/${adminId}`, { data: approval });
   return response.data;
 };
 
@@ -1065,3 +1066,15 @@ export const getVendorWalletTransactions = async (vendorId, params = {}) => {
   return response.data;
 };
 
+
+export const setAccountStatus = async (type, id, status) =>
+  (await api.patch(`/admin/${type}/${id}/account-status`, { status })).data;
+
+export const grantVendorActivation = async (vendorId) =>
+  (await api.patch(`/admin/vendors/${vendorId}/grant-activation`)).data;
+
+export const sendAdminLoginOtp = async (identifier) =>
+  (await api.post('/admin/auth/login/send-otp', { identifier })).data;
+
+export const sendAdminDeleteOtp = async (adminId) =>
+  (await api.post(`/admin/auth/manage/delete-otp/${adminId}`)).data;

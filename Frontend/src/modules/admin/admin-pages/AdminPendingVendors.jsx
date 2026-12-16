@@ -196,7 +196,7 @@ export default function AdminPendingVendors() {
                                             {vendor.businessName || vendor.name}
                                         </h3>
                                         <span className="px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 text-[10px] font-black tracking-widest uppercase">
-                                            Needs Review
+                                            {vendor.verificationStatus === 'AWAITING_ACTIVATION' ? 'Awaiting Activation' : 'Needs Review'}
                                         </span>
                                         {CITY_ZONE_MATCHING_ENABLED && vendor.coverageStatus === 'WAITLISTED_CITY' ? (
                                             <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
@@ -249,7 +249,14 @@ export default function AdminPendingVendors() {
                                     >
                                         <IoEyeOutline className="text-xl" />
                                     </button>
-                                    {canApproveVendors ? (
+                                    {vendor.verificationStatus === 'AWAITING_ACTIVATION' ? (
+                                        <button
+                                            onClick={() => navigate(`/admin/vendors/${vendor._id}`)}
+                                            className="px-4 py-2.5 bg-emerald-600 text-white text-xs font-bold rounded-xl cursor-pointer"
+                                        >
+                                            Open to Activate
+                                        </button>
+                                    ) : canApproveVendors ? (
                                         <>
                                             <button
                                                 onClick={() => { setSelectedVendorId(vendor._id); setShowApproveConfirm(true); }}

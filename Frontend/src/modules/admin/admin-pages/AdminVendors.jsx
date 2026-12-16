@@ -1,3 +1,4 @@
+import { pendingSections } from "../../../utils/profileSections";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -313,6 +314,8 @@ export default function AdminVendors() {
                                                     ? `INCOMPLETE (${vendor.profileCompletion?.percentage ?? 0}%)`
                                                     : vendor.isApproved
                                                     ? 'VERIFIED'
+                                                    : vendor.verificationStatus === 'AWAITING_ACTIVATION'
+                                                    ? 'AWAITING ACTIVATION'
                                                     : vendor.verificationStatus === 'VERIFIED_PENDING_AGREEMENT'
                                                     ? 'AWAITING AGREEMENT'
                                                     : 'PENDING'}
@@ -377,14 +380,14 @@ export default function AdminVendors() {
                                     </button>
                                     {vendor.verificationStatus === 'INCOMPLETE' ? (
                                         <button
-                                            onClick={() => navigate(`/admin/notifications/broadcast?vendorId=${vendor._id}&vendorName=${encodeURIComponent(vendor.name || '')}&missing=${encodeURIComponent((vendor.profileCompletion?.missingFields || []).join(', '))}`)}
+                                            onClick={() => navigate(`/admin/notifications/broadcast?vendorId=${vendor._id}&vendorName=${encodeURIComponent(vendor.name || '')}&missing=${encodeURIComponent(pendingSections(vendor.profileCompletion))}`)}
                                             className="px-3 h-10 bg-amber-50 text-amber-800 rounded-xl border border-amber-200 hover:bg-amber-100 transition-all flex items-center justify-center gap-1 text-xs font-bold cursor-pointer"
                                             title="Send Push & In-App completion reminder"
                                         >
                                             <IoNotificationsOutline className="text-sm" />
                                             <span>Remind</span>
                                         </button>
-                                    ) : (!vendor.isApproved && !vendor.rejectionReason && !['VERIFIED_PENDING_AGREEMENT', 'MORE_DOCS_NEEDED'].includes(vendor.verificationStatus) && (
+                                    ) : (!vendor.isApproved && !vendor.rejectionReason && !['VERIFIED_PENDING_AGREEMENT', 'AWAITING_ACTIVATION', 'MORE_DOCS_NEEDED'].includes(vendor.verificationStatus) && (
                                         <button
                                             onClick={() => { setSelectedVendorId(vendor._id); setShowApproveConfirm(true); }}
                                             className="w-10 h-10 bg-green-600 text-white rounded-xl shadow-lg shadow-green-600/20 hover:bg-green-700 transition-all flex items-center justify-center"
