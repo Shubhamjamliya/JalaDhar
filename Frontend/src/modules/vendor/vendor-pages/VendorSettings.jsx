@@ -83,7 +83,7 @@ export default function VendorSettings() {
         // Availability Schedule
         isOnline: vendor?.isOnline !== false,
         workingDays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-        workingHoursStart: "08:00",
+        workingHoursStart: "06:30",
         workingHoursEnd: "18:00",
 
         // Security
@@ -159,7 +159,7 @@ export default function VendorSettings() {
     const daysList = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
     return (
-        <div className="max-w-4xl mx-auto space-y-6 pb-16">
+        <div className="max-w-4xl mx-auto space-y-6 pb-2">
             {/* Header Title */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
@@ -452,12 +452,12 @@ export default function VendorSettings() {
                                         </label>
                                         <input
                                             type="time"
-                                            value={settings.workingHoursStart || "08:00"}
+                                            value={settings.workingHoursStart || "06:30"}
                                             onChange={(e) => setSettings(prev => ({ ...prev, workingHoursStart: e.target.value }))}
                                             className="w-full rounded-lg bg-gray-50 p-1.5 text-sm font-bold text-gray-800 outline-none"
                                         />
                                         <span className="text-[11px] font-semibold text-blue-600 block mt-0.5">
-                                            {formatTimeToAMPM(settings.workingHoursStart || "08:00")}
+                                            {formatTimeToAMPM(settings.workingHoursStart || "06:30")}
                                         </span>
                                     </div>
                                     <div className="bg-white p-2.5 rounded-xl border border-slate-200">
@@ -466,12 +466,12 @@ export default function VendorSettings() {
                                         </label>
                                         <input
                                             type="time"
-                                            value={settings.workingHoursEnd || "19:00"}
+                                            value={settings.workingHoursEnd || "18:30"}
                                             onChange={(e) => setSettings(prev => ({ ...prev, workingHoursEnd: e.target.value }))}
                                             className="w-full rounded-lg bg-gray-50 p-1.5 text-sm font-bold text-gray-800 outline-none"
                                         />
                                         <span className="text-[11px] font-semibold text-blue-600 block mt-0.5">
-                                            {formatTimeToAMPM(settings.workingHoursEnd || "19:00")}
+                                            {formatTimeToAMPM(settings.workingHoursEnd || "18:30")}
                                         </span>
                                     </div>
                                 </div>

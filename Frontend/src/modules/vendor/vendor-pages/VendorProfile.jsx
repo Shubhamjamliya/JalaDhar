@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
     IoPersonOutline,
     IoCallOutline,
@@ -99,7 +99,18 @@ export default function VendorProfile() {
     const navigate = useNavigate();
     const { logout, vendor: authVendor } = useVendorAuth();
     const toast = useToast();
-    const [isEditing, setIsEditing] = useState(false);
+    const location = useLocation();
+    const isEditPage = location.pathname.endsWith("/profile/edit");
+    const isEditing = isEditPage;
+    const openEditPage = () => navigate("/vendor/profile/edit");
+    const closeEditPage = () => (location.key === "default" ? navigate("/vendor/profile", { replace: true }) : navigate(-1));
+    const wasEditing = useRef(false);
+    // Leaving the edit page (Back or Cancel) drops whatever was not saved
+    useEffect(() => {
+        if (wasEditing.current && !isEditPage) loadProfile();
+        wasEditing.current = isEditPage;
+        window.scrollTo(0, 0);
+    }, [isEditPage]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
@@ -178,6 +189,8 @@ export default function VendorProfile() {
         graduationYear: "",
         experienceDetails: "",
         servicePrice: "",
+        perAcre: "",
+        perPoint: "",
         instruments: [],
         cityId: "",
         stateId: "",
@@ -205,7 +218,7 @@ export default function VendorProfile() {
         },
         profilePicture: null,
         workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-        workingHours: { start: '08:00', end: '19:00' },
+        workingHours: { start: '06:30', end: '18:30' },
         aboutExpert: "",
     });
 
@@ -347,6 +360,8 @@ export default function VendorProfile() {
                     graduationYear: vendorData.graduationYear || (primaryEdu.year ? primaryEdu.year.toString() : ""),
                     experienceDetails: vendorData.experienceDetails || "",
                     servicePrice: vendorData.servicePrice !== undefined && vendorData.servicePrice !== null ? vendorData.servicePrice.toString() : "",
+                    perAcre: vendorData.serviceCharges?.perAcre ?? "",
+                    perPoint: vendorData.serviceCharges?.perPoint ?? "",
                     instruments: Array.from(new Set(instrumentsList)),
                     cityId: vendorData.cityId?._id || vendorData.cityId || "",
                     stateId: vendorData.stateId?._id || vendorData.stateId || "",
@@ -474,9 +489,7 @@ export default function VendorProfile() {
 
 
 
-    const handleEdit = () => {
-        setIsEditing(true);
-    };
+    const handleEdit = () => openEditPage();
 
     // Handle place selection from Google Places Autocomplete
     const handleAddressSelect = (placeData) => {
@@ -787,6 +800,12 @@ export default function VendorProfile() {
                 }
             }
 
+            // Only the old primary entry is replaced; other entries stay, even with the same degree name
+            const saved = vendor?.educationalQualifications || [];
+            let primaryIndex = saved.findIndex((q) => q.degree === vendor?.education && q.institution === vendor?.institution);
+            if (primaryIndex < 0) primaryIndex = saved.findIndex((q) => q.degree === vendor?.education);
+            const otherQualifications = saved.filter((_, i) => i !== primaryIndex);
+
             const updateData = {
                 name: profileData.name || vendor?.name,
                 phone: cleanPhone || profileData.phone || vendor?.phone,
@@ -806,6 +825,10 @@ export default function VendorProfile() {
                 graduationYear: profileData.graduationYear || null,
                 experienceDetails: profileData.experienceDetails || null,
                 servicePrice: profileData.servicePrice ? parseFloat(profileData.servicePrice) : null,
+                serviceCharges: {
+                    perAcre: profileData.perAcre === "" ? null : Number(profileData.perAcre),
+                    perPoint: profileData.perPoint === "" ? null : Number(profileData.perPoint)
+                },
                 machineType: (selectedMachines && selectedMachines.length > 0)
                     ? selectedMachines.join(', ')
                     : (profileData.machineType || null),
@@ -817,7 +840,10 @@ export default function VendorProfile() {
                     institution: profileData.institution || 'Verified on File',
                     ...(profileData.graduationYear ? { year: parseInt(profileData.graduationYear, 10) } : {}),
                     specialization: profileData.specialization || ''
-                }] : (vendor?.educationalQualifications || []),
+                },
+                // Keep the other qualifications added during registration
+                ...otherQualifications
+                ] : (vendor?.educationalQualifications || []),
                 cityId: profileData.cityId || null,
                 stateId: profileData.stateId || null,
                 coverAllCityZones: profileData.coverAllCityZones !== false,
@@ -892,8 +918,7 @@ export default function VendorProfile() {
                 }
 
                 toast.showSuccess("Profile updated successfully!");
-                setIsEditing(false);
-                await loadProfile();
+                closeEditPage();
             } else {
                 const errMsg = response.message || response.errors?.[0]?.msg || "Failed to update profile";
                 setError(errMsg);
@@ -1187,6 +1212,9 @@ export default function VendorProfile() {
 
     return (
         <PageContainer>
+            {isEditPage && <h1 className="text-lg font-bold text-gray-900 my-2">Edit Profile</h1>}
+
+            {!isEditPage && (<>
             {/* Profile Header - Premium Compact Professional Look */}
             <section
                 className="relative my-3 overflow-hidden rounded-2xl p-4 sm:p-5 text-white shadow-lg border border-white/10"
@@ -1248,6 +1276,7 @@ export default function VendorProfile() {
                                 type="file"
                                 id="profileImage"
                                 accept="image/*"
+                                capture="user"
                                 onChange={handleImageUpload}
                                 className="hidden"
                                 disabled={saving}
@@ -1320,7 +1349,7 @@ export default function VendorProfile() {
             </section>
 
             {/* Performance Stats Bar */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
+            <div className="hidden md:grid md:grid-cols-4 gap-3 mt-3">
                 <StatItem
                     icon={IoStar}
                     label="Customer Rating"
@@ -1354,34 +1383,39 @@ export default function VendorProfile() {
                     bgColor="bg-teal-50"
                 />
             </div>
+            </>)}
 
             {/* Main Profile Grid (Visible in both View and Edit modes) */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-8">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mt-3">
                 {/* Left Column: Account & Profile Info */}
-                <div className="lg:col-span-2 space-y-6">
+                <div className="lg:col-span-2 space-y-3">
                     {/* Section: Account Information */}
                     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                        <div className="px-6 py-4 border-b border-gray-50 bg-gray-50/50 flex items-center justify-between">
-                            <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                        <div className="px-3 py-2.5 border-b border-gray-50 bg-gray-50/50 flex items-center justify-between">
+                            <h3 className="text-sm font-bold text-gray-800 flex items-center gap-2">
                                 <IoPersonOutline className="text-blue-500" />
                                 Account Details
                             </h3>
                         </div>
-                        <div className="p-6 space-y-6">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <InfoField
-                                    label="Full Name"
-                                    value={profileData.name}
-                                    isEditing={isEditing}
-                                    onChange={(val) => setProfileData({ ...profileData, name: val })}
-                                    icon={IoPersonOutline}
-                                />
-                                <InfoField
-                                    label="Email Address"
-                                    value={profileData.email}
-                                    isEditing={false} // Email typically not editable directly
-                                    icon={IoCallOutline}
-                                />
+                        <div className="p-3 space-y-3">
+                            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                                <div className="col-span-2">
+                                    <InfoField
+                                        label="Full Name"
+                                        value={profileData.name}
+                                        isEditing={isEditing}
+                                        onChange={(val) => setProfileData({ ...profileData, name: val })}
+                                        icon={IoPersonOutline}
+                                    />
+                                </div>
+                                <div className="col-span-2">
+                                    <InfoField
+                                        label="Email Address"
+                                        value={profileData.email}
+                                        isEditing={false} // Email typically not editable directly
+                                        icon={IoCallOutline}
+                                    />
+                                </div>
                                 <InfoField
                                     label="Phone Number"
                                     value={profileData.phone}
@@ -1522,8 +1556,8 @@ export default function VendorProfile() {
 
                     {/* Section: Location and Service Area */}
                     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                        <div className="px-6 py-4 border-b border-gray-50 bg-gray-50/50 flex items-center justify-between">
-                            <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                        <div className="px-3 py-2.5 border-b border-gray-50 bg-gray-50/50 flex items-center justify-between">
+                            <h3 className="text-sm font-bold text-gray-800 flex items-center gap-2">
                                 <IoLocationOutline className="text-blue-500 text-xl" />
                                 Service Area &amp; Coverage
                             </h3>
@@ -1533,7 +1567,7 @@ export default function VendorProfile() {
                                 </span>
                             )}
                         </div>
-                        <div className="p-6">
+                        <div className="p-3">
                             {isEditing ? (
                                 <div className="space-y-4">
                                     {/* Primary Service Location Search */}
@@ -1856,8 +1890,8 @@ export default function VendorProfile() {
 
                     {/* Section: Professional Details */}
                     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                        <div className="px-6 py-4 border-b border-gray-50 bg-gray-50/50 flex items-center justify-between">
-                            <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                        <div className="px-3 py-2.5 border-b border-gray-50 bg-gray-50/50 flex items-center justify-between">
+                            <h3 className="text-sm font-bold text-gray-800 flex items-center gap-2">
                                 <IoBriefcaseOutline className="text-purple-600 text-xl" />
                                 Professional Details &amp; Qualifications
                             </h3>
@@ -1867,7 +1901,7 @@ export default function VendorProfile() {
                                 </span>
                             )}
                         </div>
-                        <div className="p-6 space-y-6">
+                        <div className="p-3 space-y-3">
                             {/* Academic Qualifications */}
                             <div className="space-y-4">
                                 <h4 className="text-xs font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
@@ -1987,7 +2021,7 @@ export default function VendorProfile() {
                                             ]}
                                         />
                                         <InfoField
-                                            label="Survey Base Fee (₹) *"
+                                            label="Per Visit Charge (₹) *"
                                             value={profileData.servicePrice}
                                             isEditing={true}
                                             onChange={(val) => setProfileData({ ...profileData, servicePrice: val })}
@@ -1995,6 +2029,18 @@ export default function VendorProfile() {
                                             type="number"
                                             placeholder="e.g. 4500"
                                         />
+                                        {[["perAcre", "Per Acre Charge (₹)"], ["perPoint", "Per Point Charge (₹)"]].map(([key, label]) => (
+                                            <label key={key} className="block text-xs font-bold text-slate-700">
+                                                {label}
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    value={profileData[key]}
+                                                    onChange={(e) => setProfileData({ ...profileData, [key]: e.target.value })}
+                                                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                                />
+                                            </label>
+                                        ))}
                                     </div>
                                 ) : (
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -2017,10 +2063,13 @@ export default function VendorProfile() {
                                             </p>
                                         </div>
                                         <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100">
-                                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Base Survey Fee</p>
+                                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Per Visit Charge</p>
                                             <p className="text-base font-extrabold text-emerald-600">
                                                 {profileData.servicePrice ? `₹${profileData.servicePrice}` : "₹4,500"}
                                             </p>
+                                            {[["perAcre", "acre"], ["perPoint", "point"]].map(([key, unit]) => profileData[key] !== "" && (
+                                                <p key={key} className="text-xs font-bold text-slate-600">₹{profileData[key]} / {unit}</p>
+                                            ))}
                                         </div>
                                     </div>
                                 )}
@@ -2244,8 +2293,8 @@ export default function VendorProfile() {
                                                             ...profileData,
                                                             workingHours: {
                                                                 ...(profileData.workingHours || {}),
-                                                                start: profileData.workingHours?.start || '08:00',
-                                                                end: profileData.workingHours?.end || '19:00',
+                                                                start: profileData.workingHours?.start || '06:30',
+                                                                end: profileData.workingHours?.end || '18:30',
                                                                 preset: 'CUSTOM'
                                                             }
                                                         });
@@ -2263,7 +2312,7 @@ export default function VendorProfile() {
                                                     <div className="flex items-center gap-2">
                                                         <input
                                                             type="time"
-                                                            value={profileData.workingHours?.start || "08:00"}
+                                                            value={profileData.workingHours?.start || "06:30"}
                                                             onChange={(e) => {
                                                                 const newStart = e.target.value;
                                                                 const currentHours = normalizeWorkingHours(profileData.workingHours);
@@ -2280,7 +2329,7 @@ export default function VendorProfile() {
                                                         />
                                                     </div>
                                                     <span className="text-[11px] font-semibold text-blue-600 block">
-                                                        {formatTimeToAMPM(profileData.workingHours?.start || "08:00")}
+                                                        {formatTimeToAMPM(profileData.workingHours?.start || "06:30")}
                                                     </span>
                                                 </div>
 
@@ -2291,7 +2340,7 @@ export default function VendorProfile() {
                                                     <div className="flex items-center gap-2">
                                                         <input
                                                             type="time"
-                                                            value={profileData.workingHours?.end || "19:00"}
+                                                            value={profileData.workingHours?.end || "18:30"}
                                                             onChange={(e) => {
                                                                 const newEnd = e.target.value;
                                                                 const currentHours = normalizeWorkingHours(profileData.workingHours);
@@ -2308,7 +2357,7 @@ export default function VendorProfile() {
                                                         />
                                                     </div>
                                                     <span className="text-[11px] font-semibold text-blue-600 block">
-                                                        {formatTimeToAMPM(profileData.workingHours?.end || "19:00")}
+                                                        {formatTimeToAMPM(profileData.workingHours?.end || "18:30")}
                                                     </span>
                                                 </div>
                                             </div>
@@ -2375,8 +2424,8 @@ export default function VendorProfile() {
 
                     {/* Section: Bank & Documents */}
                     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                        <div className="px-6 py-4 border-b border-gray-50 bg-gray-50/50 flex items-center justify-between">
-                            <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                        <div className="px-3 py-2.5 border-b border-gray-50 bg-gray-50/50 flex items-center justify-between">
+                            <h3 className="text-sm font-bold text-gray-800 flex items-center gap-2">
                                 <IoCardOutline className="text-emerald-600 text-xl" />
                                 Bank Information &amp; Documents
                             </h3>
@@ -2384,7 +2433,7 @@ export default function VendorProfile() {
                                 <IoShieldCheckmarkOutline /> Verified Payouts
                             </span>
                         </div>
-                        <div className="p-6 space-y-8">
+                        <div className="p-3 space-y-4">
                             {/* Bank Details Section */}
                             <div>
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-2 border-b border-slate-100">
@@ -2407,7 +2456,7 @@ export default function VendorProfile() {
                                         {!isEditing && (
                                             <button
                                                 type="button"
-                                                onClick={() => setIsEditing(true)}
+                                                onClick={() => openEditPage()}
                                                 className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer"
                                             >
                                                 <IoPencilOutline /> Edit Details
@@ -2660,7 +2709,7 @@ export default function VendorProfile() {
                                                                     type="button"
                                                                     onClick={() => {
                                                                         setEditingBankIndex(index);
-                                                                        setIsEditing(true);
+                                                                        openEditPage();
                                                                     }}
                                                                     className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer"
                                                                 >
@@ -2795,7 +2844,7 @@ export default function VendorProfile() {
                                                 ? await uploadProfilePicture(file)
                                                 : await uploadVendorDocument(docType, file, file.name, replaceDocId);
                                             if (res.success) {
-                                                toast.showSuccess(docType === "PROFILE_PICTURE" ? "Passport photo / selfie updated!" : (vendor?.verificationStatus === "MORE_DOCS_NEEDED" ? "Document uploaded. Tap Fix & Resubmit to send it for review" : "Document uploaded"));
+                                                toast.showSuccess(docType === "PROFILE_PICTURE" ? "Selfie updated!" : (vendor?.verificationStatus === "MORE_DOCS_NEEDED" ? "Document uploaded. Tap Fix & Resubmit to send it for review" : "Document uploaded"));
                                                 await loadProfile();
                                             }
                                         } catch (err) {
@@ -2889,15 +2938,16 @@ export default function VendorProfile() {
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                             <DocumentCard
                                                 verified={Boolean(vendor?.isApproved)}
-                                                title="Passport Photo / Selfie"
-                                                category="Identity Photo (Prefer Latest Passport Photo)"
+                                                title="Selfie"
+                                                capture="user"
+                                                category="Identity Photo"
                                                 doc={{ ...(profilePhotoDoc || {}), url: profilePhotoUrl }}
                                                 uploading={docUploadState.loading && docUploadState.docType === "PROFILE_PICTURE"}
                                                 onReupload={canReuploadDoc({ ...(profilePhotoDoc || {}), url: profilePhotoUrl }) ? (file) => handleReuploadKycDoc("PROFILE_PICTURE", file) : undefined}
                                                 onPreview={() => {
                                                     setPreviewDocIndex(0);
                                                     setPreviewDocModal({
-                                                        title: "Latest Passport Size Photo / Selfie",
+                                                        title: "Selfie",
                                                         url: profilePhotoUrl,
                                                         urls: profilePhotoUrl ? [profilePhotoUrl] : [],
                                                         uploadedAt: profilePhotoDoc?.uploadedAt,
@@ -3076,9 +3126,9 @@ export default function VendorProfile() {
                 </div>
 
                 {/* Right Column: Mini Dashboard Actions */}
-                <div className="space-y-6">
+                <div className={isEditPage ? "hidden" : "space-y-3"}>
                     {/* Verification Status Card */}
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 overflow-hidden relative">
+                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 overflow-hidden relative">
                         {vendor?.isApproved && (
                             <div className="absolute top-0 right-0 w-24 h-24 -mr-8 -mt-8 bg-green-500/10 rounded-full"></div>
                         )}
@@ -3131,7 +3181,7 @@ export default function VendorProfile() {
 
 
                     {/* WALTA Act Official PDF Card */}
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-3.5">
+                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 space-y-3.5">
                         <div className="flex items-center justify-between gap-2">
                             <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
                                 <IoDocumentTextOutline className="text-teal-600 text-sm" /> Statutory Compliance
@@ -3216,19 +3266,20 @@ export default function VendorProfile() {
                     <button
                         onClick={handleSave}
                         disabled={saving}
-                        className="flex-1 h-14 bg-blue-600 text-white font-bold rounded-2xl shadow-lg shadow-blue-200 active:scale-95 transition-all flex items-center justify-center gap-2"
+                        className="flex-1 h-11 bg-blue-600 text-white font-bold rounded-2xl shadow-lg shadow-blue-200 active:scale-95 transition-all flex items-center justify-center gap-2"
                     >
                         {saving ? <span className="animate-spin h-5 w-5 border-2 border-white border-t-transparent rounded-full" /> : "Save Profile"}
                     </button>
                     <button
-                        onClick={() => { setIsEditing(false); loadProfile(); }}
-                        className="flex-1 h-14 bg-gray-100 text-gray-600 font-bold rounded-2xl active:scale-95 transition-all"
+                        onClick={closeEditPage}
+                        className="flex-1 h-11 bg-gray-100 text-gray-600 font-bold rounded-2xl active:scale-95 transition-all"
                     >
                         Cancel
                     </button>
                 </div>
             )}
 
+            {!isEditPage && (<>
             {/* My Services Section - Distinct and Professional */}
             {vendor?.isApproved && (
                 <div className="mt-8 mb-4 px-1">
@@ -3281,7 +3332,7 @@ export default function VendorProfile() {
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                                     {/* Machine Type Multi-Select */}
                                     <div className="relative" ref={machineDropdownRef}>
                                         <label className="mb-2 block text-sm font-medium text-[#6B7280]">
@@ -4089,6 +4140,8 @@ export default function VendorProfile() {
             <div className="mb-6">
                 <GroundwaterSurveyFAQSection />
             </div>
+            </>)}
+
         </PageContainer>
     );
 }
@@ -4116,7 +4169,7 @@ function InfoField({ icon, label, value, isEditing, onChange, type = "text", opt
     const formattedOptions = options ? options.map(opt => (typeof opt === 'object' ? opt : { value: opt, label: opt })) : [];
 
     return (
-        <div className="space-y-1.5">
+        <div className="space-y-1 min-w-0">
             <label className="text-[11px] sm:text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Icon className="text-xs sm:text-sm text-gray-400" />
                 {label}
@@ -4139,7 +4192,7 @@ function InfoField({ icon, label, value, isEditing, onChange, type = "text", opt
                         maxLength={maxLength}
                         onChange={(e) => onChange(e.target.value)}
                         onWheel={(e) => type === "number" && e.target.blur()}
-                        className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm font-semibold text-gray-800 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100 transition-all"
+                        className="w-full min-w-0 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-2 text-sm font-semibold text-gray-800 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100 transition-all"
                     />
                 )
             ) : (
@@ -4162,8 +4215,8 @@ function InfoRow({
 }) {
     const IconComponent = icon;
     return (
-        <div className="flex items-start gap-3 sm:gap-4 p-2">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-50 shrink-0">
+        <div className="flex items-start gap-2.5 p-1">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-50 shrink-0">
                 <IconComponent className="text-lg text-gray-400" />
             </div>
             <div className="flex flex-col flex-1 min-w-0">
@@ -4227,7 +4280,7 @@ function InfoBlock({ label, value }) {
     );
 }
 
-function DocumentCard({ title, category, doc, onPreview, onReupload, uploading, verified }) {
+function DocumentCard({ title, category, doc, onPreview, onReupload, uploading, verified, capture }) {
     const fileInputRef = useRef(null);
     const hasFile = Boolean(doc?.url);
     const status = doc?.status === 'REJECTED'
@@ -4276,7 +4329,8 @@ function DocumentCard({ title, category, doc, onPreview, onReupload, uploading, 
                         <input
                             ref={fileInputRef}
                             type="file"
-                            accept="image/*,.pdf"
+                            accept={capture ? "image/*" : "image/*,.pdf"}
+                            capture={capture}
                             className="hidden"
                             onChange={(e) => {
                                 const file = e.target.files?.[0];

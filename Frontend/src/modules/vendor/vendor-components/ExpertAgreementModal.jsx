@@ -23,6 +23,7 @@ export default function ExpertAgreementModal({
     const [isChecked, setIsChecked] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [isActivated, setIsActivated] = useState(false);
+    const [awaitingActivation, setAwaitingActivation] = useState(false);
     const [issuedExpertId, setIssuedExpertId] = useState('');
     const [showDocViewer, setShowDocViewer] = useState(false);
 
@@ -40,9 +41,10 @@ export default function ExpertAgreementModal({
 
             if (response.data?.success) {
                 const assignedId = response.data.data?.expertId || 'EX-2026-ACTIVE';
+                setAwaitingActivation(response.data.data?.verificationStatus === 'AWAITING_ACTIVATION');
                 setIsActivated(true);
                 setIssuedExpertId(assignedId);
-                toast.showSuccess('Expert Onboarding Agreement accepted & Verified Expert ID issued!');
+                toast.showSuccess(response.data.message);
             } else {
                 toast.showError(response.data?.message || 'Failed to activate account');
             }
@@ -76,13 +78,15 @@ export default function ExpertAgreementModal({
 
                     <div className="space-y-2">
                         <span className="px-3 py-1 bg-emerald-100 text-emerald-800 text-xs font-black uppercase tracking-wider rounded-full">
-                            Account Activated & Verified
+                            {awaitingActivation ? 'Agreement Signed' : 'Account Activated & Verified'}
                         </span>
                         <h2 className="text-2xl font-black text-slate-900 tracking-tight">
                             Welcome to Jaladhaara!
                         </h2>
                         <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-                            Your Expert Onboarding Agreement ({agreementVersion}) has been digitally recorded. Your profile is now active for receiving customer survey bookings.
+                            Your Expert Onboarding Agreement ({agreementVersion}) has been digitally recorded. {awaitingActivation
+                                ? 'Your account will be activated after admin permission.'
+                                : 'Your profile is now active for receiving customer survey bookings.'}
                         </p>
                     </div>
 

@@ -58,6 +58,15 @@ const BOREWELL_TEMPLATES = [
     "No existing borewells found within 500m radius."
 ];
 
+const POINT_FIELDS = [
+    ["pointNumber", "Point Number", "text"],
+    ["latitude", "Latitude", "text"],
+    ["longitude", "Longitude", "text"],
+    ["boreDepth", "Recommended Bore Depth (ft)", "number"],
+    ["casingDepth", "Recommended Casing Depth (ft)", "number"],
+    ["fractureDepths", "Expected Fracture Zones (ft)", "text"]
+];
+
 export default function VendorUploadReport() {
     const navigate = useNavigate();
     const { bookingId } = useParams();
@@ -107,8 +116,7 @@ export default function VendorUploadReport() {
             groundElevation: "",
             recommendedBoreDepth: "",
             recommendedCasingDepth: "",
-            expectedFractureDepths: "",
-            expectedYield: ""
+            expectedFractureDepths: ""
         },
         
         drillingInstructions: {
@@ -194,8 +202,7 @@ export default function VendorUploadReport() {
                     groundElevation: "",
                     recommendedBoreDepth: "",
                     recommendedCasingDepth: "",
-                    expectedFractureDepths: "",
-                    expectedYield: ""
+                    expectedFractureDepths: ""
                 },
                 drillingInstructions: report.drillingInstructions || {
                     stopDrillingDepth: "",
@@ -261,7 +268,7 @@ export default function VendorUploadReport() {
                 ...prev,
                 geologicalInfo: { rockType: "", soilType: "", terrainType: "", weatheredZone: "", groundwaterCondition: "" },
                 existingBorewell: { distance: "", depth: "", yield: "", status: "" },
-                surveyRecommendations: { pointsInvestigated: "", recommendedPointNumber: "", latitude: "", longitude: "", groundElevation: "", recommendedBoreDepth: "", recommendedCasingDepth: "", expectedFractureDepths: "", expectedYield: "" },
+                surveyRecommendations: { pointsInvestigated: "", recommendedPointNumber: "", latitude: "", longitude: "", groundElevation: "", recommendedBoreDepth: "", recommendedCasingDepth: "", expectedFractureDepths: "" },
                 drillingInstructions: { stopDrillingDepth: "", flushBorewell: false },
                 confidenceLevel: "",
                 drillingRecommendation: "",
@@ -331,9 +338,44 @@ export default function VendorUploadReport() {
 
     const [stamping, setStamping] = useState(false);
 
-    const handleImageChange = async (e) => {
+    const setPoints = (change) => setFormData((prev) => ({
+        ...prev,
+        surveyRecommendations: {
+            ...prev.surveyRecommendations,
+            additionalPoints: change(prev.surveyRecommendations.additionalPoints || [])
+        }
+    }));
+    const addPoint = () => setPoints((points) => [...points, { pointNumber: String(points.length + 2) }]);
+    // Drop the removed point's photos and renumber the photos of the points after it
+    const removePoint = (index) => setFormData((prev) => {
+        const images = prev.images
+            .filter((image) => image.category !== `Point ${index + 2}`)
+            .map((image) => {
+                const number = Number(String(image.category || "").replace("Point ", ""));
+                if (!(number > index + 2)) return image;
+                const copy = new File([image], image.name, { type: image.type, lastModified: image.lastModified });
+                return Object.assign(copy, { geo: image.geo, category: `Point ${number - 1}` });
+            });
+        return {
+            ...prev,
+            images,
+            evidence: { ...prev.evidence, photoCount: images.length },
+            surveyRecommendations: {
+                ...prev.surveyRecommendations,
+                additionalPoints: (prev.surveyRecommendations.additionalPoints || []).filter((_, i) => i !== index)
+            }
+        };
+    });
+    const updatePoint = (index, patch) => setPoints((points) => points.map((point, i) => (i === index ? { ...point, ...patch } : point)));
+
+    const handleImageChange = async (e, pointIndex = null) => {
         const rawFiles = Array.from(e.target.files);
         if (rawFiles.length === 0) return;
+        if (formData.images.length + rawFiles.length > 30) {
+            toast.showError("A report can have at most 30 photos.");
+            e.target.value = "";
+            return;
+        }
 
         setStamping(true);
         const loadingToast = toast.showLoading("Stamping photo with live GPS & timestamp...");
@@ -352,7 +394,11 @@ export default function VendorUploadReport() {
 
             toast.dismissToast(loadingToast);
 
-            const newFiles = stampedResults.map((r) => r.file);
+            // Remember where each photo was taken and which point it shows
+            const newFiles = stampedResults.map((r) => Object.assign(r.file, {
+                geo: r.coords,
+                category: pointIndex === null ? undefined : `Point ${pointIndex + 2}`
+            }));
             const validCoords = stampedResults.find((r) => r.coords?.lat && r.coords?.lng)?.coords;
 
             setFormData((prev) => {
@@ -368,7 +414,14 @@ export default function VendorUploadReport() {
                 };
 
                 // Also populate surveyRecommendations.latitude/longitude if still empty
-                if (validCoords && (!prev.surveyRecommendations?.latitude || !prev.surveyRecommendations?.longitude)) {
+                if (validCoords && pointIndex !== null) {
+                    updated.surveyRecommendations = {
+                        ...prev.surveyRecommendations,
+                        additionalPoints: (prev.surveyRecommendations.additionalPoints || []).map((point, i) => (i === pointIndex
+                            ? { ...point, latitude: validCoords.lat.toFixed(6), longitude: validCoords.lng.toFixed(6) }
+                            : point))
+                    };
+                } else if (validCoords && (!prev.surveyRecommendations?.latitude || !prev.surveyRecommendations?.longitude)) {
                     updated.surveyRecommendations = {
                         ...prev.surveyRecommendations,
                         latitude: prev.surveyRecommendations?.latitude || String(validCoords.lat.toFixed(6)),
@@ -461,6 +514,9 @@ export default function VendorUploadReport() {
                         reportFormData.append("images", image);
                     }
                 });
+                reportFormData.append("imageMeta", JSON.stringify(
+                    formData.images.filter(Boolean).map((image) => ({ lat: image.geo?.lat, lng: image.geo?.lng, category: image.category }))
+                ));
             }
 
             if (formData.reportFile) {
@@ -620,8 +676,45 @@ export default function VendorUploadReport() {
                         <InputGroup type="number" label="Recommended Bore Depth (ft)" name="surveyRecommendations.recommendedBoreDepth" value={formData.surveyRecommendations.recommendedBoreDepth} onChange={handleInputChange} />
                         <InputGroup type="number" label="Recommended Casing Depth (ft)" name="surveyRecommendations.recommendedCasingDepth" value={formData.surveyRecommendations.recommendedCasingDepth} onChange={handleInputChange} />
                         <InputGroup label="Expected Fracture Zones (depths in ft)" name="surveyRecommendations.expectedFractureDepths" value={formData.surveyRecommendations.expectedFractureDepths} onChange={handleInputChange} placeholder="e.g. 150, 220 ft" />
-                        <InputGroup type="number" label="Expected Water Yield (optional, inches)" name="surveyRecommendations.expectedYield" value={formData.surveyRecommendations.expectedYield} onChange={handleInputChange} />
                     </div>
+
+                    {(formData.surveyRecommendations.additionalPoints || []).map((point, index) => (
+                        <div key={index} className="mt-4 rounded-xl border border-blue-100 bg-blue-50/30 p-4">
+                            <div className="flex items-center justify-between mb-3">
+                                <h3 className="text-sm font-bold text-gray-800">Recommended Point {index + 2}</h3>
+                                <button type="button" onClick={() => removePoint(index)} className="text-xs font-bold text-red-600 cursor-pointer">
+                                    Remove
+                                </button>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                {POINT_FIELDS.map(([key, label, type]) => (
+                                    <InputGroup
+                                        key={key}
+                                        type={type}
+                                        label={label}
+                                        name={key}
+                                        value={point[key] || ""}
+                                        onChange={(e) => updatePoint(index, { [key]: e.target.value })}
+                                    />
+                                ))}
+                            </div>
+                            <label className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-blue-200 bg-white text-xs font-bold text-[#0A84FF] cursor-pointer">
+                                <IoCameraOutline className="text-base" />
+                                Take photo of this point
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    capture="environment"
+                                    onChange={(e) => handleImageChange(e, index)}
+                                    disabled={stamping}
+                                    className="hidden"
+                                />
+                            </label>
+                        </div>
+                    ))}
+                    <button type="button" onClick={addPoint} className="mt-4 px-4 py-2 rounded-lg border border-[#0A84FF] text-[#0A84FF] text-sm font-bold cursor-pointer">
+                        + Add recommended point
+                    </button>
                 </div>
 
                 {/* 6. Confidence & Recommendations */}
@@ -909,12 +1002,17 @@ export default function VendorUploadReport() {
                                             <p className="text-slate-500 text-[10px] sm:text-xs font-bold uppercase tracking-wider mb-1">Fracture Zones</p>
                                             <p className="font-bold text-slate-800 truncate">{formData.surveyRecommendations.expectedFractureDepths || "N/A"}</p>
                                         </div>
-                                        <div className="bg-slate-50 p-3 rounded-lg border border-slate-100">
-                                            <p className="text-slate-500 text-[10px] sm:text-xs font-bold uppercase tracking-wider mb-1">Expected Yield</p>
-                                            <p className="font-bold text-slate-800">{formData.surveyRecommendations.expectedYield ? `${formData.surveyRecommendations.expectedYield} inches` : "N/A"}</p>
-                                        </div>
                                     </div>
                                 </div>
+
+                                {(formData.surveyRecommendations.additionalPoints || []).map((point, index) => (
+                                    <p key={index} className="mb-3 text-xs sm:text-sm text-slate-700">
+                                        <strong>Point {point.pointNumber || index + 2}:</strong> {point.latitude || "—"}, {point.longitude || "—"}
+                                        {point.boreDepth && ` · Depth ${point.boreDepth} ft`}
+                                        {point.casingDepth && ` · Casing ${point.casingDepth} ft`}
+                                        {point.fractureDepths && ` · Fractures ${point.fractureDepths}`}
+                                    </p>
+                                ))}
 
                                 {/* Drilling Instructions */}
                                 <div className="mb-8 bg-amber-50/40 rounded-xl border border-amber-200/60 p-4 sm:p-5">

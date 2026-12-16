@@ -94,7 +94,6 @@ export default function SampleSurveyReportModal({ isOpen, onClose }) {
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                         {[
                             { label: "Rec. Point", value: `#${rec.recommendedPointNumber}` },
-                            { label: "Exp. Yield", value: `${rec.expectedYield} in` },
                             { label: "Bore Depth", value: `${rec.recommendedBoreDepth} ft` },
                             { label: "Casing Length", value: `${rec.recommendedCasingDepth} ft` }
                         ].map((m) => (

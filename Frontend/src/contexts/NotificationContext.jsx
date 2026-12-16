@@ -217,7 +217,7 @@ export const NotificationProvider = ({ children }) => {
           try {
             const nativeNotif = new window.Notification(notification.title || "Jaladhaara Alert", {
               body: notification.message,
-              icon: "/favicon.png"
+              icon: "/icon-192x192.png"
             });
             nativeNotif.onclick = () => {
               window.focus();

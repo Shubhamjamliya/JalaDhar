@@ -73,7 +73,7 @@ export default function VendorPolicyPage() {
     ];
 
     return (
-        <div className="max-w-4xl mx-auto space-y-6 pb-16">
+        <div className="max-w-4xl mx-auto space-y-6 pb-2">
             {/* Header Title */}
             <div className="flex items-center justify-between gap-3">
                 <div>
@@ -410,7 +410,7 @@ export default function VendorPolicyPage() {
             {/* Bottom Actions */}
             <div className="flex items-center justify-between pt-2">
                 <p className="text-[11px] text-slate-500 font-medium">
-                    Questions about policies? Contact <span className="font-bold text-slate-700">info@jaladhaaraapp.com</span>
+                    Questions about policies? Contact <span className="font-bold text-slate-700">info@jaladhaaraapp.in</span>
                 </p>
                 <button
                     onClick={() => navigate("/vendor/dashboard")}

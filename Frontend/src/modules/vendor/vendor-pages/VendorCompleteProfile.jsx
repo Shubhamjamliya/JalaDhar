@@ -64,6 +64,25 @@ const BLOOD_GROUP_OPTIONS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].m
     label: g
 }));
 
+const emptyQualification = (label) => ({ label, degree: "", institution: "", year: "" });
+
+// Post-Graduation and Degree rows are always offered; further ones are "Other"
+const toQualificationRows = (vendor) => {
+    const saved = (vendor?.educationalQualifications?.length
+        ? vendor.educationalQualifications
+        : vendor?.education ? [{ degree: vendor.education, institution: vendor.institution, year: vendor.graduationYear }] : []
+    ).map((q) => ({ degree: q.degree || "", institution: q.institution || "", year: q.year ? String(q.year) : "" }));
+
+    const isPostGraduation = (q) => /^(m\.?\s?(sc|tech|e|a|s)\b|post|master|ph\.?\s?d)/i.test(q.degree);
+    const postGraduation = saved.find(isPostGraduation);
+    const degree = saved.find((q) => q !== postGraduation);
+    return [
+        { ...emptyQualification("Post-Graduation"), ...postGraduation },
+        { ...emptyQualification("Degree"), ...degree },
+        ...saved.filter((q) => q !== postGraduation && q !== degree).map((q) => ({ label: "Other Qualification", ...q }))
+    ];
+};
+
 const DESIGNATION_OPTIONS = [
     "Hydrogeologist",
     "Geophysicist",
@@ -216,6 +235,7 @@ export default function VendorCompleteProfile() {
         bloodGroup: "",
         designation: "",
         languages: "",
+        qualifications: toQualificationRows(),
         education: "",
         specialization: "",
         institution: "",
@@ -226,6 +246,8 @@ export default function VendorCompleteProfile() {
         equipment: [""],
         customMachine: "",
         servicePrice: "",
+        perAcre: "",
+        perPoint: "",
         isGstRegistered: "",
         gstNumber: "",
         panNo: "",
@@ -252,8 +274,8 @@ export default function VendorCompleteProfile() {
         modeOfTravel: ["Bike"],
         travelChargesPerKm: "0",
         workingDays: normalizeWorkingDays(),
-        workingHoursStart: "08:00",
-        workingHoursEnd: "19:00"
+        workingHoursStart: "06:30",
+        workingHoursEnd: "18:30"
     });
 
     const [declarations, setDeclarations] = useState({
@@ -318,6 +340,7 @@ export default function VendorCompleteProfile() {
             bloodGroup: v?.bloodGroup || "",
             designation: v?.designation || "",
             languages: Array.isArray(v?.languages) ? v.languages.join(", ") : "",
+            qualifications: toQualificationRows(v),
             education: v?.education || "",
             specialization: v?.specialization || "",
             institution: v?.institution || "",
@@ -329,6 +352,8 @@ export default function VendorCompleteProfile() {
                 ? v.machineType.split(",").map((item) => item.trim()).filter(Boolean)
                 : [""],
             servicePrice: v?.servicePrice !== undefined && v?.servicePrice !== null ? String(v.servicePrice) : "",
+            perAcre: v?.serviceCharges?.perAcre ?? "",
+            perPoint: v?.serviceCharges?.perPoint ?? "",
             isGstRegistered: v?.isGstRegistered || "",
             gstNumber: v?.gstNumber || "",
             panNo: v?.panNo || "",
@@ -434,7 +459,7 @@ export default function VendorCompleteProfile() {
             return;
         }
         setUploadingKey("PROFILE_PICTURE");
-        const loadingToast = toast.showLoading("Uploading passport photo / selfie...");
+        const loadingToast = toast.showLoading("Uploading selfie...");
         try {
             const res = await uploadProfilePicture(file);
             toast.dismissToast(loadingToast);
@@ -588,7 +613,7 @@ export default function VendorCompleteProfile() {
             if (isRequired("designation") && !form.designation) { toast.showError("Designation is required"); return false; }
             const hasPhoto = Boolean(vendorData?.documents?.profilePicture?.url || vendorData?.profilePicture);
             if (isRequired("profilePicture") && !hasPhoto) {
-                toast.showError("Please upload your latest passport photo or take a selfie");
+                toast.showError("Please take a selfie");
                 return false;
             }
 
@@ -604,24 +629,26 @@ export default function VendorCompleteProfile() {
                     : undefined
             };
         } else if (activeTab === "qualification") {
-            if (!form.education.trim()) { toast.showError("Highest Qualification is required"); return false; }
+            const filled = form.qualifications
+                .map((q) => ({ ...q, degree: q.degree.trim(), institution: q.institution.trim() }))
+                .filter((q) => q.degree || q.institution || q.year);
+            if (filled.length === 0) { toast.showError("Add your degree or post-graduation"); return false; }
+            if (filled.some((q) => !q.degree || !q.institution)) { toast.showError("Enter the course and college / university for each qualification"); return false; }
+            if (filled.some((q) => q.year && !/^\d{4}$/.test(q.year))) { toast.showError("Please enter a valid 4-digit year"); return false; }
             if (!form.specialization.trim()) { toast.showError("Specialization is required"); return false; }
-            if (!form.institution.trim()) { toast.showError("College / University / Institution is required"); return false; }
-            const cleanGradYear = form.graduationYear.trim();
-            if (cleanGradYear && !/^\d{4}$/.test(cleanGradYear)) {
-                toast.showError("Please enter a valid 4-digit Graduation Year");
-                return false;
-            }
             if (form.experience === "" || Number(form.experience) < 0) {
                 toast.showError("Years of Experience is required");
                 return false;
             }
 
+            // The first filled row is the highest qualification
+            const [highest] = filled;
             payload = {
-                education: form.education.trim(),
+                education: highest.degree,
+                institution: highest.institution,
+                graduationYear: highest.year || null,
+                educationalQualifications: filled.map(({ degree, institution, year }) => ({ degree, institution, year: year ? Number(year) : undefined })),
                 specialization: form.specialization.trim(),
-                institution: form.institution.trim(),
-                graduationYear: cleanGradYear || null,
                 experience: Number(form.experience),
                 experienceDetails: form.experienceDetails.trim()
             };
@@ -629,13 +656,17 @@ export default function VendorCompleteProfile() {
             const equipmentList = form.equipment.map((item) => item.trim()).filter(Boolean);
             if (equipmentList.length === 0) { toast.showError("Enter the survey equipment you use"); return false; }
             if (!form.servicePrice || Number(form.servicePrice) <= 0) {
-                toast.showError("Please enter a valid Survey Base Fee");
+                toast.showError("Please enter a valid per visit charge");
                 return false;
             }
 
             payload = {
                 machineType: equipmentList.join(", "),
                 servicePrice: Number(form.servicePrice),
+                serviceCharges: {
+                    perAcre: form.perAcre === "" ? null : Number(form.perAcre),
+                    perPoint: form.perPoint === "" ? null : Number(form.perPoint)
+                },
                 surveysCompleted: form.surveysCompleted ? Number(form.surveysCompleted) : 0
             };
         } else if (activeTab === "kyc") {
@@ -839,6 +870,7 @@ export default function VendorCompleteProfile() {
     };
     const profilePhotoUrl = docs.profilePicture?.url || vendorData?.profilePicture || null;
     const degreeDocs = pickDocs("CERTIFICATE", "certificates", docs.certificates?.[0]);
+    const pgDocs = pickDocs("PG_CERTIFICATE", "pgCertificates", docs.pgCertificates?.[0]);
     const trainingDocs = pickDocs("TRAINING_CERTIFICATE", "trainingCertificates", docs.trainingCertificates?.[0]);
     const equipDocs = pickDocs("EQUIPMENT_PHOTO", "equipmentPhotos", docs.equipmentPhoto);
     const panDocs = pickDocs("PAN", "panCards", docs.panCard);
@@ -849,7 +881,7 @@ export default function VendorCompleteProfile() {
     const stepsDone = completion?.steps || {};
 
     return (
-        <PageContainer className="max-w-4xl mx-auto pb-16">
+        <PageContainer className="max-w-4xl mx-auto pb-2">
             {/* Header & Progress */}
             <div className="my-3 rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 shadow-2xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -948,7 +980,7 @@ export default function VendorCompleteProfile() {
                                 {profilePhotoUrl ? (
                                     <img
                                         src={profilePhotoUrl}
-                                        alt="Expert Passport Photo"
+                                        alt="Expert selfie"
                                         className="w-full h-full object-cover"
                                     />
                                 ) : (
@@ -958,7 +990,7 @@ export default function VendorCompleteProfile() {
                             <div className="flex-1 min-w-0 space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <p className="text-xs font-extrabold text-slate-800">
-                                        Latest Passport Size Photo or Selfie{mark("profilePicture")}
+                                        Your Selfie{mark("profilePicture")}
                                     </p>
                                     {profilePhotoUrl && (
                                         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
@@ -967,27 +999,12 @@ export default function VendorCompleteProfile() {
                                     )}
                                 </div>
                                 <p className="text-[11px] text-slate-500 leading-relaxed">
-                                    Prefer a clear, latest passport-size photo against a plain background (JPG/PNG, max 10 MB). You can also take a selfie.
+                                    Take a clear selfie against a plain background.
                                 </p>
                                 <div className="flex flex-wrap gap-2 pt-1.5">
-                                    <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0A84FF] hover:bg-blue-600 text-white text-xs font-bold cursor-pointer shadow-2xs transition-colors">
-                                        <IoCloudUploadOutline className="text-sm" />
-                                        <span>{uploadingKey === "PROFILE_PICTURE" ? "Uploading..." : profilePhotoUrl ? "Change Passport Photo" : "Upload Passport Photo"}</span>
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            className="hidden"
-                                            disabled={uploadingKey === "PROFILE_PICTURE"}
-                                            onChange={(e) => {
-                                                const file = e.target.files?.[0];
-                                                if (file) handleUploadProfilePhoto(file);
-                                                e.target.value = "";
-                                            }}
-                                        />
-                                    </label>
                                     <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-[#0A84FF] text-slate-700 hover:text-[#0A84FF] text-xs font-bold cursor-pointer shadow-2xs transition-colors">
                                         <IoCameraOutline className="text-sm" />
-                                        <span>Take Selfie</span>
+                                        <span>{uploadingKey === "PROFILE_PICTURE" ? "Uploading..." : profilePhotoUrl ? "Retake Selfie" : "Take Selfie"}</span>
                                         <input
                                             type="file"
                                             accept="image/*"
@@ -1098,17 +1115,51 @@ export default function VendorCompleteProfile() {
                 {activeTab === "qualification" && (
                     <div className="space-y-4">
                         <h2 className="text-base font-extrabold text-slate-900">2. Qualification &amp; Experience</h2>
+                        <div className="space-y-3">
+                            {form.qualifications.map((row, index) => (
+                                <div key={index} className="rounded-2xl border border-slate-200 p-3.5 space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <p className="text-xs font-extrabold text-slate-800">{row.label}</p>
+                                        {index > 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setForm((p) => ({ ...p, qualifications: p.qualifications.filter((_, i) => i !== index) }))}
+                                                className="text-xs font-bold text-red-600 cursor-pointer"
+                                            >
+                                                Remove
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                        {[["degree", "Course / Degree"], ["year", "Year"], ["institution", row.label === "Post-Graduation" ? "University" : "College / University"]].map(([key, label]) => (
+                                            <label key={key} className="block text-xs font-bold text-slate-600">
+                                                {label}
+                                                <input
+                                                    type="text"
+                                                    inputMode={key === "year" ? "numeric" : "text"}
+                                                    maxLength={key === "year" ? 4 : 120}
+                                                    value={row[key]}
+                                                    onChange={(e) => {
+                                                        const value = key === "year" ? e.target.value.replace(/\D/g, "") : e.target.value;
+                                                        setForm((p) => ({ ...p, qualifications: p.qualifications.map((q, i) => (i === index ? { ...q, [key]: value } : q)) }));
+                                                    }}
+                                                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                                />
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))}
+                            <button
+                                type="button"
+                                onClick={() => setForm((p) => ({ ...p, qualifications: [...p.qualifications, emptyQualification("Other Qualification")] }))}
+                                className="px-3.5 py-2 rounded-xl border border-[#0A84FF] text-[#0A84FF] text-xs font-extrabold cursor-pointer"
+                            >
+                                + Add More
+                            </button>
+                        </div>
+
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">Highest Qualification *</label>
-                                <input
-                                    type="text"
-                                    placeholder="e.g. M.Sc Geology / B.Tech"
-                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
-                                    value={form.education}
-                                    onChange={(e) => setForm((p) => ({ ...p, education: e.target.value }))}
-                                />
-                            </div>
                             <div>
                                 <label className="block text-xs font-bold text-slate-600 mb-1">Specialization *</label>
                                 <input
@@ -1117,27 +1168,6 @@ export default function VendorCompleteProfile() {
                                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
                                     value={form.specialization}
                                     onChange={(e) => setForm((p) => ({ ...p, specialization: e.target.value }))}
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">College / University / Institution *</label>
-                                <input
-                                    type="text"
-                                    placeholder="e.g. Osmania University / ABC College"
-                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
-                                    value={form.institution}
-                                    onChange={(e) => setForm((p) => ({ ...p, institution: e.target.value }))}
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">Graduation Year (Optional)</label>
-                                <input
-                                    type="text"
-                                    maxLength={4}
-                                    placeholder="e.g. 2018"
-                                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
-                                    value={form.graduationYear}
-                                    onChange={(e) => setForm((p) => ({ ...p, graduationYear: e.target.value.replace(/\D/g, "") }))}
                                 />
                             </div>
                             <div>
@@ -1163,13 +1193,33 @@ export default function VendorCompleteProfile() {
                         </div>
 
                         <FileUploadRow
-                            label="Degree / Qualification Certificates"
+                            label="Post-Graduation Certificate"
+                            hint="Upload your post-graduation certificate, if you have one."
+                            documents={pgDocs}
+                            allowMultiple
+                            uploading={uploadingKey === "PG_CERTIFICATE"}
+                            onUploadFiles={(files) => handleUploadDocs("PG_CERTIFICATE", files)}
+                            onDeleteDoc={handleDeleteDoc}
+                        />
+
+                        <FileUploadRow
+                            label="Graduation Certificate"
                             hint="Upload one or more degree/diploma certificates. Use + Add More for additional certificates."
                             required
                             documents={degreeDocs}
                             allowMultiple
                             uploading={uploadingKey === "CERTIFICATE"}
                             onUploadFiles={(files) => handleUploadDocs("CERTIFICATE", files)}
+                            onDeleteDoc={handleDeleteDoc}
+                        />
+
+                        <FileUploadRow
+                            label="Groundwater Dept. Registration / Supporting Docs (Optional)"
+                            hint="Upload state groundwater department registration or additional compliance documents."
+                            documents={gwDocs}
+                            allowMultiple
+                            uploading={uploadingKey === "GROUNDWATER_REG"}
+                            onUploadFiles={(files) => handleUploadDocs("GROUNDWATER_REG", files)}
                             onDeleteDoc={handleDeleteDoc}
                         />
 
@@ -1249,7 +1299,7 @@ export default function VendorCompleteProfile() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 mb-1">Survey Base Fee (₹) *</label>
+                                <label className="block text-xs font-bold text-slate-600 mb-1">Per Visit Charge (₹) *</label>
                                 <input
                                     type="number"
                                     min="1"
@@ -1259,6 +1309,18 @@ export default function VendorCompleteProfile() {
                                     onChange={(e) => setForm((p) => ({ ...p, servicePrice: e.target.value }))}
                                 />
                             </div>
+                            {[["perAcre", "Per Acre Charge (₹)"], ["perPoint", "Per Point Charge (₹)"]].map(([key, label]) => (
+                                <div key={key}>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">{label}</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
+                                        value={form[key]}
+                                        onChange={(e) => setForm((p) => ({ ...p, [key]: e.target.value }))}
+                                    />
+                                </div>
+                            ))}
                             <div>
                                 <label className="block text-xs font-bold text-slate-600 mb-1">Surveys Completed So Far (Optional)</label>
                                 <input
@@ -1503,16 +1565,6 @@ export default function VendorCompleteProfile() {
                                         })}
                                     </div>
                                 </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">Travel Charges (₹/km)</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#0A84FF]"
-                                        value={form.travelChargesPerKm}
-                                        onChange={(e) => setForm((p) => ({ ...p, travelChargesPerKm: e.target.value }))}
-                                    />
-                                </div>
                             </div>
                         )}
 
@@ -1648,15 +1700,6 @@ export default function VendorCompleteProfile() {
                                 allowMultiple
                                 uploading={uploadingKey === "AADHAR"}
                                 onUploadFiles={(files) => handleUploadDocs("AADHAR", files)}
-                                onDeleteDoc={handleDeleteDoc}
-                            />
-                            <FileUploadRow
-                                label="Groundwater Dept. Registration / Supporting Docs (Optional)"
-                                hint="Upload state groundwater department registration or additional compliance documents."
-                                documents={gwDocs}
-                                allowMultiple
-                                uploading={uploadingKey === "GROUNDWATER_REG"}
-                                onUploadFiles={(files) => handleUploadDocs("GROUNDWATER_REG", files)}
                                 onDeleteDoc={handleDeleteDoc}
                             />
                         </div>

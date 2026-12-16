@@ -18,6 +18,10 @@ import { getDashboardStats } from "../../../services/vendorApi";
 import { getUserBookings } from "../../../services/bookingApi";
 import { useToast } from "../../../hooks/useToast";
 import CustomDropdown from "../../shared/components/CustomDropdown";
+import { getMyBenefits, submitBenefitRequest } from "../../../services/extrasApi";
+import { handleApiError } from "../../../utils/toastHelper";
+
+const OFFER_LABELS = { WELCOME_COUPON: "Expert Welcome Coupon", REFERRAL: "Referral Reward", MILESTONE: "Milestone Completion Bonus" };
 
 export default function VendorRewards() {
     const navigate = useNavigate();
@@ -45,6 +49,32 @@ export default function VendorRewards() {
     const [nomineePhone, setNomineePhone] = useState("");
     const [insuranceAgreed, setInsuranceAgreed] = useState(false);
     const [insuranceSubmitted, setInsuranceSubmitted] = useState(false);
+
+    const [offers, setOffers] = useState([]);
+    const [requests, setRequests] = useState([]);
+    const [platformSurveys, setPlatformSurveys] = useState(0);
+
+    useEffect(() => {
+        if (!vendor) return;
+        getMyBenefits()
+            .then(({ data }) => {
+                setOffers(data.offers);
+                setRequests(data.requests);
+                setPlatformSurveys(data.completedSurveys);
+                data.requests.forEach(({ type, details, status }) => {
+                    if (type === "KIT") {
+                        setKitSubmitted(status !== "REJECTED");
+                        setSelectedSize(details.size);
+                    } else {
+                        setInsuranceSubmitted(status !== "REJECTED");
+                        setNomineeName(details.nomineeName);
+                        setNomineeRelation(details.nomineeRelation);
+                        setNomineePhone(details.nomineePhone);
+                    }
+                });
+            })
+            .catch((err) => handleApiError(err, "Failed to load rewards"));
+    }, [vendor]);
 
     useEffect(() => {
         const fetchStats = async () => {
@@ -82,23 +112,30 @@ export default function VendorRewards() {
         }
     };
 
-    // Live count directly from backend database (bookings collection & vendor profile)
-    const completedSurveys = Math.max(
-        Number(stats?.completedBookings) || 0,
-        Number(vendor?.surveysCompleted) || 0,
-        Number(vendor?.completedSurveys) || 0
-    );
+    // Experts: only surveys completed on the platform count, the same rule the server applies
+    const completedSurveys = vendor ? platformSurveys : Number(stats?.completedBookings) || 0;
 
     const TARGET_SURVEYS = 10;
     const isEligible = completedSurveys >= TARGET_SURVEYS;
     const remainingSurveys = Math.max(0, TARGET_SURVEYS - completedSurveys);
     const progressPercent = Math.min(100, Math.round((completedSurveys / TARGET_SURVEYS) * 100));
 
+    const submitRequest = async (body, message, onDone) => {
+        try {
+            await submitBenefitRequest(body);
+            toast.showSuccess(message);
+            onDone();
+        } catch (err) {
+            handleApiError(err, "Failed to submit request");
+        }
+    };
+
     const handleConfirmKit = (e) => {
         e.preventDefault();
-        setKitSubmitted(true);
-        toast.showSuccess("Kit dispatch request recorded! Admin verification in progress.");
-        setTimeout(() => setShowKitModal(false), 1200);
+        submitRequest({ type: "KIT", size: selectedSize }, "Kit dispatch request sent to admin", () => {
+            setKitSubmitted(true);
+            setShowKitModal(false);
+        });
     };
 
     const handleConfirmInsurance = (e) => {
@@ -107,13 +144,18 @@ export default function VendorRewards() {
             toast.showError("Please accept the insurance terms & conditions.");
             return;
         }
-        setInsuranceSubmitted(true);
-        toast.showSuccess("Insurance enrollment details submitted successfully!");
-        setTimeout(() => setShowInsuranceModal(false), 1200);
+        submitRequest(
+            { type: "INSURANCE", nomineeName, nomineeRelation, nomineePhone },
+            "Insurance details sent to admin",
+            () => {
+                setInsuranceSubmitted(true);
+                setShowInsuranceModal(false);
+            }
+        );
     };
 
     return (
-        <div className="min-h-screen pb-24 -mt-2 sm:-mt-4">
+        <div className="min-h-[calc(100dvh-var(--page-chrome,0px))] pb-2 -mt-2 sm:-mt-4">
             <div className="max-w-md mx-auto space-y-4">
                 
                 {/* ----------------- SUB-HEADER ----------------- */}
@@ -132,6 +174,18 @@ export default function VendorRewards() {
                     
                     <div className="w-10" />
                 </div>
+
+                {requests.length > 0 && (
+                    <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-1">
+                        {requests.map(({ type, status, adminNote }) => (
+                            <p key={type} className="text-xs font-bold text-slate-700">
+                                {type === "KIT" ? "Welcome Kit" : "Insurance Kit"} request: {status}
+                                {adminNote ? ` (${adminNote})` : ""}
+                                {status === "REJECTED" ? ". You can submit it again." : ""}
+                            </p>
+                        ))}
+                    </div>
+                )}
 
                 {/* ----------------- STATE A: CELEBRATION HERO (If Completed >= 10) ----------------- */}
                 {isEligible ? (
@@ -254,6 +308,21 @@ export default function VendorRewards() {
                         </p>
                     </div>
                 )}
+
+                {offers.map((offer) => (
+                    <div key={offer._id} className="rounded-[24px] bg-white p-5 border border-amber-200 shadow-[0_2px_14px_rgba(0,0,0,0.03)] space-y-1.5">
+                        <p className="text-[11px] font-black uppercase tracking-wider text-amber-600">{OFFER_LABELS[offer.type]}</p>
+                        <h3 className="text-base font-black text-slate-900">{offer.title}{offer.amount > 0 && ` · ₹${offer.amount}`}</h3>
+                        {offer.description && <p className="text-xs font-medium text-slate-600">{offer.description}</p>}
+                        {offer.code && <p className="text-xs font-bold text-slate-800">Code: <span className="font-mono">{offer.code}</span></p>}
+                        {offer.milestoneSurveys > 0 && (
+                            <p className="text-xs font-bold text-slate-800">
+                                Progress: {Math.min(completedSurveys, offer.milestoneSurveys)} / {offer.milestoneSurveys} surveys
+                            </p>
+                        )}
+                        <p className="text-[11px] text-slate-400">Valid till {new Date(offer.validTill).toLocaleDateString("en-IN")}</p>
+                    </div>
+                ))}
 
                 {/* ----------------- CARD 1: JALADHAARA EXPERT KIT ----------------- */}
                 <div className="rounded-[24px] bg-white p-5 border border-slate-100 shadow-[0_2px_14px_rgba(0,0,0,0.03)] space-y-3.5 transition-all">

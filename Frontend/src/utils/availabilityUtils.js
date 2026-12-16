@@ -68,38 +68,31 @@ export const WORKING_DAYS_PRESETS = [
 export const WORKING_HOURS_PRESETS = [
   {
     key: 'MORNING',
-    label: 'Morning (08:00 AM - 01:00 PM)',
-    shortLabel: 'Morning (08:00 AM - 01:00 PM)',
-    start: '08:00',
-    end: '13:00'
-  },
-  {
-    key: 'AFTERNOON',
-    label: 'Afternoon (01:00 PM - 05:00 PM)',
-    shortLabel: 'Afternoon (01:00 PM - 05:00 PM)',
-    start: '13:00',
-    end: '17:00'
+    label: 'Morning (06:30 AM - 09:00 AM)',
+    shortLabel: 'Morning (06:30 AM - 09:00 AM)',
+    start: '06:30',
+    end: '09:00'
   },
   {
     key: 'EVENING',
-    label: 'Evening (05:00 PM - 07:00 PM)',
-    shortLabel: 'Evening (05:00 PM - 07:00 PM)',
-    start: '17:00',
-    end: '19:00'
+    label: 'Evening (04:30 PM - 06:30 PM)',
+    shortLabel: 'Evening (04:30 PM - 06:30 PM)',
+    start: '16:30',
+    end: '18:30'
   },
   {
     key: 'MORNING_TO_EVENING',
-    label: 'Full Day (08:00 AM - 07:00 PM)',
-    shortLabel: 'Full Day (08:00 AM - 07:00 PM)',
-    start: '08:00',
-    end: '19:00'
+    label: 'Full Day (06:30 AM - 06:30 PM)',
+    shortLabel: 'Full Day (06:30 AM - 06:30 PM)',
+    start: '06:30',
+    end: '18:30'
   },
   {
     key: 'CUSTOM',
     label: 'Custom Hours',
     shortLabel: 'Custom Hours',
-    start: '08:00',
-    end: '19:00'
+    start: '06:30',
+    end: '18:30'
   }
 ];
 
@@ -195,20 +188,20 @@ export const getDaysFromPreset = (presetKey) => {
 export const detectHoursPreset = (workingHours) => {
   if (!workingHours) return 'MORNING_TO_EVENING';
   
-  let start = '08:00';
-  let end = '19:00';
+  let start = '06:30';
+  let end = '18:30';
 
   if (typeof workingHours === 'object') {
     if (workingHours.preset && WORKING_HOURS_PRESETS.some(p => p.key === workingHours.preset)) {
       return workingHours.preset;
     }
-    start = workingHours.start || '08:00';
-    end = workingHours.end || '19:00';
+    start = workingHours.start || '06:30';
+    end = workingHours.end || '18:30';
   } else if (typeof workingHours === 'string') {
     const s = workingHours.toLowerCase();
-    if (s.includes('morning to evening') || (s.includes('08:00') && s.includes('07:00 pm'))) return 'MORNING_TO_EVENING';
-    if (s.includes('morning') || (s.includes('08:00') && s.includes('01:00 pm'))) return 'MORNING';
-    if (s.includes('afternoon') || (s.includes('01:00') && s.includes('05:00 pm'))) return 'AFTERNOON';
+    if (s.includes('morning to evening') || s.includes('full day')) return 'MORNING_TO_EVENING';
+    if (s.includes('morning')) return 'MORNING';
+    if (s.includes('evening')) return 'EVENING';
     if (s.includes('evening') || (s.includes('05:00') && s.includes('07:00 pm'))) return 'EVENING';
   }
 
@@ -220,13 +213,13 @@ export const detectHoursPreset = (workingHours) => {
  * Normalize workingHours into a clean { start, end, preset, label } object
  */
 export const normalizeWorkingHours = (workingHours) => {
-  let start = '08:00';
-  let end = '19:00';
+  let start = '06:30';
+  let end = '18:30';
   let presetKey = 'MORNING_TO_EVENING';
 
   if (typeof workingHours === 'object' && workingHours !== null) {
-    start = workingHours.start || '08:00';
-    end = workingHours.end || '19:00';
+    start = workingHours.start || '06:30';
+    end = workingHours.end || '18:30';
     presetKey = workingHours.preset || detectHoursPreset(workingHours);
   } else if (typeof workingHours === 'string') {
     presetKey = detectHoursPreset(workingHours);

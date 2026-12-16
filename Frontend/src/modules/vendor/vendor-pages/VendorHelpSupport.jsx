@@ -78,7 +78,7 @@ export default function VendorHelpSupport() {
   );
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4 pb-16">
+    <div className="max-w-4xl mx-auto space-y-4 pb-2">
       {/* 24/7 AI-Powered Support Banner - Compact & Professional */}
       <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 rounded-2xl p-3.5 sm:p-4 text-white shadow-md border border-blue-900/40 relative overflow-hidden">
         {/* Subtle background glow accents */}

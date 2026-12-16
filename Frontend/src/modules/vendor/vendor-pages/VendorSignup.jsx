@@ -2335,23 +2335,7 @@ function ProfileImageUpload({ file, onChange }) {
                         <IoPersonOutline className="text-4xl text-slate-400" />
                     )}
                 </div>
-                <label className="absolute bottom-0 right-0 bg-[#0A84FF] text-white p-2 rounded-full cursor-pointer shadow-md hover:bg-[#005BBB] transition-all hover:scale-105 active:scale-95" title="Upload Passport Photo">
-                    <input
-                        type="file"
-                        className="hidden"
-                        accept="image/*"
-                        onChange={handleImageChange}
-                    />
-                    <IoCameraOutline className="text-base text-white" />
-                </label>
-            </div>
-            <p className="text-xs font-bold text-slate-700 text-center">
-                Latest Passport Size Photo or Selfie
-            </p>
-            <p className="text-[11px] text-slate-500 text-center max-w-xs">
-                Prefer a clear, recent passport photo. You can also{" "}
-                <label className="text-[#0A84FF] font-bold underline cursor-pointer">
-                    take a selfie
+                <label className="absolute bottom-0 right-0 bg-[#0A84FF] text-white p-2 rounded-full cursor-pointer shadow-md hover:bg-[#005BBB] transition-all hover:scale-105 active:scale-95" title="Take Selfie">
                     <input
                         type="file"
                         className="hidden"
@@ -2359,8 +2343,14 @@ function ProfileImageUpload({ file, onChange }) {
                         capture="user"
                         onChange={handleImageChange}
                     />
+                    <IoCameraOutline className="text-base text-white" />
                 </label>
-                .
+            </div>
+            <p className="text-xs font-bold text-slate-700 text-center">
+                Your Selfie
+            </p>
+            <p className="text-[11px] text-slate-500 text-center max-w-xs">
+                Tap the camera button and take a clear selfie.
             </p>
         </div>
     );
