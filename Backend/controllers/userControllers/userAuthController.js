@@ -45,8 +45,8 @@ const sendRegistrationOTP = async (req, res) => {
     }
 
     const tokenQuery = cleanEmail
-      ? { email: cleanEmail, type: TOKEN_TYPES.EMAIL_VERIFICATION }
-      : { phone: cleanPhone, type: TOKEN_TYPES.EMAIL_VERIFICATION };
+      ? { email: cleanEmail, userModel: 'User', type: TOKEN_TYPES.EMAIL_VERIFICATION }
+      : { phone: cleanPhone, userModel: 'User', type: TOKEN_TYPES.EMAIL_VERIFICATION };
 
     // Enterprise Rate Limiting & Cooldown Protection (60s Cooldown)
     const existingToken = await Token.findOne({
@@ -155,6 +155,7 @@ const register = async (req, res) => {
     const Token = require('../../models/Token');
     const tokenDoc = await Token.findOne({
       token,
+      userModel: 'User',
       type: TOKEN_TYPES.EMAIL_VERIFICATION,
       isUsed: false,
       expiresAt: { $gt: new Date() }
@@ -754,6 +755,7 @@ const sendLoginOTP = async (req, res) => {
     // Enterprise Rate Limiting & Cooldown Protection (60s Cooldown)
     const existingToken = await Token.findOne({
       phone: targetPhone,
+      userModel: 'User',
       type: TOKEN_TYPES.PHONE_VERIFICATION,
       isUsed: false,
       expiresAt: { $gt: new Date() }
@@ -777,7 +779,7 @@ const sendLoginOTP = async (req, res) => {
       });
     }
 
-    await Token.deleteMany({ phone: targetPhone, type: TOKEN_TYPES.PHONE_VERIFICATION, isUsed: false });
+    await Token.deleteMany({ phone: targetPhone, userModel: 'User', type: TOKEN_TYPES.PHONE_VERIFICATION, isUsed: false });
 
     const otp = generateOTP(6);
     const token = generateToken(32);
@@ -839,6 +841,7 @@ const verifyLoginOTP = async (req, res) => {
 
     const tokenDoc = await Token.findOne({
       token,
+      userModel: 'User',
       type: TOKEN_TYPES.PHONE_VERIFICATION,
       isUsed: false,
       expiresAt: { $gt: new Date() }
