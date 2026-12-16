@@ -92,7 +92,7 @@ export default function OffersManager() {
             {editing && (<>
             <div className="grid gap-3 sm:grid-cols-3">
                 {TYPES.map((t) => (
-                    <button key={t.id} type="button" onClick={() => setOffer(emptyOffer(t.id))}
+                    <button key={t.id} type="button" onClick={() => setOffer((o) => ({ ...o, type: t.id, milestoneSurveys: t.id === "MILESTONE" ? o.milestoneSurveys || 10 : 0 }))}
                         className={`text-left rounded-2xl border p-4 cursor-pointer ${offer.type === t.id ? "border-blue-500 bg-blue-50" : "border-slate-200 bg-white"}`}>
                         <span className="block text-sm font-bold text-slate-900">{t.name}</span>
                         <span className="block text-xs text-slate-500 mt-1">{t.use}</span>
