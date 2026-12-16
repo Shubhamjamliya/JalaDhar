@@ -53,6 +53,11 @@ const expertAgreementLogSchema = new mongoose.Schema({
     enum: ['ACCEPTED', 'REVOKED'],
     default: 'ACCEPTED'
   },
+  // PNG data URL of the signature drawn by the expert; empty on older records
+  signature: {
+    type: String,
+    default: null
+  },
   pdfUrl: {
     type: String,
     default: null

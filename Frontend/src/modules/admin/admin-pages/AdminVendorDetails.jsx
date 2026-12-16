@@ -28,6 +28,7 @@ import ConfirmModal from "../../shared/components/ConfirmModal";
 import InputModal from "../../shared/components/InputModal";
 import CorrectionRequestModal from "../admin-component/CorrectionRequestModal";
 import AccountStatusSelect from "../admin-component/AccountStatusSelect";
+import AgreementCard from "../admin-component/AgreementCard";
 import { grantVendorActivation } from "../../../services/adminApi";
 import { getCorrectionSectionLabel } from "../../../utils/correctionSections";
 import CustomDropdown from "../../shared/components/CustomDropdown";
@@ -497,6 +498,8 @@ export default function AdminVendorDetails() {
                         )}
                     </div>
                 </div>
+
+                <AgreementCard vendor={vendor} />
 
                 {/* Statistics */}
                 {statistics && (

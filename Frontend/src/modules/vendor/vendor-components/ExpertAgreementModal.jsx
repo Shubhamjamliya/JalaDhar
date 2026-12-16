@@ -1,3 +1,4 @@
+import SignaturePad from "./SignaturePad";
 import { useState } from 'react';
 import {
     IoShieldCheckmarkOutline,
@@ -22,6 +23,7 @@ export default function ExpertAgreementModal({
     const toast = useToast();
     const [isChecked, setIsChecked] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [signature, setSignature] = useState("");
     const [isActivated, setIsActivated] = useState(false);
     const [awaitingActivation, setAwaitingActivation] = useState(false);
     const [issuedExpertId, setIssuedExpertId] = useState('');
@@ -30,13 +32,14 @@ export default function ExpertAgreementModal({
     if (!isOpen) return null;
 
     const handleAcceptAndActivate = async () => {
-        if (!isChecked || submitting) return;
+        if (!isChecked || !signature || submitting) return;
 
         try {
             setSubmitting(true);
             const response = await api.post('/vendors/agreement/accept', {
                 deviceId: navigator.userAgent || 'Web/Browser',
-                appVersion: '1.0.0'
+                appVersion: '1.0.0',
+                signature
             });
 
             if (response.data?.success) {
@@ -209,14 +212,15 @@ export default function ExpertAgreementModal({
                             I have read, understood, and agree to the <strong>Expert Onboarding Agreement ({agreementVersion})</strong>, Terms & Conditions, Privacy Policy, and Platform Policies.
                         </span>
                     </label>
+                    <SignaturePad onChange={setSignature} />
 
                     <div className="flex justify-end pt-1">
                         <button
                             type="button"
                             onClick={handleAcceptAndActivate}
-                            disabled={!isChecked || submitting || !agreementText}
+                            disabled={!isChecked || !signature || submitting || !agreementText}
                             className={`w-full py-3.5 px-6 rounded-2xl font-black text-sm transition-all flex items-center justify-center gap-2 shadow-md ${
-                                isChecked && !submitting
+                                isChecked && signature && !submitting
                                     ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-blue-500/25 active:scale-98 cursor-pointer'
                                     : 'bg-slate-200 text-slate-400 border border-slate-300 cursor-not-allowed'
                             }`}

@@ -4,6 +4,7 @@ const VendorBankDetails = require('../../models/VendorBankDetails');
 const VendorDocument = require('../../models/VendorDocument');
 const Service = require('../../models/Service');
 const Booking = require('../../models/Booking');
+const ExpertAgreementLog = require('../../models/ExpertAgreementLog');
 const { validationResult } = require('express-validator');
 const { sendVendorApprovalEmail, sendVendorRejectionEmail } = require('../../services/emailService');
 const { logAdminActivity } = require('../../services/auditLogger');
@@ -260,6 +261,11 @@ const getVendorDetails = async (req, res) => {
 
     // Add bankDetails, documents, and profileCompletion to vendor object
     vendor.bankDetails = bankDetails || null;
+    const accepted = await ExpertAgreementLog.findOne({ vendor: vendorId }).sort({ createdAt: -1 })
+      .select('agreementVersion acceptedAt signature').lean();
+    vendor.agreement = accepted
+      ? { version: accepted.agreementVersion, acceptedAt: accepted.acceptedAt, signed: Boolean(accepted.signature) }
+      : null;
     vendor.documents = formattedDocuments;
     vendor.documentsList = documents || [];
     vendor.profileCompletion = computeVendorProfileCompletion(vendor, bankDetails, documents, {

@@ -113,6 +113,12 @@ const acceptExpertAgreement = async (req, res) => {
       });
     }
 
+    // The image is placed into the certificate page, so only a plain base64 PNG is accepted
+    const signature = String(req.body.signature || '');
+    if (signature.length > 80000 || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(signature)) {
+      return res.status(400).json({ success: false, message: 'Please sign in the signature box' });
+    }
+
     const { version: activeVersion, text: agreementText } = await getActiveAgreement();
 
     // Extract client metadata
@@ -132,6 +138,7 @@ const acceptExpertAgreement = async (req, res) => {
       ipAddress: Array.isArray(ipAddress) ? ipAddress[0] : ipAddress.split(',')[0].trim(),
       deviceId,
       appVersion,
+      signature,
       status: 'ACCEPTED'
     });
 
@@ -275,6 +282,14 @@ const downloadExpertAgreementPdf = async (req, res) => {
 
         <div class="agreement-body">
           ${signed.text}
+        </div>
+
+        <div style="margin-top:24px">
+          <strong style="font-size:11px;color:#64748b;text-transform:uppercase">Signature of the Expert</strong><br>
+          ${logRecord?.signature
+            ? `<img src="${logRecord.signature}" alt="Signature" style="max-width:260px;border-bottom:1px solid #0f172a">`
+            : `<span style="font-size:12px">${record ? 'Accepted electronically by checkbox (no drawn signature)' : 'Not yet signed'}</span>`}
+          <div style="font-size:12px;font-weight:700">${escapeHtml(vendor.name)}</div>
         </div>
 
         <div class="footer">
