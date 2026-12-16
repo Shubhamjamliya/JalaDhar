@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
     IoPersonOutline,
     IoCallOutline,
@@ -31,7 +31,18 @@ export default function UserProfile() {
     const { logout } = useAuth();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [isEditing, setIsEditing] = useState(false);
+    const location = useLocation();
+    const isEditPage = location.pathname.endsWith("/profile/edit");
+    const isEditing = isEditPage;
+    const openEditPage = () => navigate("/user/profile/edit");
+    const closeEditPage = () => (location.key === "default" ? navigate("/user/profile", { replace: true }) : navigate(-1));
+    const wasEditing = useRef(false);
+    // Leaving the edit page (Back or Cancel) drops whatever was not saved
+    useEffect(() => {
+        if (wasEditing.current && !isEditPage) loadProfile();
+        wasEditing.current = isEditPage;
+        window.scrollTo(0, 0);
+    }, [isEditPage]);
     const [showAboutModal, setShowAboutModal] = useState(false);
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const toast = useToast();
@@ -96,9 +107,7 @@ export default function UserProfile() {
         navigate("/userlogin");
     };
 
-    const handleEdit = () => {
-        setIsEditing(true);
-    };
+    const handleEdit = () => openEditPage();
 
     const handleSave = async () => {
         try {
@@ -132,8 +141,7 @@ export default function UserProfile() {
             if (response.success) {
                 toast.dismissToast(loadingToast);
                 toast.showSuccess("Profile updated successfully!");
-                setIsEditing(false);
-                await loadProfile();
+                closeEditPage();
             } else {
                 toast.dismissToast(loadingToast);
                 toast.showError(response.message || "Failed to update profile");
@@ -184,6 +192,7 @@ export default function UserProfile() {
             <div className="space-y-4 px-1 py-1">
 
                 {/* Profile Header Banner — Modern Hydro Gradient Card */}
+                {!isEditPage && (
                 <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0A84FF] via-blue-600 to-indigo-700 p-5 sm:p-6 shadow-xl shadow-blue-500/15 text-white">
                     {/* Glow Orbs */}
                     <div className="absolute top-0 right-0 -mr-10 -mt-10 w-44 h-44 bg-white/15 rounded-full blur-2xl pointer-events-none"></div>
@@ -237,16 +246,16 @@ export default function UserProfile() {
                         </p>
                     </div>
                 </section>
+                )}
 
                 {/* Personal Information Card */}
-                <div className="w-full rounded-3xl bg-white p-5 shadow-lg shadow-slate-200/50 border border-slate-200/70 overflow-hidden">
-                    <div className="flex items-center justify-between mb-4">
+                <div className="w-full rounded-2xl bg-white p-3.5 shadow-sm shadow-slate-200/50 border border-slate-200/70 overflow-hidden">
+                    <div className="flex items-center justify-between mb-2">
                         <div>
                             <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                                Personal Information
+                                {isEditPage ? "Edit Profile" : "Personal Information"}
                             </h2>
-                            <p className="text-[11px] text-slate-500 font-medium mt-0.5">Manage your contact and primary survey location.</p>
-                        </div>
+                                                    </div>
 
                         {!isEditing && (
                             <button
@@ -259,7 +268,7 @@ export default function UserProfile() {
                         )}
                     </div>
 
-                    <div className="flex flex-col space-y-2.5 w-full">
+                    <div className="flex flex-col space-y-1.5 w-full">
                         {/* Name */}
                         <InfoRow
                             icon={IoPersonOutline}
@@ -407,10 +416,7 @@ export default function UserProfile() {
                                 {saving ? "Saving..." : "Save Changes"}
                             </button>
                             <button
-                                onClick={() => {
-                                    setIsEditing(false);
-                                    loadProfile();
-                                }}
+                                onClick={closeEditPage}
                                 disabled={saving}
                                 className="flex-1 bg-slate-100 text-slate-700 py-2.5 rounded-xl font-extrabold text-xs hover:bg-slate-200 active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
                             >
@@ -421,6 +427,7 @@ export default function UserProfile() {
                 </div>
 
                 {/* Grouped Quick Navigation Container */}
+                {!isEditPage && (
                 <div className="w-full rounded-3xl bg-white shadow-lg shadow-slate-200/50 border border-slate-200/70 overflow-hidden divide-y divide-slate-100">
                     <ActionRow
                         icon={IoCalendarOutline}
@@ -433,6 +440,12 @@ export default function UserProfile() {
                         iconBg="bg-teal-500 text-white"
                         label="Wallet"
                         onClick={() => navigate("/user/wallet")}
+                    />
+                    <ActionRow
+                        icon={IoHomeOutline}
+                        iconBg="bg-pink-500 text-white"
+                        label="My Addresses"
+                        onClick={() => navigate("/user/addresses")}
                     />
                     <ActionRow
                         icon={IoNewspaperOutline}
@@ -460,6 +473,7 @@ export default function UserProfile() {
                         onClick={handleLogoutClick}
                     />
                 </div>
+                )}
             </div>
 
             {/* Logout Confirmation Modal */}
@@ -487,8 +501,8 @@ export default function UserProfile() {
 
 function InfoRow({ icon: IconComponent, iconBg, label, value, isEditing, onChange, disabled, maxLength }) {
     return (
-        <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50/70 border border-slate-100 transition-colors">
-            <div className={`flex h-10 w-10 items-center justify-center rounded-xl shrink-0 shadow-2xs ${iconBg}`}>
+        <div className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-slate-50/70 border border-slate-100 transition-colors">
+            <div className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 ${iconBg}`}>
                 <IconComponent className="text-lg" />
             </div>
             <div className="flex flex-col flex-1 min-w-0">
@@ -518,11 +532,11 @@ function ActionRow({ icon: IconComponent, iconBg, label, isLogout, onClick }) {
     return (
         <div
             onClick={onClick}
-            className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3.5 px-4 sm:px-5 py-3 hover:bg-slate-50/80 transition-all active:bg-slate-100/80 group"
+            className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3.5 px-3.5 py-2 hover:bg-slate-50/80 transition-all active:bg-slate-100/80 group"
         >
             <div className="flex items-center gap-3 flex-1 min-w-0">
                 <div
-                    className={`flex h-9 w-9 items-center justify-center rounded-xl flex-shrink-0 transition-transform group-hover:scale-105 shadow-2xs ${
+                    className={`flex h-7 w-7 items-center justify-center rounded-lg flex-shrink-0 transition-transform group-hover:scale-105 shadow-2xs ${
                         iconBg || (isLogout ? "bg-rose-500 text-white" : "bg-blue-500 text-white")
                     }`}
                 >

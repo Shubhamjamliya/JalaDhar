@@ -34,7 +34,7 @@ export default function UserInvoice() {
     BILLING_GSTIN: "22AAAAA0000A1Z5",
     BILLING_PAN: "AAACJ1234F",
     BILLING_PHONE: "+91 98765 43210",
-    BILLING_EMAIL: "info@jaladhaaraapp.com",
+    BILLING_EMAIL: "info@jaladhaaraapp.in",
     BILLING_WEBSITE: "https://jaladhaaraapp.in",
     BILLING_SAC_CODE: "998341",
     BILLING_PLACE_OF_SUPPLY: "Chhattisgarh (State Code: 22)",
@@ -203,7 +203,7 @@ export default function UserInvoice() {
 
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20 w-full max-w-full overflow-x-hidden">
+    <div className="min-h-[calc(100dvh-var(--page-chrome,0px))] bg-gray-50 pb-2 w-full max-w-full overflow-x-hidden">
       {/* Header Controls - Sticky bar */}
       <div className="sticky top-14 z-30 bg-white/95 backdrop-blur-md border-b border-gray-100 px-4 py-3 mb-6 flex items-center justify-between shadow-sm print:hidden">
         <button

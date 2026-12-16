@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import {
     IoTimeOutline,
@@ -1371,10 +1371,6 @@ export default function UserBookingDetails() {
                                                 <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200/80">
                                                     <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider">Rec. Depth</span>
                                                     <p className="font-bold text-xs sm:text-sm text-slate-900">{booking.report.recommendedDepth || "N/A"}</p>
-                                                </div>
-                                                <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200/80">
-                                                    <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider">Yield</span>
-                                                    <p className="font-bold text-xs sm:text-sm text-slate-900">{booking.report.expectedYield || "N/A"}</p>
                                                 </div>
                                                 <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200/80">
                                                     <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider">Casing</span>

@@ -189,7 +189,7 @@ export default function UserSurveyReport() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20 pt-6 w-full max-w-full overflow-x-hidden">
+    <div className="min-h-[calc(100dvh-var(--page-chrome,0px))] bg-gray-50 pb-2 pt-6 w-full max-w-full overflow-x-hidden">
       <div className="max-w-2xl mx-auto w-full px-2 sm:px-0">
         
         {/* Main Card */}
@@ -228,7 +228,7 @@ export default function UserSurveyReport() {
                   {booking && (
                     <PDFDownloadLink
                       document={<SurveyReportPDF booking={booking} />}
-                      fileName={`Survey_Report_${bookingId.slice(-8).toUpperCase()}.pdf`}
+                      fileName={`${(report.customerName || booking.user?.name || "Customer").trim().replace(/[\\/:*?"<>|\s]+/g, "_")}_Survey_Report.pdf`}
                       className="flex items-center gap-2 bg-[#0A84FF] text-white px-5 py-2 rounded-full font-bold shadow-md hover:bg-[#0070DF] transition-all active:scale-95 text-xs sm:text-sm whitespace-nowrap"
                     >
                       {({ loading }) => (
@@ -342,10 +342,6 @@ export default function UserSurveyReport() {
                   <label className="text-[10px] text-blue-600 font-black uppercase tracking-widest block mb-2">Rec. Point No.</label>
                   <div className="text-3xl font-black text-blue-900">#{report.surveyRecommendations?.recommendedPointNumber || "1"}</div>
                 </div>
-                <div className="p-5 bg-emerald-50/70 border border-emerald-100 rounded-2xl text-center flex flex-col justify-center shadow-sm">
-                  <label className="text-[10px] text-emerald-600 font-black uppercase tracking-widest block mb-2">Expected Yield</label>
-                  <div className="text-3xl font-black text-emerald-900">{report.surveyRecommendations?.expectedYield || "--"} <span className="text-base font-bold text-emerald-600">in</span></div>
-                </div>
                 <div className="p-5 bg-[#F9FAFB] border border-gray-100 rounded-2xl text-center flex flex-col justify-center shadow-sm">
                   <label className="text-[10px] text-gray-500 font-black uppercase tracking-widest block mb-2">Rec. Borewell Depth</label>
                   <div className="text-2xl font-black text-gray-900">{report.surveyRecommendations?.recommendedBoreDepth || "--"} <span className="text-base font-bold text-gray-500">ft</span></div>
@@ -355,6 +351,14 @@ export default function UserSurveyReport() {
                   <div className="text-2xl font-black text-gray-900">{report.surveyRecommendations?.recommendedCasingDepth || "--"} <span className="text-base font-bold text-gray-500">ft</span></div>
                 </div>
                 
+                {(report.surveyRecommendations?.additionalPoints || []).map((point, idx) => (
+                  <div key={idx} className="col-span-2 p-4 bg-blue-50/40 border border-blue-100 rounded-2xl text-sm text-gray-700">
+                    <p className="font-black text-blue-900">Recommended Point {point.pointNumber || idx + 2}</p>
+                    <p>{point.latitude || "—"}, {point.longitude || "—"}</p>
+                    <p>Depth {point.boreDepth || "--"} ft · Casing {point.casingDepth || "--"} ft · Fractures {point.fractureDepths || "--"}</p>
+                  </div>
+                ))}
+
                 <div className="col-span-2 p-5 bg-purple-50/40 border border-purple-100 rounded-2xl mt-1">
                   <label className="text-[10px] text-purple-600 font-black uppercase tracking-widest block mb-3">Expected Water-Bearing Fracture Zones</label>
                   {fractureDepths.length > 0 ? (

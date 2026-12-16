@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import { getUserWalletBalance, getUserWalletTransactions, createUserWithdrawalRequest, saveUserPayoutDetails, removeUserPayoutDetails, verifyIFSCCode } from "../../../services/userApi";
 import { useNotifications } from "../../../contexts/NotificationContext";
 import PageContainer from "../../shared/components/PageContainer";
@@ -27,6 +28,10 @@ export default function UserWallet() {
     const [transactions, setTransactions] = useState([]);
     const [withdrawalRequests, setWithdrawalRequests] = useState([]);
     const toast = useToast();
+    const navigate = useNavigate();
+    const location = useLocation();
+    const isPayoutPage = location.pathname.endsWith("/wallet/payout");
+    const closePayoutPage = () => (location.key === "default" ? navigate("/user/wallet", { replace: true }) : navigate(-1));
     const [showWithdrawModal, setShowWithdrawModal] = useState(false);
     const [withdrawAmount, setWithdrawAmount] = useState("");
     const [processingWithdraw, setProcessingWithdraw] = useState(false);
@@ -104,7 +109,8 @@ export default function UserWallet() {
 
                 // Pre-fill payout details from DB if available
                 const saved = balanceResponse.data.savedPayoutDetails;
-                if (saved) {
+                setStoredPayout(saved || null);
+                if (saved && showLoading) {
                     if (saved.payoutType) {
                         setPayoutType(saved.payoutType);
                     }
@@ -205,6 +211,7 @@ export default function UserWallet() {
     }, [socket]);
 
     const [payoutType, setPayoutType] = useState("UPI");
+    const [storedPayout, setStoredPayout] = useState(null); // what the server has saved
     const [upiId, setUpiId] = useState(() => localStorage.getItem("user_withdrawal_upi") || "");
     const [accountDetails, setAccountDetails] = useState(() => {
         try {
@@ -223,7 +230,6 @@ export default function UserWallet() {
     });
     const [showConfirmAccEye, setShowConfirmAccEye] = useState(false);
     const [ifscStatus, setIfscStatus] = useState({ loading: false, verified: false, error: "", bank: "", branch: "" });
-    const [showPayoutManageModal, setShowPayoutManageModal] = useState(false);
     const [showRemoveConfirmModal, setShowRemoveConfirmModal] = useState(false);
     const [savingPayout, setSavingPayout] = useState(false);
     const [removingPayout, setRemovingPayout] = useState(false);
@@ -369,6 +375,12 @@ export default function UserWallet() {
         }
     };
 
+    useEffect(() => {
+        if (isPayoutPage && !loading && accountDetails.ifscCode?.length === 11) {
+            handleIFSCChange(accountDetails.ifscCode);
+        }
+    }, [isPayoutPage, loading]);
+
     const validateUPI = (upi) => {
         if (!upi) return { isValid: false, message: "UPI ID is required" };
         const clean = String(upi).trim();
@@ -382,6 +394,15 @@ export default function UserWallet() {
         (upiId && upiId.trim()) ||
         (accountDetails && accountDetails.accountNumber && accountDetails.accountNumber.trim())
     );
+
+    // The Save button stays grey until the form differs from what is saved
+    const bankFields = ["accountHolderName", "accountNumber", "ifscCode", "bankName"];
+    const formValues = payoutType === "UPI" ? [upiId] : bankFields.map((f) => accountDetails[f]);
+    const storedValues = payoutType === "UPI" ? [storedPayout?.upiId] : bankFields.map((f) => storedPayout?.accountDetails?.[f]);
+    const isStored = storedValues.some(Boolean);
+    const payoutChanged =
+        formValues.some((v, i) => (v || "").trim() !== (storedValues[i] || "")) ||
+        (isStored && storedPayout.payoutType !== payoutType);
 
     const handleSavePayoutDetails = async (e) => {
         if (e) e.preventDefault();
@@ -445,8 +466,7 @@ export default function UserWallet() {
                 } else {
                     localStorage.setItem("user_withdrawal_bank", JSON.stringify(accountDetails));
                 }
-                setShowPayoutManageModal(false);
-                await loadWalletData(false);
+                closePayoutPage();
             }
         } catch (err) {
             handleApiError(err, "Failed to save payout details");
@@ -461,6 +481,7 @@ export default function UserWallet() {
             const res = await removeUserPayoutDetails();
             if (res.success) {
                 toast.showSuccess("Payout account unlinked successfully!");
+                setStoredPayout(null);
                 setUpiId("");
                 setAccountDetails({ accountHolderName: "", accountNumber: "", ifscCode: "", bankName: "" });
                 setConfirmAccountNumber("");
@@ -646,6 +667,247 @@ export default function UserWallet() {
         return <LoadingSpinner message="Loading wallet..." />;
     }
 
+    if (isPayoutPage) {
+        return (
+            <PageContainer>
+                <div className="max-w-md mx-auto pb-2 font-outfit">
+                    <div className="mb-4">
+                        <div>
+                            <h1 className="text-lg font-black text-slate-900 leading-tight">
+                                {hasSavedPayout ? "Manage Payout Account" : "Link Payout Account"}
+                            </h1>
+                            <p className="text-xs text-slate-500 mt-0.5">Where should admin send your approved refund payouts?</p>
+                        </div>
+                    </div>
+                    <div className="bg-white rounded-3xl border border-slate-100 shadow-xs p-5">
+                    <form onSubmit={handleSavePayoutDetails} className="space-y-4">
+                        {/* Payout Mode Selector */}
+                        <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-2xl">
+                            <button
+                                type="button"
+                                onClick={() => setPayoutType("UPI")}
+                                className={`py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                                    payoutType === "UPI" ? "bg-white text-[#0A84FF] shadow-xs" : "text-slate-500 hover:text-slate-800"
+                                }`}
+                            >
+                                ⚡ UPI ID
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPayoutType("BANK_TRANSFER")}
+                                className={`py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                                    payoutType === "BANK_TRANSFER" ? "bg-white text-[#0A84FF] shadow-xs" : "text-slate-500 hover:text-slate-800"
+                                }`}
+                            >
+                                🏦 Bank Account
+                            </button>
+                        </div>
+
+                        {/* UPI Form */}
+                        {payoutType === "UPI" ? (
+                            <div className="space-y-1.5 pt-1">
+                                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                                    Your UPI ID <span className="text-red-500">*</span>
+                                </label>
+                                <input
+                                    type="text"
+                                    value={upiId}
+                                    onChange={(e) => setUpiId(e.target.value)}
+                                    placeholder="e.g. mobile@upi, name@okaxis"
+                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                                    required
+                                />
+                                <p className="text-[11px] text-slate-400">Refunds will be transferred to this Virtual Payment Address.</p>
+                            </div>
+                        ) : (
+                            /* Bank Form */
+                            <div className="space-y-3 pt-1">
+                                <div className="space-y-1">
+                                    <div className="flex items-center justify-between">
+                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                                            Account Holder Name <span className="text-red-500">*</span>
+                                        </label>
+                                        {accountDetails.accountHolderName && (
+                                            <span className={`text-[10px] font-bold ${
+                                                validateAccountHolderName(accountDetails.accountHolderName).isValid ? "text-emerald-600" : "text-amber-600"
+                                            }`}>
+                                                {validateAccountHolderName(accountDetails.accountHolderName).isValid ? "✓ Valid Name" : "Min 3 letters required"}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={accountDetails.accountHolderName}
+                                        onChange={(e) => setAccountDetails({ ...accountDetails, accountHolderName: e.target.value })}
+                                        placeholder="Full name on bank passbook"
+                                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                                        required
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <div className="flex items-center justify-between">
+                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                                            Bank Account Number <span className="text-red-500">*</span>
+                                        </label>
+                                        {accountDetails.accountNumber && (
+                                            <span className={`text-[10px] font-bold ${
+                                                /^\d{9,18}$/.test(accountDetails.accountNumber) && !/^0+$/.test(accountDetails.accountNumber)
+                                                    ? "text-emerald-600"
+                                                    : "text-amber-600"
+                                            }`}>
+                                                {/^\d{9,18}$/.test(accountDetails.accountNumber) && !/^0+$/.test(accountDetails.accountNumber)
+                                                    ? `✓ ${accountDetails.accountNumber.length} digits`
+                                                    : `9–18 digits required (${accountDetails.accountNumber.length}/18)`}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={18}
+                                        autoComplete="off"
+                                        value={accountDetails.accountNumber}
+                                        onChange={(e) => {
+                                            const val = e.target.value.replace(/\D/g, '').slice(0, 18);
+                                            setAccountDetails({ ...accountDetails, accountNumber: val });
+                                        }}
+                                        placeholder="Enter 9–18 digit Bank Account Number"
+                                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 font-mono focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                                        required
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <div className="flex items-center justify-between">
+                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                                            Confirm Account Number <span className="text-red-500">*</span>
+                                        </label>
+                                        {confirmAccountNumber && (
+                                            <span className={`text-[10px] font-bold ${
+                                                accountDetails.accountNumber === confirmAccountNumber && confirmAccountNumber.length >= 9
+                                                    ? "text-emerald-600"
+                                                    : "text-rose-500"
+                                            }`}>
+                                                {accountDetails.accountNumber === confirmAccountNumber && confirmAccountNumber.length >= 9
+                                                    ? "✓ Account numbers match"
+                                                    : "✕ Account numbers do not match"}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="relative">
+                                        <input
+                                            type={showConfirmAccEye ? "text" : "password"}
+                                            inputMode="numeric"
+                                            maxLength={18}
+                                            autoComplete="off"
+                                            value={confirmAccountNumber}
+                                            onChange={(e) => {
+                                                const val = e.target.value.replace(/\D/g, '').slice(0, 18);
+                                                setConfirmAccountNumber(val);
+                                            }}
+                                            placeholder="Re-enter Bank Account Number"
+                                            className="w-full px-3.5 py-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold font-mono text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                                            required
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowConfirmAccEye(!showConfirmAccEye)}
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer text-sm"
+                                            title={showConfirmAccEye ? "Hide digits" : "Show digits"}
+                                        >
+                                            {showConfirmAccEye ? <IoEyeOffOutline /> : <IoEyeOutline />}
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 gap-3">
+                                    <div className="space-y-1">
+                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                                            IFSC Code <span className="text-red-500">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            maxLength={11}
+                                            value={accountDetails.ifscCode}
+                                            onChange={(e) => handleIFSCChange(e.target.value)}
+                                            placeholder="e.g. SBIN0001234"
+                                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 font-mono uppercase focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                                            required
+                                        />
+                                {accountDetails.ifscCode && (
+                                    <div className="pt-0.5">
+                                        {ifscStatus.loading ? (
+                                            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-[11px] font-medium animate-pulse">
+                                                <span className="inline-block animate-spin">⏳</span>
+                                                <span>Verifying IFSC with RBI directory...</span>
+                                            </div>
+                                        ) : ifscStatus.verified ? (
+                                            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-[11px] font-medium">
+                                                <IoCheckmarkCircle className="text-emerald-600 text-sm shrink-0" />
+                                                <span className="truncate">
+                                                    <strong>{ifscStatus.bank || accountDetails.bankName || "Bank"}</strong>
+                                                    {ifscStatus.branch ? ` • ${ifscStatus.branch} Branch` : " (Verified)"}
+                                                </span>
+                                            </div>
+                                        ) : ifscStatus.error ? (
+                                            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-[11px] font-medium">
+                                                <IoAlertCircle className="text-rose-500 text-sm shrink-0" />
+                                                <span>{ifscStatus.error}</span>
+                                            </div>
+                                        ) : accountDetails.ifscCode.length < 11 ? (
+                                            <p className="text-[10px] font-bold text-slate-400">
+                                                {accountDetails.ifscCode.length >= 5 && accountDetails.ifscCode[4] !== '0'
+                                                    ? "⚠️ 5th character must be '0' (Zero)"
+                                                    : `Format: 4 letters + 0 + 6 letters/digits (${accountDetails.ifscCode.length}/11)`}
+                                            </p>
+                                        ) : null}
+                                    </div>
+                                )}
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                                            Bank Name <span className="text-red-500">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={accountDetails.bankName}
+                                            onChange={(e) => setAccountDetails({ ...accountDetails, bankName: e.target.value })}
+                                            placeholder="e.g. State Bank of India"
+                                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                                            required
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 border border-emerald-100 rounded-xl text-[11px] text-emerald-800">
+                            <span>🔒</span>
+                            <span>Stored securely in your profile for fast, seamless refund disbursals.</span>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2.5 pt-2">
+                            <button
+                                type="button"
+                                onClick={closePayoutPage}
+                                disabled={savingPayout}
+                                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={savingPayout || !payoutChanged}
+                                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-[#0A84FF] hover:bg-blue-600 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed"
+                            >
+                                {savingPayout ? "Saving..." : isStored && !payoutChanged ? "✓ Saved" : "Save Payout Details"}
+                            </button>
+                        </div>
+                    </form>
+                    </div>
+                </div>
+            </PageContainer>
+        );
+    }
+
     return (
         <>
         <PageContainer>
@@ -756,11 +1018,7 @@ export default function UserWallet() {
                             <button
                                 type="button"
                                 onClick={() => {
-                                    setConfirmAccountNumber(accountDetails.accountNumber || "");
-                                    setShowPayoutManageModal(true);
-                                    if (accountDetails.ifscCode && accountDetails.ifscCode.length === 11) {
-                                        handleIFSCChange(accountDetails.ifscCode);
-                                    }
+                                    navigate("/user/wallet/payout");
                                 }}
                                 className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-[#0A84FF] bg-blue-50 hover:bg-blue-100 transition-colors cursor-pointer"
                             >
@@ -778,11 +1036,7 @@ export default function UserWallet() {
                         <button
                             type="button"
                             onClick={() => {
-                                setConfirmAccountNumber(accountDetails.accountNumber || "");
-                                setShowPayoutManageModal(true);
-                                if (accountDetails.ifscCode && accountDetails.ifscCode.length === 11) {
-                                    handleIFSCChange(accountDetails.ifscCode);
-                                }
+                                navigate("/user/wallet/payout");
                             }}
                             className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#0A84FF] hover:bg-blue-600 active:scale-95 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
                         >
@@ -1384,7 +1638,7 @@ export default function UserWallet() {
                                     max={walletBalance}
                                     value={withdrawAmount}
                                     onChange={handleAmountChange}
-                                    placeholder={`Min: ₹1,000 | Max: ₹${formatAmount(walletBalance)}`}
+                                    placeholder="Minimum ₹1,000"
                                     className="w-full pl-8 pr-16 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:bg-white focus:ring-4 focus:ring-blue-50 focus:border-[#0A84FF] outline-none text-sm font-semibold text-slate-800 transition-all"
                                     required
                                 />
@@ -1413,213 +1667,34 @@ export default function UserWallet() {
                             )}
                         </div>
 
-                        {/* Payout Mode Tabs */}
-                        <div className="space-y-1.5 pt-1">
-                            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                Preferred Payout Method <span className="text-red-500">*</span>
-                            </label>
-                            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-2xl">
+                        {/* Saved account; editing happens on the payout page */}
+                        {hasSavedPayout ? (
+                            <div className="flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl">
+                                <div className="min-w-0">
+                                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Send to</p>
+                                    <p className="text-sm font-bold text-slate-800 truncate">
+                                        {payoutType === "UPI" ? upiId || "UPI ID not added" : accountDetails.accountNumber
+                                            ? `${accountDetails.bankName || "Bank"} •••• ${accountDetails.accountNumber.slice(-4)}`
+                                            : "Bank account not added"}
+                                    </p>
+                                </div>
                                 <button
                                     type="button"
-                                    onClick={() => setPayoutType("UPI")}
-                                    className={`py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                                        payoutType === "UPI" ? "bg-white text-[#0A84FF] shadow-xs" : "text-slate-500 hover:text-slate-800"
-                                    }`}
+                                    onClick={() => navigate("/user/wallet/payout")}
+                                    className="shrink-0 text-xs font-bold text-[#0A84FF] cursor-pointer"
                                 >
-                                    ⚡ UPI ID
+                                    Change
                                 </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setPayoutType("BANK_TRANSFER")}
-                                    className={`py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                                        payoutType === "BANK_TRANSFER" ? "bg-white text-[#0A84FF] shadow-xs" : "text-slate-500 hover:text-slate-800"
-                                    }`}
-                                >
-                                    🏦 Bank Account
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* UPI Details */}
-                        {payoutType === "UPI" ? (
-                            <div className="space-y-1.5 pt-1">
-                                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                    Your UPI ID <span className="text-red-500">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    value={upiId}
-                                    onChange={(e) => setUpiId(e.target.value)}
-                                    placeholder="e.g. 7389279971@ybl, name@upi"
-                                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:bg-white focus:ring-4 focus:ring-blue-50 focus:border-[#0A84FF] outline-none text-xs font-semibold text-slate-800"
-                                    required
-                                />
-                                <p className="text-[11px] text-slate-400 font-medium">Admin will send refund payout to this UPI address.</p>
                             </div>
                         ) : (
-                            /* Bank Details */
-                            <div className="space-y-3 pt-1">
-                                <div className="space-y-1">
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                                            Account Holder Name <span className="text-red-500">*</span>
-                                        </label>
-                                        {accountDetails.accountHolderName && (
-                                            <span className={`text-[10px] font-bold ${
-                                                validateAccountHolderName(accountDetails.accountHolderName).isValid ? "text-emerald-600" : "text-amber-600"
-                                            }`}>
-                                                {validateAccountHolderName(accountDetails.accountHolderName).isValid ? "✓ Valid Name" : "Min 3 letters required"}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <input
-                                        type="text"
-                                        value={accountDetails.accountHolderName}
-                                        onChange={(e) => setAccountDetails({ ...accountDetails, accountHolderName: e.target.value })}
-                                        placeholder="Full name as per bank passbook"
-                                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                                        required
-                                    />
-                                </div>
-                                <div className="space-y-1">
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                                            Bank Account Number <span className="text-red-500">*</span>
-                                        </label>
-                                        {accountDetails.accountNumber && (
-                                            <span className={`text-[10px] font-bold ${
-                                                accountDetails.accountNumber.length >= 9 && !/^0+$/.test(accountDetails.accountNumber)
-                                                    ? "text-emerald-600"
-                                                    : "text-amber-600"
-                                            }`}>
-                                                {accountDetails.accountNumber.length >= 9 && !/^0+$/.test(accountDetails.accountNumber)
-                                                    ? `✓ Valid account length (${accountDetails.accountNumber.length} digits)`
-                                                    : `9–18 digits required (${accountDetails.accountNumber.length}/18)`}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <input
-                                        type="text"
-                                        inputMode="numeric"
-                                        maxLength={18}
-                                        autoComplete="off"
-                                        value={accountDetails.accountNumber}
-                                        onChange={(e) => {
-                                            const val = e.target.value.replace(/\D/g, '').slice(0, 18);
-                                            setAccountDetails({ ...accountDetails, accountNumber: val });
-                                        }}
-                                        placeholder="Enter 9–18 digit Bank Account Number"
-                                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold font-mono text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                                        required
-                                    />
-                                </div>
-                                <div className="space-y-1">
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                                            Confirm Account Number <span className="text-red-500">*</span>
-                                        </label>
-                                        {confirmAccountNumber && (
-                                            <span className={`text-[10px] font-bold ${
-                                                accountDetails.accountNumber === confirmAccountNumber && confirmAccountNumber.length >= 9
-                                                    ? "text-emerald-600"
-                                                    : "text-rose-500"
-                                            }`}>
-                                                {accountDetails.accountNumber === confirmAccountNumber && confirmAccountNumber.length >= 9
-                                                    ? "✓ Account numbers match"
-                                                    : "✕ Account numbers do not match"}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <div className="relative">
-                                        <input
-                                            type={showConfirmAccEye ? "text" : "password"}
-                                            inputMode="numeric"
-                                            maxLength={18}
-                                            autoComplete="off"
-                                            value={confirmAccountNumber}
-                                            onChange={(e) => {
-                                                const val = e.target.value.replace(/\D/g, '').slice(0, 18);
-                                                setConfirmAccountNumber(val);
-                                            }}
-                                            placeholder="Re-enter Bank Account Number"
-                                            className="w-full px-3.5 py-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold font-mono text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                                            required
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowConfirmAccEye(!showConfirmAccEye)}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer text-sm"
-                                            title={showConfirmAccEye ? "Hide digits" : "Show digits"}
-                                        >
-                                            {showConfirmAccEye ? <IoEyeOffOutline /> : <IoEyeOutline />}
-                                        </button>
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    <div className="space-y-1">
-                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                                            IFSC Code <span className="text-red-500">*</span>
-                                        </label>
-                                        <input
-                                            type="text"
-                                            maxLength={11}
-                                            value={accountDetails.ifscCode}
-                                            onChange={(e) => handleIFSCChange(e.target.value)}
-                                            placeholder="e.g. SBIN0001234"
-                                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 font-mono uppercase focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                                            required
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                                            Bank Name <span className="text-red-500">*</span>
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={accountDetails.bankName}
-                                            onChange={(e) => setAccountDetails({ ...accountDetails, bankName: e.target.value })}
-                                            placeholder="e.g. State Bank of India"
-                                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                                            required
-                                        />
-                                    </div>
-                                </div>
-                                {accountDetails.ifscCode && (
-                                    <div className="pt-0.5">
-                                        {ifscStatus.loading ? (
-                                            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-[11px] font-medium animate-pulse">
-                                                <span className="inline-block animate-spin">⏳</span>
-                                                <span>Verifying IFSC with RBI directory...</span>
-                                            </div>
-                                        ) : ifscStatus.verified ? (
-                                            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-[11px] font-medium">
-                                                <IoCheckmarkCircle className="text-emerald-600 text-sm shrink-0" />
-                                                <span className="truncate">
-                                                    <strong>{ifscStatus.bank || accountDetails.bankName || "Bank"}</strong>
-                                                    {ifscStatus.branch ? ` • ${ifscStatus.branch} Branch` : " (Verified)"}
-                                                </span>
-                                            </div>
-                                        ) : ifscStatus.error ? (
-                                            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-[11px] font-medium">
-                                                <IoAlertCircle className="text-rose-500 text-sm shrink-0" />
-                                                <span>{ifscStatus.error}</span>
-                                            </div>
-                                        ) : accountDetails.ifscCode.length < 11 ? (
-                                            <p className="text-[10px] font-bold text-slate-400">
-                                                {accountDetails.ifscCode.length >= 5 && accountDetails.ifscCode[4] !== '0'
-                                                    ? "⚠️ 5th character must be '0' (Zero)"
-                                                    : `Format: 4 letters + 0 + 6 letters/digits (${accountDetails.ifscCode.length}/11)`}
-                                            </p>
-                                        ) : null}
-                                    </div>
-                                )}
-                            </div>
+                            <button
+                                type="button"
+                                onClick={() => navigate("/user/wallet/payout")}
+                                className="w-full py-3 rounded-2xl border border-dashed border-blue-300 bg-blue-50 text-xs font-bold text-[#0A84FF] cursor-pointer"
+                            >
+                                + Add bank account or UPI
+                            </button>
                         )}
-
-                        <div className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50/80 border border-emerald-100 rounded-xl text-[11px] font-medium text-emerald-800">
-                            <span>🔒</span>
-                            <span>Details will be saved securely to your account for future withdrawals.</span>
-                        </div>
 
                         {/* Footer Buttons */}
                         <div className="flex items-center gap-3 pt-3">
@@ -1634,6 +1709,7 @@ export default function UserWallet() {
                                 type="submit"
                                 disabled={
                                     processingWithdraw ||
+                                    !hasSavedPayout ||
                                     !withdrawAmount ||
                                     parseFloat(withdrawAmount) < 1000 ||
                                     parseFloat(withdrawAmount) > walletBalance
@@ -1647,254 +1723,6 @@ export default function UserWallet() {
                 </div>
             </div>
         )}
-        {/* Manage Linked Payout Details Modal (Anytime) */}
-        {showPayoutManageModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs font-outfit">
-                <div className="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-md w-full p-6 transition-all animate-in fade-in zoom-in-95">
-                    <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-100">
-                        <div>
-                            <h3 className="text-base font-black text-slate-900 leading-tight">
-                                {hasSavedPayout ? "Manage Payout Account" : "Link Payout Account"}
-                            </h3>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                                Where should admin send your approved refund payouts?
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setShowPayoutManageModal(false)}
-                            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                        >
-                            <IoCloseOutline className="text-2xl" />
-                        </button>
-                    </div>
-
-                    <form onSubmit={handleSavePayoutDetails} className="mt-4 space-y-4">
-                        {/* Payout Mode Selector */}
-                        <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-2xl">
-                            <button
-                                type="button"
-                                onClick={() => setPayoutType("UPI")}
-                                className={`py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                                    payoutType === "UPI" ? "bg-white text-[#0A84FF] shadow-xs" : "text-slate-500 hover:text-slate-800"
-                                }`}
-                            >
-                                ⚡ UPI ID
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setPayoutType("BANK_TRANSFER")}
-                                className={`py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                                    payoutType === "BANK_TRANSFER" ? "bg-white text-[#0A84FF] shadow-xs" : "text-slate-500 hover:text-slate-800"
-                                }`}
-                            >
-                                🏦 Bank Account
-                            </button>
-                        </div>
-
-                        {/* UPI Form */}
-                        {payoutType === "UPI" ? (
-                            <div className="space-y-1.5 pt-1">
-                                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                    Your UPI ID <span className="text-red-500">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    value={upiId}
-                                    onChange={(e) => setUpiId(e.target.value)}
-                                    placeholder="e.g. mobile@upi, name@okaxis"
-                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                                    required
-                                />
-                                <p className="text-[11px] text-slate-400">Refunds will be transferred to this Virtual Payment Address.</p>
-                            </div>
-                        ) : (
-                            /* Bank Form */
-                            <div className="space-y-3 pt-1">
-                                <div className="space-y-1">
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                                            Account Holder Name <span className="text-red-500">*</span>
-                                        </label>
-                                        {accountDetails.accountHolderName && (
-                                            <span className={`text-[10px] font-bold ${
-                                                validateAccountHolderName(accountDetails.accountHolderName).isValid ? "text-emerald-600" : "text-amber-600"
-                                            }`}>
-                                                {validateAccountHolderName(accountDetails.accountHolderName).isValid ? "✓ Valid Name" : "Min 3 letters required"}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <input
-                                        type="text"
-                                        value={accountDetails.accountHolderName}
-                                        onChange={(e) => setAccountDetails({ ...accountDetails, accountHolderName: e.target.value })}
-                                        placeholder="Full name on bank passbook"
-                                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                                        required
-                                    />
-                                </div>
-                                <div className="space-y-1">
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                                            Bank Account Number <span className="text-red-500">*</span>
-                                        </label>
-                                        {accountDetails.accountNumber && (
-                                            <span className={`text-[10px] font-bold ${
-                                                accountDetails.accountNumber.length >= 9 && !/^0+$/.test(accountDetails.accountNumber)
-                                                    ? "text-emerald-600"
-                                                    : "text-amber-600"
-                                            }`}>
-                                                {accountDetails.accountNumber.length >= 9 && !/^0+$/.test(accountDetails.accountNumber)
-                                                    ? `✓ Valid account length (${accountDetails.accountNumber.length} digits)`
-                                                    : `9–18 digits required (${accountDetails.accountNumber.length}/18)`}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <input
-                                        type="text"
-                                        inputMode="numeric"
-                                        maxLength={18}
-                                        autoComplete="off"
-                                        value={accountDetails.accountNumber}
-                                        onChange={(e) => {
-                                            const val = e.target.value.replace(/\D/g, '').slice(0, 18);
-                                            setAccountDetails({ ...accountDetails, accountNumber: val });
-                                        }}
-                                        placeholder="Enter 9–18 digit Bank Account Number"
-                                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 font-mono focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                                        required
-                                    />
-                                </div>
-                                <div className="space-y-1">
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                                            Confirm Account Number <span className="text-red-500">*</span>
-                                        </label>
-                                        {confirmAccountNumber && (
-                                            <span className={`text-[10px] font-bold ${
-                                                accountDetails.accountNumber === confirmAccountNumber && confirmAccountNumber.length >= 9
-                                                    ? "text-emerald-600"
-                                                    : "text-rose-500"
-                                            }`}>
-                                                {accountDetails.accountNumber === confirmAccountNumber && confirmAccountNumber.length >= 9
-                                                    ? "✓ Account numbers match"
-                                                    : "✕ Account numbers do not match"}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <div className="relative">
-                                        <input
-                                            type={showConfirmAccEye ? "text" : "password"}
-                                            inputMode="numeric"
-                                            maxLength={18}
-                                            autoComplete="off"
-                                            value={confirmAccountNumber}
-                                            onChange={(e) => {
-                                                const val = e.target.value.replace(/\D/g, '').slice(0, 18);
-                                                setConfirmAccountNumber(val);
-                                            }}
-                                            placeholder="Re-enter Bank Account Number"
-                                            className="w-full px-3.5 py-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold font-mono text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                                            required
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowConfirmAccEye(!showConfirmAccEye)}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer text-sm"
-                                            title={showConfirmAccEye ? "Hide digits" : "Show digits"}
-                                        >
-                                            {showConfirmAccEye ? <IoEyeOffOutline /> : <IoEyeOutline />}
-                                        </button>
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    <div className="space-y-1">
-                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                                            IFSC Code <span className="text-red-500">*</span>
-                                        </label>
-                                        <input
-                                            type="text"
-                                            maxLength={11}
-                                            value={accountDetails.ifscCode}
-                                            onChange={(e) => handleIFSCChange(e.target.value)}
-                                            placeholder="e.g. SBIN0001234"
-                                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 font-mono uppercase focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                                            required
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                                            Bank Name <span className="text-red-500">*</span>
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={accountDetails.bankName}
-                                            onChange={(e) => setAccountDetails({ ...accountDetails, bankName: e.target.value })}
-                                            placeholder="e.g. State Bank of India"
-                                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                                            required
-                                        />
-                                    </div>
-                                </div>
-                                {accountDetails.ifscCode && (
-                                    <div className="pt-0.5">
-                                        {ifscStatus.loading ? (
-                                            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-[11px] font-medium animate-pulse">
-                                                <span className="inline-block animate-spin">⏳</span>
-                                                <span>Verifying IFSC with RBI directory...</span>
-                                            </div>
-                                        ) : ifscStatus.verified ? (
-                                            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-[11px] font-medium">
-                                                <IoCheckmarkCircle className="text-emerald-600 text-sm shrink-0" />
-                                                <span className="truncate">
-                                                    <strong>{ifscStatus.bank || accountDetails.bankName || "Bank"}</strong>
-                                                    {ifscStatus.branch ? ` • ${ifscStatus.branch} Branch` : " (Verified)"}
-                                                </span>
-                                            </div>
-                                        ) : ifscStatus.error ? (
-                                            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-[11px] font-medium">
-                                                <IoAlertCircle className="text-rose-500 text-sm shrink-0" />
-                                                <span>{ifscStatus.error}</span>
-                                            </div>
-                                        ) : accountDetails.ifscCode.length < 11 ? (
-                                            <p className="text-[10px] font-bold text-slate-400">
-                                                {accountDetails.ifscCode.length >= 5 && accountDetails.ifscCode[4] !== '0'
-                                                    ? "⚠️ 5th character must be '0' (Zero)"
-                                                    : `Format: 4 letters + 0 + 6 letters/digits (${accountDetails.ifscCode.length}/11)`}
-                                            </p>
-                                        ) : null}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        <div className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 border border-emerald-100 rounded-xl text-[11px] text-emerald-800">
-                            <span>🔒</span>
-                            <span>Stored securely in your profile for fast, seamless refund disbursals.</span>
-                        </div>
-
-                        <div className="flex items-center justify-end gap-2.5 pt-2">
-                            <button
-                                type="button"
-                                onClick={() => setShowPayoutManageModal(false)}
-                                disabled={savingPayout}
-                                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="submit"
-                                disabled={savingPayout}
-                                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-[#0A84FF] hover:bg-blue-600 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                            >
-                                {savingPayout ? "Saving..." : "Save Payout Details"}
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        )}
-
         {/* Remove Payout Confirmation Modal */}
         {showRemoveConfirmModal && (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs font-outfit">

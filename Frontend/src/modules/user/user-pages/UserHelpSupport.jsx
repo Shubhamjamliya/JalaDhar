@@ -81,7 +81,7 @@ export default function UserHelpSupport() {
 
     const handleEmailSupport = (e) => {
         if (e) e.preventDefault();
-        const email = "info@jaladhaaraapp.com";
+        const email = "info@jaladhaaraapp.in";
         const userName = user?.name || "Valued Customer";
         const userPhone = user?.phone || "N/A";
         const subject = encodeURIComponent(`Jaladhaara Support Request - ${userName}`);

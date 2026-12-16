@@ -374,6 +374,9 @@ export default function UserVendorProfile() {
                             <p className="text-sm font-bold text-blue-600">
                                 ₹{(vendorData.servicePrice || vendorData.services?.[0]?.price || 3500)?.toLocaleString()} <span className="text-gray-400 font-normal">/ visit</span>
                             </p>
+                            {[["perAcre", "acre"], ["perPoint", "point"]].map(([key, unit]) => vendorData.serviceCharges?.[key] > 0 && (
+                                <p key={key} className="text-xs font-semibold text-gray-500">₹{vendorData.serviceCharges[key].toLocaleString()} / {unit}</p>
+                            ))}
                         </div>
                     </div>
 

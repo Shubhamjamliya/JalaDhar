@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect } from "react";
+import { Suspense, useEffect } from "react";
+import lazy from "./utils/lazyWithRetry";
 import {
     BrowserRouter as Router,
     Routes,
@@ -73,6 +74,7 @@ const UserNotificationsPage = lazy(() => import("./modules/user/user-pages/UserN
 const UserHelpSupport = lazy(() => import("./modules/user/user-pages/UserHelpSupport"));
 const UserSupportChatPage = lazy(() => import("./modules/user/user-pages/UserSupportChatPage"));
 const UserSettingsPage = lazy(() => import("./modules/user/user-pages/UserSettingsPage"));
+const UserAddresses = lazy(() => import("./modules/user/user-pages/UserAddresses"));
 const LiveTrackingPage = lazy(() => import("./modules/shared/pages/LiveTrackingPage"));
 const VendorDashboard = lazy(() => import("./modules/vendor/vendor-pages/VendorDashboard"));
 const VendorDisputes = lazy(() => import("./modules/vendor/vendor-pages/VendorDisputes"));
@@ -93,6 +95,7 @@ const VendorReviews = lazy(() => import("./modules/vendor/vendor-pages/VendorRev
 const VendorAbout = lazy(() => import("./modules/vendor/vendor-pages/VendorAbout"));
 const VendorSettings = lazy(() => import("./modules/vendor/vendor-pages/VendorSettings"));
 const WaltaPage = lazy(() => import("./modules/shared/pages/WaltaPage"));
+const ReschedulePolicyPage = lazy(() => import("./modules/shared/pages/ReschedulePolicyPage"));
 const VendorPolicyPage = lazy(() => import("./modules/vendor/vendor-pages/VendorPolicyPage"));
 const VendorHelpSupport = lazy(() => import("./modules/vendor/vendor-pages/VendorHelpSupport"));
 const VendorSupportChatPage = lazy(() => import("./modules/vendor/vendor-pages/VendorSupportChatPage"));
@@ -131,6 +134,7 @@ const AdminRatings = lazy(() => import("./modules/admin/admin-pages/AdminRatings
 const AdminDisputes = lazy(() => import("./modules/admin/admin-pages/AdminDisputes"));
 const AdminTeamManagement = lazy(() => import("./modules/admin/admin-pages/AdminTeamManagement"));
 const AdminLandingPage = lazy(() => import("./modules/admin/admin-pages/AdminLandingPage"));
+const AdminRewardsNews = lazy(() => import("./modules/admin/admin-pages/AdminRewardsNews"));
 const AdminInquiries = lazy(() => import("./modules/admin/admin-pages/AdminInquiries"));
 const AdminPolicies = lazy(() => import("./modules/admin/admin-pages/AdminPolicies"));
 const AdminAgreementLogs = lazy(() => import("./modules/admin/admin-pages/AdminAgreementLogs"));
@@ -284,6 +288,14 @@ function App() {
                                         element={
                                             <Suspense fallback={<LoadingSpinner />}>
                                                 <PrivacyPage />
+                                            </Suspense>
+                                        }
+                                    />
+                                    <Route
+                                        path="/reschedule-policy"
+                                        element={
+                                            <Suspense fallback={<LoadingSpinner />}>
+                                                <ReschedulePolicyPage />
                                             </Suspense>
                                         }
                                     />
@@ -491,7 +503,7 @@ function App() {
                                                 <Suspense fallback={<LoadingSpinner />}>
                                                     <UserNavbar />
                                                 </Suspense>
-                                                <main style={{ paddingTop: 'calc(var(--user-header-height, 108px) + 6px)' }} className="px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 md:px-6 md:max-w-7xl md:mx-auto">
+                                                <main style={{ paddingTop: 'calc(var(--user-header-height, 108px) + 6px)', '--page-chrome': 'calc(var(--user-header-height, 108px) + 6px + 6.5rem + env(safe-area-inset-bottom, 0px))' }} className="px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 md:px-6 md:max-w-7xl md:mx-auto">
                                                     <ErrorBoundary title="Unable to load page">
                                                         <Suspense fallback={<LoadingSpinner />}>
                                                             <Routes>
@@ -611,10 +623,26 @@ function App() {
                                                                 }
                                                             />
                                                             <Route
+                                                                path="/profile/edit"
+                                                                element={
+                                                                    <Suspense fallback={<LoadingSpinner />}>
+                                                                        <UserProfile />
+                                                                    </Suspense>
+                                                                }
+                                                            />
+                                                            <Route
                                                                 path="/wallet"
                                                                 element={
                                                                     <Suspense fallback={<LoadingSpinner />}>
                                                                         <UserWallet />
+                                                                    </Suspense>
+                                                                }
+                                                            />
+                                                            <Route
+                                                                path="/wallet/payout"
+                                                                element={
+                                                                    <Suspense fallback={<LoadingSpinner />}>
+                                                                        <UserWallet key="payout" />
                                                                     </Suspense>
                                                                 }
                                                             />
@@ -762,6 +790,14 @@ function App() {
                                                                 }
                                                             />
                                                             <Route
+                                                                path="/addresses"
+                                                                element={
+                                                                    <Suspense fallback={<LoadingSpinner />}>
+                                                                        <UserAddresses />
+                                                                    </Suspense>
+                                                                }
+                                                            />
+                                                            <Route
                                                                 path="/settings"
                                                                 element={
                                                                     <Suspense fallback={<LoadingSpinner />}>
@@ -844,7 +880,7 @@ function App() {
                                                 <Suspense fallback={<LoadingSpinner />}>
                                                     <VendorNavbar />
                                                 </Suspense>
-                                                <main style={{ paddingTop: 'calc(var(--vendor-header-height, 60px) + 6px)' }} className="px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-12 md:px-6 md:max-w-7xl md:mx-auto">
+                                                <main style={{ paddingTop: 'calc(var(--vendor-header-height, 60px) + 6px)', '--page-chrome': 'calc(var(--vendor-header-height, 60px) + 6px + 5.5rem + env(safe-area-inset-bottom, 0px))' }} className="px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-12 md:px-6 md:max-w-7xl md:mx-auto">
                                                     <ErrorBoundary title="Unable to load page">
                                                         <Suspense fallback={<LoadingSpinner />}>
                                                             <Routes>
@@ -957,6 +993,14 @@ function App() {
                                                             />
                                                             <Route
                                                                 path="/profile"
+                                                                element={
+                                                                    <Suspense fallback={<LoadingSpinner />}>
+                                                                        <VendorProfile />
+                                                                    </Suspense>
+                                                                }
+                                                            />
+                                                            <Route
+                                                                path="/profile/edit"
                                                                 element={
                                                                     <Suspense fallback={<LoadingSpinner />}>
                                                                         <VendorProfile />
@@ -1267,7 +1311,7 @@ function App() {
                                                                     <Route
                                                                         path="/notifications/broadcast"
                                                                         element={
-                                                                            <AdminProtectedRoute>
+                                                                            <AdminProtectedRoute requiredPermission="notifications">
                                                                                 <Suspense fallback={<LoadingSpinner />}>
                                                                                     <AdminCustomNotifications />
                                                                                 </Suspense>
@@ -1560,6 +1604,16 @@ function App() {
                                                                             <AdminProtectedRoute requiredPermission="finance">
                                                                                 <Suspense fallback={<LoadingSpinner />}>
                                                                                     <AdminUserWithdrawals />
+                                                                                </Suspense>
+                                                                            </AdminProtectedRoute>
+                                                                        }
+                                                                    />
+                                                                    <Route
+                                                                        path="/rewards-news"
+                                                                        element={
+                                                                            <AdminProtectedRoute requiredPermission="rewards-news">
+                                                                                <Suspense fallback={<LoadingSpinner />}>
+                                                                                    <AdminRewardsNews />
                                                                                 </Suspense>
                                                                             </AdminProtectedRoute>
                                                                         }

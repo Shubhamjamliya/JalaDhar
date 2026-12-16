@@ -4,8 +4,8 @@ import { IoRefreshOutline } from "react-icons/io5";
 
 /**
  * Reusable Page Container Component
- * Provides consistent layout, guarantees scroll room on short/single-item pages,
- * and seamlessly supports optional native app-like pull-to-refresh without header stretching.
+ * Fills the space between the header and bottom bar (so pull-to-refresh works
+ * anywhere on a short page without making it scroll), and supports optional native app-like pull-to-refresh without header stretching.
  */
 export default function PageContainer({
     children,
@@ -28,7 +28,7 @@ export default function PageContainer({
     return (
         <div
             ref={containerRef}
-            className={`w-full max-w-7xl mx-auto min-h-[calc(100dvh+2px)] relative ${className}`}
+            className={`w-full max-w-7xl mx-auto min-h-[calc(100dvh-var(--page-chrome,0px))] relative ${className}`}
         >
             {/* Custom App-Branded Pull-to-Refresh Indicator */}
             {onRefresh && (pullDistance > 0 || isRefreshing) && (

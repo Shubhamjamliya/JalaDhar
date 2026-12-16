@@ -355,10 +355,6 @@ const SurveyReportPDF = ({ booking }) => {
             <Text style={S.mVal}>#{report.surveyRecommendations?.recommendedPointNumber || '1'}</Text>
           </View>
           <View style={S.metric}>
-            <Text style={S.mLbl}>Exp. Yield</Text>
-            <Text style={S.mVal}>{report.surveyRecommendations?.expectedYield || '--'}<Text style={S.mUnit}> in</Text></Text>
-          </View>
-          <View style={S.metric}>
             <Text style={S.mLbl}>Bore Depth</Text>
             <Text style={S.mVal}>{report.surveyRecommendations?.recommendedBoreDepth || '--'}<Text style={S.mUnit}> ft</Text></Text>
           </View>
@@ -381,6 +377,13 @@ const SurveyReportPDF = ({ booking }) => {
               Recommended Survey Point — Lat: {report.surveyRecommendations?.latitude || 'N/A'} | Lng: {report.surveyRecommendations?.longitude || 'N/A'}
             </Text>
           </View>
+          {(report.surveyRecommendations?.additionalPoints || []).map((point, i) => (
+            <View key={i} style={S.mapCoords}>
+              <Text style={S.mapCoordsText}>
+                Recommended Point {point.pointNumber || i + 2} — Lat: {point.latitude || 'N/A'} | Lng: {point.longitude || 'N/A'} | Depth: {point.boreDepth || '--'} ft | Casing: {point.casingDepth || '--'} ft | Fractures: {point.fractureDepths || '--'}
+              </Text>
+            </View>
+          ))}
         </View>
 
 
@@ -419,6 +422,7 @@ const SurveyReportPDF = ({ booking }) => {
                 return (
                   <View key={i} style={S.imgCard}>
                     <Image src={img.url || img} style={S.imgFrame} />
+                    {img.category ? <Text style={S.mapCoordsText}>{img.category}</Text> : null}
                   </View>
                 );
               })}
